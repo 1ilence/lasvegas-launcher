@@ -1,0 +1,10 @@
+# Datos de cada usuario y lo que se instala: nunca al repositorio
+datos/
+emulador/
+*.log
+Thumbs.db
+desktop.ini
+# Lo que se arma para publicar
+dist/
+# El acceso directo se crea en cada PC
+*.lnk

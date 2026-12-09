@@ -1,0 +1,62 @@
+LAS VEGAS · el lanzador de 1lence
+=================================
+
+Instala y abre los emuladores de Xbox Series para jugar en PC, con las opciones correctas para tu
+placa: LarpCity (el que recomienda 1lence), larp-amd y VIctory Bogdy (los 3 primeros de PortWatch). Más adelante: el online, Las Vegas RP.
+
+NO incluye ningún juego ni archivos de juegos: necesitás tu propia copia.
+Cualquier "GTA 6 PC" para bajar (ZIP, torrent, repack, parche por privado) es trampa o trae virus.
+
+
+REQUISITOS
+----------
+- Windows 10 u 11 de 64 bits.
+- Placa de video NVIDIA (RTX 20 o más nueva) o AMD Radeon moderna, con DirectX 12.
+- 16 GB de RAM como mínimo (mejor 32).
+- Unos 2 GB libres para el emulador y su caché de shaders, más lo que ocupe el juego.
+- Internet, para bajar el emulador.
+
+
+CÓMO USARLO
+-----------
+1. Antes de descomprimir: clic derecho en LasVegas.zip > Propiedades > marcá "Desbloquear" > Aceptar.
+2. Descomprimí la carpeta LasVegas donde quieras (por ejemplo C:\Juegos\Las Vegas).
+   No la pongas dentro de la carpeta del juego.
+3. Doble clic en "Las Vegas.cmd". La primera vez crea al lado un acceso directo "Las Vegas" con la luna:
+   desde ahí lo podés abrir siempre (y anclarlo a Inicio o a la barra de tareas).
+4. En Inicio, elegí el emulador tocando su tarjeta. Después, sección "Instalar":
+   1) Emulador: lo baja de su página oficial (unos 125 MB) y lo verifica.
+   2) Carpeta del juego: elegí la carpeta de tu copia.
+   3) Solo NVIDIA con LarpCity o larp-amd: memoria de shaders (evita el cierre 0x887A0005). Pide permiso de administrador.
+5. Inicio > Jugar. La primera vez arma la caché de shaders: puede tardar de 7 a 60 minutos.
+
+
+ACTUALIZACIONES
+---------------
+Las Vegas busca versiones nuevas al abrirse, de los emuladores instalados y de sí mismo. Todo lo que baja se verifica
+con su huella SHA256 publicada en GitHub. Tus partidas, la caché y tus opciones no se tocan.
+
+
+TUS DATOS
+---------
+Una carpeta por emulador (larpcity, larp-amd, victory-bogdy):
+- emulador\<emulador>\data    partidas y opciones del menú del juego (NO BORRAR)
+- emulador\<emulador>\cache   caché de shaders
+- emulador\<emulador>\logs    registros, para reportar errores
+- datos                 opciones de Las Vegas
+
+
+VERIFICAR LA DESCARGA
+---------------------
+Cada versión publica la huella SHA256 de LasVegas.zip. En PowerShell:
+    Get-FileHash .\LasVegas.zip -Algorithm SHA256
+
+
+CRÉDITOS
+--------
+Las Vegas: creado por 1lence. Todos los derechos reservados (ver LICENCIA.txt).
+Emuladores, de sus autores (GPL-3.0):
+  LarpCity       https://github.com/larpcity/larp
+  larp-amd       https://github.com/iceboerg00/larp-amd
+  VIctory Bogdy  https://github.com/ByBogdy/victory-bogdy
+Comunidad: https://discord.gg/GcxA5tbbwY

@@ -1,0 +1,64 @@
+# Las Vegas
+P: ¿Qué es Las Vegas?
+R: El lanzador de 1lence. Instala y abre los emuladores para jugar en PC con las opciones correctas para tu placa: LarpCity (el que recomienda él), larp-amd y VIctory Bogdy, los 3 primeros de PortWatch. Más adelante va a tener el online (Las Vegas RP).
+
+P: ¿Cuál elijo?
+R: En Inicio, tocá la tarjeta del emulador: la portada pasa a ser la suya y Jugar, Opciones e Instalar son para ese. LarpCity anda en NVIDIA y AMD; larp-amd está afinado para AMD Radeon y también anda en NVIDIA; VIctory Bogdy es para AMD Radeon RX 6000 o más nueva. Podés tener los tres instalados: cada uno guarda sus partidas aparte.
+
+P: ¿Trae el juego?
+R: No. Ni Las Vegas ni los emuladores traen el juego ni archivos del juego: necesitás tu propia copia. Cualquier "GTA 6 PC" para bajar (ZIP, torrent, repack, launcher, parche por privado) es trampa o trae virus.
+
+P: ¿De dónde baja los emuladores? ¿Es seguro?
+R: De la página oficial de cada uno en GitHub (github.com/larpcity/larp, github.com/iceboerg00/larp-amd y github.com/ByBogdy/victory-bogdy), la última versión publicada. Antes de instalarlo compara la huella SHA256 del archivo con la que publica GitHub: si no coincide, no lo usa.
+
+P: ¿Dónde quedan mis partidas y mis opciones?
+R: En la carpeta de Las Vegas, una por emulador: emulador\<emulador>\data (partidas y opciones del menú del juego), emulador\<emulador>\cache (shaders) y datos (opciones de Las Vegas). Las actualizaciones no las tocan.
+
+P: ¿Cómo se actualiza?
+R: Las Vegas busca versiones nuevas al abrirse. La de cada emulador aparece en su tarjeta y en Inicio (botón ⟳ en violeta) y la de Las Vegas en la barra de la izquierda. Se bajan, se verifican y se instalan sin tocar tus partidas.
+
+# Primer arranque y errores
+P: La primera vez tarda muchísimo, ¿se colgó?
+R: No. El emulador arma la caché de shaders: de varios minutos a una hora según el procesador, con una barra arriba. Dejalo terminar; las veces siguientes arranca en segundos. Algunas versiones nuevas la vuelven a armar una vez.
+
+P: El juego se cierra con 0x887A0005 ("la GPU se suspendió").
+R: En NVIDIA con LarpCity o larp-amd casi siempre es la memoria de shaders del driver para larp.exe, que quedó en 512 MiB. En Instalar o en Ajustes → Tu PC aparece cuánto tiene y el botón para ponerla en 2048 MiB (1024 en placas de 8 GB). Pide permiso de administrador una vez.
+
+P: Se me volvió a ir a 512 MiB, ¿por qué?
+R: Guardar cambios para larp.exe en el Panel de control de NVIDIA borra ese ajuste. Después de tocar el panel, volvé a apretar el botón.
+
+P: Las sombras se ven cuadradas o con manchas en la piel.
+R: En el F10 probá: directional_screen_space_shadow_quality = 0, rt_directional_shadows = low y shadow_soft_shadows = low.
+
+P: El pelo de los protagonistas brilla rubio al sol.
+R: Es un error conocido del emulador, solo en los personajes principales; todavía no tiene arreglo.
+
+P: Se cerró, ¿cómo reporto el error?
+R: Prendé Debug en Ajustes y volvé a jugar: la consola muestra el error. Los registros quedan en emulador\<emulador>\logs (menú ⋯ → Ver registros).
+
+# Imagen y fluidez
+P: ¿El emulador tiene V-Sync?
+R: No: muestra cada cuadro sin esperar al monitor. Con monitor G-Sync o FreeSync: G-Sync y V-Sync activados en el panel de NVIDIA, más Reflex en el juego. Sin G-Sync: en Opciones → Arranque, "Sin tearing" en Sí.
+
+P: ¿Cómo dejo el Panel de control de NVIDIA?
+R: Solo para larp.exe (Configuración de programa): Sincronización vertical Activada (con G-Sync), Modo de baja latencia Desactivado (lo maneja Reflex), Velocidad máx. de fotogramas Desactivada, Energía: Preferir rendimiento máximo, Caché de sombreadores 100 GB o Ilimitado, Filtrado de texturas Alta calidad, anisotrópico y antialiasing controlados por la aplicación. Después volvé a poner la memoria de shaders.
+
+P: ¿Qué es "Recomendado para tu PC" en Opciones?
+R: Elige consola, reescalador, generación de cuadros y memoria según tu placa, su memoria de video y tu monitor. Solo llena los valores: nada cambia hasta que tocás Guardar.
+
+P: ¿Se puede cambiar el FOV en primera persona?
+R: El emulador solo trae el interruptor de primera persona (F7). El FOV no.
+
+P: ¿Qué teclas hay en el juego?
+R: Dependen del emulador y aparecen en Inicio. LarpCity: F10 opciones, F9 panel de rendimiento, F7 primera persona, F8 centrado del auto. larp-amd: F10 opciones, F9 panel. VIctory Bogdy: F1 opciones, F2 Bogdy Menu. En todos, Alt + Intro pantalla completa.
+
+# Disco y caché
+P: Tengo poco espacio en C:, ¿qué puedo borrar?
+R: La caché vieja de NVIDIA (AppData\Local\NVIDIA\DXCache) se puede vaciar: el driver la vuelve a armar. No borra la caché del emulador.
+
+P: ¿Puedo borrar la caché de un emulador (emulador\<emulador>\cache)?
+R: Se puede, pero la próxima vez arma todo de nuevo (de 7 a 60 minutos). Nunca borres emulador\<emulador>\data: ahí están tus partidas.
+
+# Mods
+P: ¿Cómo se ponen mods?
+R: En LarpCity, los .dll y .asi van en emulador\larpcity\bin\mods. En Opciones → Arranque, "Mods" en Cargar o No cargar. Si algo se cierra raro, probá sin mods.
