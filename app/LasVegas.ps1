@@ -640,10 +640,13 @@ Titulo-Tarjeta 'Carpetas' 354
 Etiqueta 'Las Vegas, los emuladores, tus partidas y la caché.' ($X0 + 24) 382 330 18 (F 9) $Tenue 'ajustes' | Out-Null
 Boton 'Carpeta de Las Vegas' ($xd - 190) 360 190 40 $Texto { Abrir-Carpeta $Base } 'ajustes' 'fantasma' | Out-Null
 Boton 'Transferir partidas' ($xd - 390) 360 190 40 $Texto { Ventana-Transferir $script:sel } 'ajustes' 'fantasma' | Out-Null
+# Memoria de shaders de NVIDIA: 1024 MiB en placas de 8 GB o menos, 2048 en las más grandes.
+function Mb-Heap { $v = try { (Datos-PC).vram } catch { 0 }; if ($v -gt 0 -and $v -le 8) { 1024 } else { 2048 } }
+$MbHeap = Mb-Heap
 Titulo-Tarjeta 'Tu PC' 450
 Etiqueta "$(if ($PlacaVideo) { $PlacaVideo } else { 'Placa de video no detectada' })  ·  $NucleosPC núcleos  ·  $RamGB GB de RAM" ($X0 + 24) 476 560 20 (F 9.5) $Suave 'ajustes' | Out-Null
 $lblHeap = Etiqueta '' ($X0 + 24) 500 540 20 (F 9) $Tenue 'ajustes'
-$btnHeap = Boton 'Poner 2048 MiB' ($xd - 170) 474 170 40 $Violeta { Poner-Heap } 'ajustes'
+$btnHeap = Boton "Poner $MbHeap MiB" ($xd - 170) 474 170 40 $Violeta { Poner-Heap } 'ajustes'
 $tip.SetToolTip($lblHeap, 'Memoria de shaders del driver de NVIDIA para el emulador. En 512 MiB puede cerrar el juego con 0x887A0005.')
 Titulo-Tarjeta 'Acerca de Las Vegas' 560
 Etiqueta "Las Vegas v$VersionLasVegas  ·  creado por 1lence" ($X0 + 24) 588 500 22 (F 10) $Suave 'ajustes' | Out-Null
@@ -693,8 +696,6 @@ function Mostrar($v) {
 
 # Memoria de shaders de NVIDIA: "larp.exe nv-profile" la lee sin permisos; "--mb N" la pone como administrador.
 $script:heapMb = -1
-function Mb-Heap { $v = try { (Datos-PC).vram } catch { 0 }; if ($v -gt 0 -and $v -le 8) { 1024 } else { 2048 } }
-$MbHeap = Mb-Heap
 # El perfil del driver es para "larp.exe": sirve igual para LarpCity y larp-amd (VIctory Bogdy no lo usa).
 function Exe-Heap { foreach ($id in 'larpcity', 'larpamd') { if (Emu-Instalado $id) { return (Join-Path (Emu $id).dir 'bin\larp.exe') } }; $null }
 function Heap-Aplica { $Marca -eq 'nvidia' -and (Sel).proceso -eq 'larp' }
