@@ -1,0 +1,64 @@
+# Las Vegas
+P: What is Las Vegas?
+R: 1lence's launcher. It installs and opens the emulators to play on PC with the right options for your GPU: LarpCity (the one he recommends), larp-amd and VIctory Bogdy, the top 3 on PortWatch. Later on it will have online (Las Vegas RP).
+
+P: Which one do I choose?
+R: On Home, click the emulator's card: the cover switches to it, and Play, Options and Install apply to that one. LarpCity runs on NVIDIA and AMD; larp-amd is tuned for AMD Radeon and also runs on NVIDIA; VIctory Bogdy is for AMD Radeon RX 6000 or newer. You can have all three installed: each one keeps its saves separately.
+
+P: Does it include the game?
+R: No. Neither Las Vegas nor the emulators include the game or any game files: you need your own copy. Any "GTA 6 PC" download (ZIP, torrent, repack, launcher, patch sent privately) is a scam or has viruses.
+
+P: Where does it download the emulators from? Is it safe?
+R: From each one's official GitHub page (github.com/larpcity/larp, github.com/iceboerg00/larp-amd and github.com/ByBogdy/victory-bogdy), the latest published version. Before installing, it compares the file's SHA256 fingerprint with the one GitHub publishes: if it doesn't match, it isn't used.
+
+P: Where are my saves and options kept?
+R: In the Las Vegas folder, one per emulator: emulador\<emulator>\data (saves and in-game menu options), emulador\<emulator>\cache (shaders) and datos (Las Vegas options). Updates don't touch them.
+
+P: How does it update?
+R: Las Vegas checks for new versions when it opens. Each emulator's shows on its card and on Home (⟳ button in purple), and Las Vegas' own in the left bar. They're downloaded, verified and installed without touching your saves.
+
+# First launch and errors
+P: The first time it takes forever, did it freeze?
+R: No. The emulator builds the shader cache: from several minutes to an hour depending on the CPU, with a bar at the top. Let it finish; after that it starts in seconds. Some new versions rebuild it once.
+
+P: The game crashes with 0x887A0005 ("the GPU was suspended").
+R: On NVIDIA with LarpCity or larp-amd it's almost always the driver's shader memory for larp.exe, left at 512 MiB. In Install or in Settings → Your PC you can see how much it has and the button to set it to 2048 MiB (1024 on 8 GB GPUs). It asks for administrator permission once.
+
+P: It went back to 512 MiB, why?
+R: Saving changes for larp.exe in the NVIDIA Control Panel erases that setting. After touching the panel, press the button again.
+
+P: Shadows look blocky or there are stains on the skin.
+R: In F10 try: directional_screen_space_shadow_quality = 0, rt_directional_shadows = low and shadow_soft_shadows = low.
+
+P: The main characters' hair shines blond in the sun.
+R: It's a known emulator bug, only on the main characters; there's no fix yet.
+
+P: It crashed, how do I report the error?
+R: Turn on Debug in Settings and play again: the console shows the error. Logs are kept in emulador\<emulator>\logs (⋯ menu → View logs).
+
+# Picture and smoothness
+P: Does the emulator have V-Sync?
+R: No: it shows each frame without waiting for the monitor. With a G-Sync or FreeSync monitor: G-Sync and V-Sync on in the NVIDIA panel, plus Reflex in the game. Without G-Sync: in Options → Launch, set "No tearing" to Yes.
+
+P: How should I set the NVIDIA Control Panel?
+R: Only for larp.exe (Program Settings): Vertical sync On (with G-Sync), Low Latency Mode Off (Reflex handles it), Max Frame Rate Off, Power management: Prefer maximum performance, Shader Cache Size 100 GB or Unlimited, Texture filtering High quality, anisotropic and antialiasing controlled by the application. Then set the shader memory again.
+
+P: What is "Recommended for your PC" in Options?
+R: It picks console, upscaler, frame generation and memory based on your GPU, its video memory and your monitor. It only fills in the values: nothing changes until you press Save.
+
+P: Can I change the FOV in first person?
+R: The emulator only has the first-person toggle (F7). Not the FOV.
+
+P: What keys are there in the game?
+R: They depend on the emulator and show on Home. LarpCity: F10 options, F9 performance panel, F7 first person, F8 car camera centering. larp-amd: F10 options, F9 panel. VIctory Bogdy: F1 options, F2 Bogdy Menu. On all of them, Alt + Enter fullscreen.
+
+# Disk and cache
+P: I'm low on space on C:, what can I delete?
+R: NVIDIA's old cache (AppData\Local\NVIDIA\DXCache) can be emptied: the driver rebuilds it. It doesn't delete the emulator's cache.
+
+P: Can I delete an emulator's cache (emulador\<emulator>\cache)?
+R: You can, but next time it builds everything again (from 7 to 60 minutes). Never delete emulador\<emulator>\data: your saves are there.
+
+# Mods
+P: How do I add mods?
+R: In LarpCity, .dll and .asi files go in emulador\larpcity\bin\mods. In Options → Launch, set "Mods" to Load or Don't load. If something crashes oddly, try without mods.

@@ -102,21 +102,21 @@ function Preparar-Compilador {
 # ---------- instalación del toolchain (winget) ----------
 function Winget-Instalar($id, [string[]]$extra = @()) {
   if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
-    throw 'No encuentro winget. Instalá "Instalador de aplicación" desde la Microsoft Store y volvé a probar.'
+    throw (T 'No encuentro winget. Instalá "Instalador de aplicación" desde la Microsoft Store y volvé a probar.')
   }
   winget install --id $id -e --accept-source-agreements --accept-package-agreements @extra
   Refrescar-Path
 }
 # Instala git, Rust y Build Tools de C++ si faltan. Devuelve $true si quedaron los tres.
 function Asegurar-Toolchain {
-  if (-not (Tiene-Git)) { Avance 'Instalando Git…'; Winget-Instalar 'Git.Git' }
+  if (-not (Tiene-Git)) { Avance (T 'Instalando Git…'); Winget-Instalar 'Git.Git' }
   if (-not (Tiene-Rust)) {
-    Avance 'Instalando Rust…'; Winget-Instalar 'Rustlang.Rustup'
+    Avance (T 'Instalando Rust…'); Winget-Instalar 'Rustlang.Rustup'
     $ru = "$env:USERPROFILE\.cargo\bin\rustup.exe"
     if (Test-Path $ru) { & $ru default stable-x86_64-pc-windows-msvc }
   }
   if (-not (Tiene-Compilador)) {
-    Avance 'Instalando Build Tools de C++ (puede tardar y pedir permiso de Windows)…'
+    Avance (T 'Instalando Build Tools de C++ (puede tardar y pedir permiso de Windows)…')
     Winget-Instalar 'Microsoft.VisualStudio.2022.BuildTools' @('--override', '--passive --wait --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended')
   }
   Refrescar-Path
@@ -190,7 +190,7 @@ function Cambios-Larp($src, $tag) {
 function Bajar-Agility($relDir) {
   $d3d = Join-Path $relDir 'D3D12'
   if (Test-Path (Join-Path $d3d 'D3D12Core.dll')) { return $true }
-  Avance "Bajando runtime de Direct3D 12 (Agility $AgilityLarp, ~20 MB)…"
+  Avance ((T "Bajando runtime de Direct3D 12 (Agility {0}, ~20 MB)…") -f $AgilityLarp)
   $tmp = Join-Path $env:TEMP ('lasvegas-agility-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
   New-Item -ItemType Directory -Force $tmp | Out-Null
   $zip = Join-Path $tmp 'agility.zip'
@@ -201,7 +201,7 @@ function Bajar-Agility($relDir) {
     Copy-Item (Join-Path $tmp 'x\build\native\bin\x64\D3D12Core.dll'), (Join-Path $tmp 'x\build\native\bin\x64\d3d12SDKLayers.dll') $d3d -Force
     $true
   } catch {
-    Write-Host "No se pudo bajar el runtime de Direct3D 12: $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host ((T "No se pudo bajar el runtime de Direct3D 12: {0}") -f $($_.Exception.Message)) -ForegroundColor Red
     $false
   } finally { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 }
@@ -209,19 +209,19 @@ function Bajar-Agility($relDir) {
 # Clona/actualiza larpcity/larp en <src>, hace checkout de la última versión estable y compila larp.
 # Igual que Proyecto + Paso-Larp del clásico. Devuelve $true si quedó el larp.exe + D3D12Core.dll.
 function Compilar-Larp($src, $version = '') {
-  Avance 'Preparando las herramientas para compilar…'
-  if (-not (Asegurar-Toolchain)) { Write-Host 'Faltan git, Rust o el compilador de C++.' -ForegroundColor Red; return $false }
-  if (-not (Preparar-Compilador)) { Write-Host 'No encuentro el compilador de C++ o el Windows SDK.' -ForegroundColor Red; return $false }
+  Avance (T 'Preparando las herramientas para compilar…')
+  if (-not (Asegurar-Toolchain)) { Write-Host (T 'Faltan git, Rust o el compilador de C++.') -ForegroundColor Red; return $false }
+  if (-not (Preparar-Compilador)) { Write-Host (T 'No encuentro el compilador de C++ o el Windows SDK.') -ForegroundColor Red; return $false }
   $git = Git-Exe
   New-Item -ItemType Directory -Force (Split-Path $src) | Out-Null
 
   # Barra: bajar el código 0-15 %, armar LarpCity 15-97 %, runtime de Direct3D 97-100 %. Los números salen de lo que
   # informan git (porcentaje recibido) y cargo (partes armadas de las que hay que armar): no son estimados.
-  $verbo = if (Test-Path (Join-Path $src 'target\release\larp.exe')) { 'Actualizando' } else { 'Instalando' }
+  $verbo = if (Test-Path (Join-Path $src 'target\release\larp.exe')) { (T 'Actualizando') } else { (T 'Instalando') }
   $leerGit = { param($l)
-    if ($l -match '^Receiving objects:\s+(\d+)%') { Avance-Pct ([int]$Matches[1] * 12 / 100) "Bajando el código de LarpCity… $($Matches[1]) %" }
-    elseif ($l -match '^Resolving deltas:\s+(\d+)%') { Avance-Pct (12 + [int]$Matches[1] * 3 / 100) "Preparando el código de LarpCity… $($Matches[1]) %" } }
-  Avance-Pct 0 'Bajando el código de LarpCity…'
+    if ($l -match '^Receiving objects:\s+(\d+)%') { Avance-Pct ([int]$Matches[1] * 12 / 100) ((T "Bajando el código de LarpCity… {0} %") -f $($Matches[1])) }
+    elseif ($l -match '^Resolving deltas:\s+(\d+)%') { Avance-Pct (12 + [int]$Matches[1] * 3 / 100) ((T "Preparando el código de LarpCity… {0} %") -f $($Matches[1])) } }
+  Avance-Pct 0 (T 'Bajando el código de LarpCity…')
   if (Test-Path "$src\.git") {
     & $git -C $src remote set-url origin $UrlLarp
   } elseif ((Test-Path $src) -and (Get-ChildItem $src -Force -ErrorAction SilentlyContinue)) {
@@ -231,36 +231,36 @@ function Compilar-Larp($src, $version = '') {
   } else {
     [void](Correr-Leyendo $git @('clone', '--progress', $UrlLarp, $src) (Split-Path $src) $leerGit)
   }
-  if (-not (Test-Path "$src\.git")) { Write-Host 'No se pudo bajar el código de LarpCity.' -ForegroundColor Red; return $false }
+  if (-not (Test-Path "$src\.git")) { Write-Host (T 'No se pudo bajar el código de LarpCity.') -ForegroundColor Red; return $false }
   if ((Correr-Leyendo $git @('-C', $src, 'fetch', '--progress', '--tags', '--force', 'origin', $RamaLarp) $src $leerGit) -ne 0) {
-    Write-Host 'No se pudo bajar el código de LarpCity (¿sin internet?).' -ForegroundColor Red; return $false }
-  Avance-Pct 15 'Código de LarpCity listo.'
+    Write-Host (T 'No se pudo bajar el código de LarpCity (¿sin internet?).') -ForegroundColor Red; return $false }
+  Avance-Pct 15 (T 'Código de LarpCity listo.')
 
   # Lo último de la rama principal (main), con todos sus commits nuevos; o la versión elegida en ⋯ → Versión.
   $ref = if ($version) { "refs/tags/$version" } else { "origin/$RamaLarp" }
   # Si alguien tocó el código a mano, no piso sus cambios.
   if (& $git -C $src status --porcelain --untracked-files=no) {
-    Write-Host 'Hay archivos cambiados a mano en el código de LarpCity; no lo actualizo.' -ForegroundColor Red; return $false
+    Write-Host (T 'Hay archivos cambiados a mano en el código de LarpCity; no lo actualizo.') -ForegroundColor Red; return $false
   }
   & $git -C $src checkout --quiet --force --detach $ref
-  if ($LASTEXITCODE -ne 0) { Write-Host "No pude pasar a lo último de $RamaLarp." -ForegroundColor Red; return $false }
+  if ($LASTEXITCODE -ne 0) { Write-Host ((T "No pude pasar a lo último de {0}.") -f $RamaLarp) -ForegroundColor Red; return $false }
   $tag = Etiqueta-Larp $src; if (-not $tag) { $tag = $RamaLarp }
-  Write-Host "Versión de LarpCity: $tag" -ForegroundColor Green
+  Write-Host ((T "Versión de LarpCity: {0}") -f $tag) -ForegroundColor Green
 
   # Actualizar LarpCity es armar (compilar) el código nuevo, igual que en el launcher clásico: no publica programas listos.
-  Avance-Pct 15 "$verbo LarpCity $tag…"
+  Avance-Pct 15 ((T "{0} LarpCity {1}…") -f $verbo, $tag)
   $leerCargo = { param($l)
     if ($l -match 'Building \[[^\]]*\]\s*(\d+)/(\d+)') {
       $n = [int]$Matches[1]; $m = [int]$Matches[2]
-      if ($m -gt 0) { $pc = [int](100 * $n / $m); Avance-Pct (15 + 82 * $n / $m) "$verbo LarpCity $tag… $pc % ($n de $m partes)" }
+      if ($m -gt 0) { $pc = [int](100 * $n / $m); Avance-Pct (15 + 82 * $n / $m) ((T "{0} LarpCity {1}… {2} % ({3} de {4} partes)") -f $verbo, $tag, $pc, $n, $m) }
     } elseif ($l.Trim()) { Write-Host $l } }
   try {
     $c = Correr-Leyendo (Cargo-Exe) @('build', '--release', '--locked', '-p', 'larp') $src $leerCargo @{
       CARGO_TERM_PROGRESS_WHEN = 'always'; CARGO_TERM_PROGRESS_WIDTH = '160'; CARGO_TERM_COLOR = 'never' }
-    if ($c -ne 0) { Write-Host 'Falló la compilación de LarpCity.' -ForegroundColor Red; return $false }
+    if ($c -ne 0) { Write-Host (T 'Falló la compilación de LarpCity.') -ForegroundColor Red; return $false }
   } finally { Get-Process vctip -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
 
-  Avance-Pct 97 "LarpCity $tag armado. Revisando el runtime de Direct3D 12…"
+  Avance-Pct 97 ((T "LarpCity {0} armado. Revisando el runtime de Direct3D 12…") -f $tag)
   $rel = Join-Path $src 'target\release'
   if (-not (Bajar-Agility $rel)) { return $false }
   # Ya es una versión compilada de verdad: deja de figurar como "importado".

@@ -17,6 +17,22 @@ $App = $PSScriptRoot
 $Datos = Join-Path $Base 'datos'
 $EmuDir = Join-Path $Base 'emulador'
 $CabeceraWeb = @{ 'User-Agent' = 'LasVegas-Lanzador' }
+# ---------- idioma ----------
+# Inglés por defecto; el elegido en Ajustes queda en datos\lasvegas.json (idioma = en | es). Los textos del código
+# están en español y T los pasa al inglés con app\idioma-en.json (si falta alguno, queda en español).
+$Idioma = 'en'
+try { $j = Get-Content (Join-Path $Datos 'lasvegas.json') -Raw -Encoding UTF8 | ConvertFrom-Json; if ($j.idioma -in 'en', 'es') { $Idioma = [string]$j.idioma } } catch {}
+$TextosEn = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal)
+if ($Idioma -eq 'en') {
+  # JavaScriptSerializer distingue mayúsculas ("Emulador" y "EMULADOR" son textos distintos); ConvertFrom-Json no.
+  try {
+    Add-Type -AssemblyName System.Web.Extensions
+    $js = New-Object System.Web.Script.Serialization.JavaScriptSerializer; $js.MaxJsonLength = 16MB
+    $d = $js.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'idioma-en.json'), [Text.Encoding]::UTF8))
+    foreach ($k in $d.Keys) { $TextosEn[[string]$k] = [string]$d[$k] }
+  } catch {}
+}
+function T([string]$s) { $r = $null; if ($TextosEn.TryGetValue($s, [ref]$r)) { $r } else { $s } }
 . (Join-Path $PSScriptRoot 'compilar.ps1')   # LarpCity se compila del código (larpcity/larp): toolchain y build
 # Los textos en español de las opciones (los de LarpCity: los otros dos son variantes y usan las mismas claves).
 $EsJsonUrl = 'https://git.larpcity.xyz/larpcity/larp/raw/branch/main/locales/es.json'
@@ -27,38 +43,38 @@ $EsJsonUrl = 'https://git.larpcity.xyz/larpcity/larp/raw/branch/main/locales/es.
 $Emuladores = [ordered]@{
   larpcity = @{ id = 'larpcity'; nombre = 'LarpCity'; repo = 'larpcity/larp'; web = 'https://git.larpcity.xyz/larpcity/larp'; carpeta = 'larpcity'; zip = 'Larp'; compila = $true
     exe = 'src\target\release\larp.exe'; dll = 'src\target\release\D3D12\D3D12Core.dll'; proceso = 'larp'; menu = 'F10'; placas = @('nvidia', 'amd'); recomendado = $true; tags = @('NVIDIA', 'AMD', 'Windows')
-    para = 'NVIDIA y AMD'; detalle = 'Xbox Series en tu PC  ·  NVIDIA y AMD  ·  no trae el juego'
-    tarjeta = 'El recomendado: el más completo y probado'
+    para = (T 'NVIDIA y AMD'); detalle = (T 'Xbox Series en tu PC  ·  NVIDIA y AMD  ·  no trae el juego')
+    tarjeta = (T 'El recomendado: el más completo y probado')
     fuente = 'crates/larp-game/src/settings.rs'
-    teclas = @(@('F10', 'Menú de opciones'), @('F9', 'Panel de rendimiento'), @('F7', 'Primera persona'), @('F8', 'Centrado del auto'), @('Alt + Intro', 'Pantalla completa')) }
+    teclas = @(@('F10', (T 'Menú de opciones')), @('F9', (T 'Panel de rendimiento')), @('F7', (T 'Primera persona')), @('F8', (T 'Centrado del auto')), @((T 'Alt + Intro'), (T 'Pantalla completa'))) }
   larpamd = @{ id = 'larpamd'; nombre = 'larp-amd'; repo = 'iceboerg00/larp-amd'; carpeta = 'larp-amd'; zip = ''
     exe = 'bin\larp.exe'; dll = 'bin\D3D12\D3D12Core.dll'; proceso = 'larp'; menu = 'F10'; placas = @('amd', 'nvidia'); tags = @('AMD', 'NVIDIA', 'Windows')
-    para = 'AMD y NVIDIA'; detalle = 'Variante de larp afinada para AMD Radeon  ·  también NVIDIA  ·  no trae el juego'
-    tarjeta = 'Variante afinada para AMD Radeon'
+    para = (T 'AMD y NVIDIA'); detalle = (T 'Variante de larp afinada para AMD Radeon  ·  también NVIDIA  ·  no trae el juego')
+    tarjeta = (T 'Variante afinada para AMD Radeon')
     fuente = 'crates/larp-game/src/settings.rs'
-    teclas = @(@('F10', 'Menú de opciones'), @('F9', 'Panel de rendimiento'), @('Alt + Intro', 'Pantalla completa')) }
+    teclas = @(@('F10', (T 'Menú de opciones')), @('F9', (T 'Panel de rendimiento')), @((T 'Alt + Intro'), (T 'Pantalla completa'))) }
   bogdy = @{ id = 'bogdy'; nombre = 'VIctory Bogdy'; repo = 'ByBogdy/victory-bogdy'; carpeta = 'victory-bogdy'; zip = ''
     exe = 'victory-amd.exe'; dll = 'D3D12\D3D12Core.dll'; proceso = 'victory-amd'; menu = 'F1'; placas = @('amd'); tags = @('AMD RX 6000+', 'Windows')
-    para = 'AMD Radeon RX 6000 o más nueva'; detalle = 'Hecho para AMD Ryzen y Radeon (RX 6000 o más nueva)  ·  no trae el juego'
-    tarjeta = 'Para AMD Radeon RX 6000 o más nueva'
+    para = (T 'AMD Radeon RX 6000 o más nueva'); detalle = (T 'Hecho para AMD Ryzen y Radeon (RX 6000 o más nueva)  ·  no trae el juego')
+    tarjeta = (T 'Para AMD Radeon RX 6000 o más nueva')
     fuente = 'crates/bogdy-game/src/settings.rs'
-    teclas = @(@('F1', 'Menú de opciones'), @('F2', 'Bogdy Menu'), @('Alt + Intro', 'Pantalla completa')) }
+    teclas = @(@('F1', (T 'Menú de opciones')), @('F2', 'Bogdy Menu'), @((T 'Alt + Intro'), (T 'Pantalla completa'))) }
   # MiniXS y VODKA: derivados de LarpCity que publican el exe listo. Se abren igual que LarpCity (run ... --execute).
   minixs = @{ id = 'minixs'; nombre = 'MiniXS'; repo = 'Androtim/MiniXS'; carpeta = 'minixs'; zip = ''
     teclaPanel = 'F3'; sinArranque = @('refresh')   # su código no tiene LARP_DISPLAY_REFRESH
     exe = 'MiniXS.exe'; dll = 'D3D12\D3D12Core.dll'; proceso = 'MiniXS'; menu = 'F10'; placas = @('nvidia', 'amd'); tags = @('NVIDIA', 'AMD', 'Windows')
-    para = 'NVIDIA y AMD'; detalle = 'Variante de larp que usa la menor RAM y memoria de video  ·  NVIDIA y AMD  ·  no trae el juego'
-    tarjeta = 'Variante que gasta menos RAM y memoria de video'
+    para = (T 'NVIDIA y AMD'); detalle = (T 'Variante de larp que usa la menor RAM y memoria de video  ·  NVIDIA y AMD  ·  no trae el juego')
+    tarjeta = (T 'Variante que gasta menos RAM y memoria de video')
     fuente = 'crates/larp-game/src/settings.rs'
-    teclas = @(@('F10', 'Menú de opciones'), @('F3', 'Panel de rendimiento'), @('Alt + Intro', 'Pantalla completa')) }
+    teclas = @(@('F10', (T 'Menú de opciones')), @('F3', (T 'Panel de rendimiento')), @((T 'Alt + Intro'), (T 'Pantalla completa'))) }
   vodka = @{ id = 'vodka'; nombre = 'VODKA'; repo = 'skuza-oss/vodka'; carpeta = 'vodka'; zip = ''
     # su código no tiene LARP_PRELOAD_THREADS, LARP_PIPELINE_WAIT_MS, LARP_DISPLAY_REFRESH, LARP_SKIP_INTRO ni LARP_CONTROLS
     sinArranque = @('preload_threads', 'pipeline_wait', 'refresh', 'skip_intro', 'controls')
     exe = 'vodka.exe'; dll = 'D3D12\D3D12Core.dll'; proceso = 'vodka'; menu = 'F10'; placas = @('nvidia', 'amd'); tags = @('NVIDIA', 'AMD', 'Windows')
-    para = 'NVIDIA y AMD'; detalle = 'Variante de larp afinada para más FPS  ·  NVIDIA y AMD  ·  no trae el juego'
-    tarjeta = 'Variante afinada para más FPS'
+    para = (T 'NVIDIA y AMD'); detalle = (T 'Variante de larp afinada para más FPS  ·  NVIDIA y AMD  ·  no trae el juego')
+    tarjeta = (T 'Variante afinada para más FPS')
     fuente = 'crates/larp-game/src/settings.rs'
-    teclas = @(@('F10', 'Menú de opciones'), @('F9', 'Panel de rendimiento'), @('F7', 'Primera persona'), @('F8', 'Centrado del auto'), @('Alt + Intro', 'Pantalla completa')) }
+    teclas = @(@('F10', (T 'Menú de opciones')), @('F9', (T 'Panel de rendimiento')), @('F7', (T 'Primera persona')), @('F8', (T 'Centrado del auto')), @((T 'Alt + Intro'), (T 'Pantalla completa'))) }
 }
 foreach ($e in $Emuladores.Values) {
   $e.dir = Join-Path $EmuDir $e.carpeta
@@ -150,14 +166,14 @@ function Emu-Ultima($id) {
     $rel = @{ tag = [string]$r.tag_name; nombre = [string]$r.name; fecha = [datetime]$r.published_at; notas = [string]$r.body; web = [string]$r.html_url; archivos = @($r.assets) }
     if (Emu-Paquete $id $rel 'FULL') { return $rel }
   }
-  throw "no encontré una versión publicada de $($e.nombre) con su paquete para Windows"
+  throw ((T "no encontré una versión publicada de {0} con su paquete para Windows") -f $($e.nombre))
 }
 # Una versión publicada en particular (⋯ → Versión).
 function Emu-Release($id, $tag) {
   $e = Emu $id
   $r = Invoke-RestMethod "https://api.github.com/repos/$($e.repo)/releases/tags/$tag" -TimeoutSec 15 -Headers $CabeceraWeb
   $rel = @{ tag = [string]$r.tag_name; nombre = [string]$r.name; fecha = [datetime]$r.published_at; notas = [string]$r.body; web = [string]$r.html_url; archivos = @($r.assets) }
-  if (-not (Emu-Paquete $id $rel 'FULL')) { throw "la versión $tag de $($e.nombre) no trae un paquete para Windows" }
+  if (-not (Emu-Paquete $id $rel 'FULL')) { throw ((T "la versión {0} de {1} no trae un paquete para Windows") -f $tag, $($e.nombre)) }
   $rel
 }
 # Las últimas 10 versiones para elegir en ⋯ → Versión (como el launcher clásico). LarpCity: sus versiones vX.Y.Z del
@@ -233,7 +249,9 @@ function Opciones-F10($id) {
   if (-not (Test-Path $rs)) { return @() }
   $s = Get-Content $rs -Raw -Encoding UTF8
   $i = $s.IndexOf('pub const SETTINGS'); if ($i -lt 0) { return @() }
-  $es = Textos-Emu $id
+  # En inglés: los textos originales del código de cada emulador (settings.rs ya está en inglés). En español: los de LarpCity.
+  $es = if ($Idioma -eq 'es') { Textos-Emu $id } else { @{} }
+  $extra = if ($Idioma -eq 'es') { $TextosExtra } else { @{} }
   $consts = @{}
   foreach ($m in [regex]::Matches($s, 'const ([A-Z_]+): &\[Choice\] = &\[(.*?)\];', 'Singleline')) {
     $consts[$m.Groups[1].Value] = @([regex]::Matches($m.Groups[2].Value, 'c\("([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
@@ -242,10 +260,10 @@ function Opciones-F10($id) {
   $valores = { param($txt) if ($txt.StartsWith('&')) { @([regex]::Matches($txt, 'c\("([^"]+)"') | ForEach-Object { $_.Groups[1].Value }) } else { @($consts[$txt]) } }
   $nombre = { param($v) $k = 'menu.choice.' + ($v -replace ' ', '_'); if ($es.ContainsKey($k)) { $es[$k] } else { $v } }
   $item = { param($key, $grupo, $label, $about, $chs, $when, $env)
-    $t = if ($es.ContainsKey("setting.$key.label")) { $es["setting.$key.label"] } elseif ($TextosExtra[$key]) { $TextosExtra[$key][0] } else { $label }
-    $n = if ($es.ContainsKey("setting.$key.about")) { $es["setting.$key.about"] } elseif ($TextosExtra[$key]) { $TextosExtra[$key][1] } else { $about -replace '\\"', '"' }
-    if ($when -match 'Start') { $n = "$n Se aplica al reiniciar el juego." }
-    $v = [ordered]@{ 'default' = 'Por defecto' }
+    $t = if ($es.ContainsKey("setting.$key.label")) { $es["setting.$key.label"] } elseif ($extra[$key]) { $extra[$key][0] } else { $label }
+    $n = if ($es.ContainsKey("setting.$key.about")) { $es["setting.$key.about"] } elseif ($extra[$key]) { $extra[$key][1] } else { $about -replace '\\"', '"' }
+    if ($when -match 'Start') { $n = ((T "{0} Se aplica al reiniciar el juego.") -f $n) }
+    $v = [ordered]@{ 'default' = (T 'Por defecto') }
     foreach ($c in $chs) { $v[$c] = & $nombre $c }
     @{ id = $key; grupo = $grupo; t = $t; n = $n; v = $v; def = 'default'; env = $env }
   }
@@ -302,83 +320,83 @@ function Guardar-F10($id, $cambios, $items) {
 # ---------- opciones de arranque ----------
 # Las de cada paquete oficial: LarpCity (su línea de órdenes y variables LARP_), larp-amd (su options.ini y su
 # launch.ps1) y VIctory Bogdy (su PLAY_AMD.ps1). def: como viene el paquete.
-$OpConsola = @{ id = 'console'; t = 'Consola'; def = 'series-x'
-  n = 'La consola que ve el juego (tipo y memoria): elige sus ajustes según ella. Guía: Series X con 16 GB de video o más, Series S con 6 a 12 GB.'
-  v = [ordered]@{ 'series-x' = 'Series X'; 'series-s' = 'Series S, más liviana' } }
-$OpIntro = @{ id = 'skip_intro'; t = 'Saltar el video del principio'; def = '1'
-  n = 'Va directo al menú sin el primer video (como el paquete oficial).'
-  v = [ordered]@{ '1' = 'Sí'; '0' = 'No' } }
+$OpConsola = @{ id = 'console'; t = (T 'Consola'); def = 'series-x'
+  n = (T 'La consola que ve el juego (tipo y memoria): elige sus ajustes según ella. Guía: Series X con 16 GB de video o más, Series S con 6 a 12 GB.')
+  v = [ordered]@{ 'series-x' = (T 'Series X'); 'series-s' = (T 'Series S, más liviana') } }
+$OpIntro = @{ id = 'skip_intro'; t = (T 'Saltar el video del principio'); def = '1'
+  n = (T 'Va directo al menú sin el primer video (como el paquete oficial).')
+  v = [ordered]@{ '1' = (T 'Sí'); '0' = (T 'No') } }
 function Opciones-Arranque($id) {
   switch ($id) {
     'larpamd' { @(
       $OpConsola
-      @{ id = 'frame_rate'; t = 'FPS que busca el juego'; def = 'default'
-         n = 'Los cuadros por segundo que apunta el juego. Por defecto: los del menú F10.'
-         v = [ordered]@{ 'default' = 'Los del F10'; '30' = '30'; '40' = '40'; '60' = '60' } }
-      @{ id = 'stream_budget'; t = 'Memoria para texturas'; def = 'default'
-         n = 'Lo que el juego usa para texturas y geometría, en MB. Bajala si la memoria de la placa se llena. Guía: 6 GB 1500, 8-10 GB 2500.'
-         v = [ordered]@{ 'default' = 'La de la consola'; '1500' = '1500 MB'; '2000' = '2000 MB'; '2500' = '2500 MB'; '3000' = '3000 MB'; '4000' = '4000 MB' } }
+      @{ id = 'frame_rate'; t = (T 'FPS que busca el juego'); def = 'default'
+         n = (T 'Los cuadros por segundo que apunta el juego. Por defecto: los del menú F10.')
+         v = [ordered]@{ 'default' = (T 'Los del F10'); '30' = '30'; '40' = '40'; '60' = '60' } }
+      @{ id = 'stream_budget'; t = (T 'Memoria para texturas'); def = 'default'
+         n = (T 'Lo que el juego usa para texturas y geometría, en MB. Bajala si la memoria de la placa se llena. Guía: 6 GB 1500, 8-10 GB 2500.')
+         v = [ordered]@{ 'default' = (T 'La de la consola'); '1500' = '1500 MB'; '2000' = '2000 MB'; '2500' = '2500 MB'; '3000' = '3000 MB'; '4000' = '4000 MB' } }
       @{ id = 'darner_mouse'; t = 'Mouse y teclado (Darner)'; def = 'default'
-         n = 'El mouse mueve la cámara 1:1 y las teclas salen de bindings.ini. F6 suelta el mouse; [ y ] cambian la sensibilidad.'
-         v = [ordered]@{ 'default' = 'Lo del emulador'; 'on' = 'Sí'; 'off' = 'No' } }
-      @{ id = 'prompts'; t = 'Íconos de botones'; def = 'auto'
-         n = 'Qué botones muestra el juego: teclas, Xbox o PlayStation.'
-         v = [ordered]@{ 'auto' = 'Auto'; 'teclas' = 'Teclado'; 'xbox' = 'Xbox'; 'playstation' = 'PlayStation' } }
+         n = (T 'El mouse mueve la cámara 1:1 y las teclas salen de bindings.ini. F6 suelta el mouse; [ y ] cambian la sensibilidad.')
+         v = [ordered]@{ 'default' = (T 'Lo del emulador'); 'on' = (T 'Sí'); 'off' = (T 'No') } }
+      @{ id = 'prompts'; t = (T 'Íconos de botones'); def = 'auto'
+         n = (T 'Qué botones muestra el juego: teclas, Xbox o PlayStation.')
+         v = [ordered]@{ 'auto' = 'Auto'; 'teclas' = (T 'Teclado'); 'xbox' = 'Xbox'; 'playstation' = 'PlayStation' } }
       $OpIntro ) }
     'bogdy' { @(
-      @{ id = 'console'; t = 'Consola'; def = 'series-x'
-         n = 'La consola que ve el juego. Si en el menú F1 elegiste un "Modo de imagen", manda ese.'
+      @{ id = 'console'; t = (T 'Consola'); def = 'series-x'
+         n = (T 'La consola que ve el juego. Si en el menú F1 elegiste un "Modo de imagen", manda ese.')
          v = $OpConsola.v }
       $OpIntro ) }
     default { @(
-      @{ id = 'console'; t = 'Consola'; def = ''
+      @{ id = 'console'; t = (T 'Consola'); def = ''
          n = $OpConsola.n
-         v = [ordered]@{ '' = 'La elegida en el F10 (si no, Series X)'; 'series-x' = 'Series X'; 'series-s' = 'Series S, más liviana' } }
-      @{ id = 'stream_budget'; t = 'Memoria para texturas'; def = ''
-         n = 'Lo que el juego usa para texturas y geometría, en MB. Solo baja: para placas con poca memoria de video. Guía: 6 GB 1500, 8-10 GB 2500, 12 GB con Series X 3000.'
-         v = [ordered]@{ '' = 'La de la consola'; '1500' = '1500 MB'; '2000' = '2000 MB'; '2500' = '2500 MB'; '3000' = '3000 MB'; '4000' = '4000 MB'; '5000' = '5000 MB'; '6000' = '6000 MB' } }
-      @{ id = 'card_budget'; t = 'Límite de memoria de video'; def = ''
-         n = 'La memoria de la placa con la que cuenta, en MB, si es menor que la que informa Windows: para placas que la comparten con otros programas.'
-         v = [ordered]@{ '' = 'La que informa Windows'; '4096' = '4096 MB'; '6144' = '6144 MB'; '8192' = '8192 MB'; '10240' = '10240 MB'; '12288' = '12288 MB' } }
-      @{ id = 'preload_threads'; t = 'Shaders que arma a la vez'; def = 'high'
-         n = 'Cuántos hilos arman shaders al cargar. Más es más rápido pero usa más memoria. Con el shader de sombras arreglado (RTX 50) ya no hace falta "pocos".'
-         v = [ordered]@{ 'low' = 'Pocos (menos memoria)'; 'medium' = 'Medio'; 'high' = 'Muchos (75 % de los hilos)'; 'max' = 'Todos' } }
-      @{ id = 'pipeline_wait'; t = 'Espera por shaders nuevos'; def = '0'
-         n = 'Cuántos ms por cuadro espera un shader nuevo mientras jugás. 8 saca tirones al manejar, pero algunos efectos pueden tardar en aparecer.'
-         v = [ordered]@{ '0' = 'Sin límite (espera lo necesario)'; '4' = '4 ms'; '8' = '8 ms (menos tirones)' } }
+         v = [ordered]@{ '' = (T 'La elegida en el F10 (si no, Series X)'); 'series-x' = (T 'Series X'); 'series-s' = (T 'Series S, más liviana') } }
+      @{ id = 'stream_budget'; t = (T 'Memoria para texturas'); def = ''
+         n = (T 'Lo que el juego usa para texturas y geometría, en MB. Solo baja: para placas con poca memoria de video. Guía: 6 GB 1500, 8-10 GB 2500, 12 GB con Series X 3000.')
+         v = [ordered]@{ '' = (T 'La de la consola'); '1500' = '1500 MB'; '2000' = '2000 MB'; '2500' = '2500 MB'; '3000' = '3000 MB'; '4000' = '4000 MB'; '5000' = '5000 MB'; '6000' = '6000 MB' } }
+      @{ id = 'card_budget'; t = (T 'Límite de memoria de video'); def = ''
+         n = (T 'La memoria de la placa con la que cuenta, en MB, si es menor que la que informa Windows: para placas que la comparten con otros programas.')
+         v = [ordered]@{ '' = (T 'La que informa Windows'); '4096' = '4096 MB'; '6144' = '6144 MB'; '8192' = '8192 MB'; '10240' = '10240 MB'; '12288' = '12288 MB' } }
+      @{ id = 'preload_threads'; t = (T 'Shaders que arma a la vez'); def = 'high'
+         n = (T 'Cuántos hilos arman shaders al cargar. Más es más rápido pero usa más memoria. Con el shader de sombras arreglado (RTX 50) ya no hace falta "pocos".')
+         v = [ordered]@{ 'low' = (T 'Pocos (menos memoria)'); 'medium' = (T 'Medio'); 'high' = (T 'Muchos (75 % de los hilos)'); 'max' = (T 'Todos') } }
+      @{ id = 'pipeline_wait'; t = (T 'Espera por shaders nuevos'); def = '0'
+         n = (T 'Cuántos ms por cuadro espera un shader nuevo mientras jugás. 8 saca tirones al manejar, pero algunos efectos pueden tardar en aparecer.')
+         v = [ordered]@{ '0' = (T 'Sin límite (espera lo necesario)'); '4' = '4 ms'; '8' = (T '8 ms (menos tirones)') } }
       @{ id = 'display_mode'; t = 'Modo de ventana'; def = ''
-         n = 'Ventana, pantalla completa sin bordes o pantalla completa exclusiva. Alt+Intro lo cambia mientras jugás.'
-         v = [ordered]@{ '' = 'El del F10 (si no, ventana)'; 'windowed' = 'Ventana'; 'borderless' = 'Pantalla completa sin bordes'; 'fullscreen' = 'Pantalla completa exclusiva' } }
-      @{ id = 'refresh'; t = 'Hz en pantalla completa exclusiva'; def = ''
-         n = 'La frecuencia del monitor con "Pantalla completa exclusiva". En los otros modos queda la del escritorio.'
-         v = [ordered]@{ '' = 'La del escritorio'; '60' = '60 Hz'; '120' = '120 Hz'; '144' = '144 Hz'; '165' = '165 Hz'; '240' = '240 Hz' } }
-      @{ id = 'no_tearing'; t = 'Sin tearing (cortes en la imagen)'; def = '0'
-         n = 'El emulador no tiene V-Sync: muestra cada cuadro sin esperar al monitor. Esto saca el corte horizontal en la imagen sin poner límite de FPS. Con G-Sync o FreeSync dejalo en No.'
-         v = [ordered]@{ '0' = 'No'; '1' = 'Sí' } }
+         n = (T 'Ventana, pantalla completa sin bordes o pantalla completa exclusiva. Alt+Intro lo cambia mientras jugás.')
+         v = [ordered]@{ '' = (T 'El del F10 (si no, ventana)'); 'windowed' = (T 'Ventana'); 'borderless' = 'Pantalla completa sin bordes'; 'fullscreen' = (T 'Pantalla completa exclusiva') } }
+      @{ id = 'refresh'; t = (T 'Hz en pantalla completa exclusiva'); def = ''
+         n = (T 'La frecuencia del monitor con "Pantalla completa exclusiva". En los otros modos queda la del escritorio.')
+         v = [ordered]@{ '' = (T 'La del escritorio'); '60' = '60 Hz'; '120' = '120 Hz'; '144' = '144 Hz'; '165' = '165 Hz'; '240' = '240 Hz' } }
+      @{ id = 'no_tearing'; t = (T 'Sin tearing (cortes en la imagen)'); def = '0'
+         n = (T 'El emulador no tiene V-Sync: muestra cada cuadro sin esperar al monitor. Esto saca el corte horizontal en la imagen sin poner límite de FPS. Con G-Sync o FreeSync dejalo en No.')
+         v = [ordered]@{ '0' = (T 'No'); '1' = (T 'Sí') } }
       @{ id = 'hdr'; t = 'HDR'; def = '0'
-         n = 'Salida HDR10. Necesita el HDR de Windows prendido.'
-         v = [ordered]@{ '0' = 'No'; '1' = 'Sí' } }
-      @{ id = 'skip_intro'; t = 'Saltar el video del principio'; def = '0'
-         n = 'Va directo al menú sin el primer video. No saltea ningún otro.'
-         v = [ordered]@{ '0' = 'No'; '1' = 'Sí' } }
-      @{ id = 'perf_overlay'; t = 'Panel de rendimiento (F9)'; def = ''
-         n = 'Muestra FPS y memoria desde el inicio. F9 lo muestra y lo esconde jugando.'
-         v = [ordered]@{ '' = 'El del F10'; '0' = 'Apagado al iniciar'; '1' = 'Prendido al iniciar' } }
-      @{ id = 'controls'; t = 'Controles'; def = 'auto'
-         n = 'Auto: teclado y mouse hasta que tocás un joystick. Teclado y mouse: siempre. Joystick: el mouse no se captura.'
-         v = [ordered]@{ 'auto' = 'Auto'; 'mnk' = 'Teclado y mouse'; 'pad' = 'Joystick' } }
-      @{ id = 'prompts'; t = 'Íconos de botones'; def = ''
-         n = 'Qué botones muestra el juego: teclas, Xbox o PlayStation.'
-         v = [ordered]@{ '' = 'Los del F10 (si no, auto)'; 'auto' = 'Auto'; 'teclas' = 'Teclado'; 'xbox' = 'Xbox'; 'playstation' = 'PlayStation' } }
-      @{ id = 'ds_triggers'; t = 'Gatillos adaptativos del DualSense'; def = ''
-         n = 'Envía al DualSense los efectos y la vibración de gatillos del juego (USB y Bluetooth).'
-         v = [ordered]@{ '' = 'Lo del F10'; '1' = 'Sí'; '0' = 'No' } }
-      @{ id = 'mods'; t = 'Mods (carpeta mods)'; def = '1'
-         n = 'Carga los .dll y .asi de la carpeta mods del emulador. Si algo se cierra raro, probá sin mods.'
-         v = [ordered]@{ '1' = 'Cargar'; '0' = 'No cargar' } } ) | ForEach-Object {
+         n = (T 'Salida HDR10. Necesita el HDR de Windows prendido.')
+         v = [ordered]@{ '0' = (T 'No'); '1' = (T 'Sí') } }
+      @{ id = 'skip_intro'; t = (T 'Saltar el video del principio'); def = '0'
+         n = (T 'Va directo al menú sin el primer video. No saltea ningún otro.')
+         v = [ordered]@{ '0' = (T 'No'); '1' = (T 'Sí') } }
+      @{ id = 'perf_overlay'; t = (T 'Panel de rendimiento (F9)'); def = ''
+         n = (T 'Muestra FPS y memoria desde el inicio. F9 lo muestra y lo esconde jugando.')
+         v = [ordered]@{ '' = (T 'El del F10'); '0' = (T 'Apagado al iniciar'); '1' = (T 'Prendido al iniciar') } }
+      @{ id = 'controls'; t = (T 'Controles'); def = 'auto'
+         n = (T 'Auto: teclado y mouse hasta que tocás un joystick. Teclado y mouse: siempre. Joystick: el mouse no se captura.')
+         v = [ordered]@{ 'auto' = 'Auto'; 'mnk' = (T 'Teclado y mouse'); 'pad' = (T 'Joystick') } }
+      @{ id = 'prompts'; t = (T 'Íconos de botones'); def = ''
+         n = (T 'Qué botones muestra el juego: teclas, Xbox o PlayStation.')
+         v = [ordered]@{ '' = (T 'Los del F10 (si no, auto)'); 'auto' = 'Auto'; 'teclas' = (T 'Teclado'); 'xbox' = 'Xbox'; 'playstation' = 'PlayStation' } }
+      @{ id = 'ds_triggers'; t = (T 'Gatillos adaptativos del DualSense'); def = ''
+         n = (T 'Envía al DualSense los efectos y la vibración de gatillos del juego (USB y Bluetooth).')
+         v = [ordered]@{ '' = (T 'Lo del F10'); '1' = (T 'Sí'); '0' = (T 'No') } }
+      @{ id = 'mods'; t = (T 'Mods (carpeta mods)'); def = '1'
+         n = (T 'Carga los .dll y .asi de la carpeta mods del emulador. Si algo se cierra raro, probá sin mods.')
+         v = [ordered]@{ '1' = (T 'Cargar'); '0' = (T 'No cargar') } } ) | ForEach-Object {
         # MiniXS y VODKA usan esta misma lista (son derivados de LarpCity), sin las que su código no tiene.
         if (@((Emu $id).sinArranque) -contains $_.id) { return }
-        if ($_.id -eq 'perf_overlay' -and (Emu $id).teclaPanel) { $_ = $_.Clone(); $_.t = "Panel de rendimiento ($((Emu $id).teclaPanel))" }
+        if ($_.id -eq 'perf_overlay' -and (Emu $id).teclaPanel) { $_ = $_.Clone(); $_.t = ((T "Panel de rendimiento ({0})") -f $((Emu $id).teclaPanel)) }
         $_ } }
   }
 }
