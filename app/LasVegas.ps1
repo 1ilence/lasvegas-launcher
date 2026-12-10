@@ -62,6 +62,9 @@ $Instalador = Join-Path $App 'instalar.ps1'
 $cfg = @{ juego = ''; debug = $false; pantallaCompleta = $true; emu = 'larpcity' }
 if (Test-Path $CfgFile) { try { $j = Get-Content $CfgFile -Raw | ConvertFrom-Json; foreach ($k in 'juego', 'debug', 'pantallaCompleta', 'emu') { if ($null -ne $j.$k) { $cfg[$k] = $j.$k } } } catch {} }
 if (-not $Emuladores.Contains([string]$cfg.emu)) { $cfg.emu = 'larpcity' }
+# versiones.<id>: la versión elegida a mano en ⋯ → Versión (como el launcher clásico). Si no está, siempre la última.
+$cfg.versiones = @{}
+if (Test-Path $CfgFile) { try { $j = Get-Content $CfgFile -Raw | ConvertFrom-Json; if ($j.versiones) { foreach ($p in $j.versiones.PSObject.Properties) { if ($Emuladores.Contains($p.Name) -and $p.Value) { $cfg.versiones[$p.Name] = [string]$p.Value } } } } catch {} }
 $script:sel = [string]$cfg.emu
 function Sel { Emu $script:sel }
 function Guardar-Config { New-Item -ItemType Directory -Force $Datos | Out-Null; $cfg | ConvertTo-Json | Set-Content $CfgFile -Encoding UTF8 }
@@ -650,8 +653,44 @@ function Menu-Emulador($btn) {
   Item-Menu 'Abrir la carpeta del emulador' { Abrir-Carpeta (Sel).dir }
   Item-Menu "Página oficial de $((Sel).nombre)" { Start-Process (Sel).web }
   if ((Sel).compila) { Item-Menu 'Importar un LarpCity ya instalado…' { Importar-Emulador } }
+  if (Emu-Instalado $script:sel) { Menu-Versiones }
   if (Emu-Instalado $script:sel) { [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator)); Item-Menu 'Reparar instalación (bajar de nuevo)' { Correr-Instalador 'reparar' } }
   $menu.Show($btn, (Punto 0 ($btn.Height + 4)))
+}
+# ⋯ → Versión (como el launcher clásico): "Siempre la última" o una de las últimas 10. Se instala en la misma carpeta,
+# así la caché de shaders, las partidas y las opciones quedan (y el driver reaprovecha lo que ya armó).
+$script:listaVersiones = @{}
+function Menu-Versiones {
+  $id = $script:sel; $elegida = $cfg.versiones[$id]; $instalada = Emu-Version $id
+  $sub = New-Object System.Windows.Forms.ToolStripMenuItem("Versión: $(if ($elegida) { $elegida } else { 'siempre la última' })")
+  $sub.ForeColor = $Texto; $sub.Padding = New-Object System.Windows.Forms.Padding(4, 4, 4, 4)
+  $dd = $sub.DropDown; $dd.BackColor = $menu.BackColor; $dd.ForeColor = $Texto; $dd.Font = $menu.Font
+  try { $dd.Renderer = $menu.Renderer } catch {}
+  try { $dd.ShowImageMargin = $false; $dd.ShowCheckMargin = $true } catch {}
+  $it = $sub.DropDownItems.Add('Siempre la última'); $it.ForeColor = $Texto; $it.Checked = -not $elegida
+  $it.Add_Click({ Elegir-Version '' }) | Out-Null
+  [void]$sub.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+  if (-not $script:listaVersiones.ContainsKey($id)) {
+    $f.Cursor = 'WaitCursor'
+    try { $script:listaVersiones[$id] = @(Versiones-Emu $id) } catch { $script:listaVersiones[$id] = @() }
+    $f.Cursor = 'Default'
+  }
+  $lista = @($script:listaVersiones[$id]); if ($elegida -and $lista -notcontains $elegida) { $lista += $elegida }
+  if (-not $lista.Count) { $it = $sub.DropDownItems.Add('(no pude leer la lista ahora)'); $it.Enabled = $false }
+  foreach ($t in $lista) {
+    if ($t -notmatch '^[\w.\-]+$') { continue }
+    $it = $sub.DropDownItems.Add($(if ($t -eq $instalada) { "$t · instalada" } else { $t })); $it.ForeColor = $Texto; $it.Checked = ($t -eq $elegida)
+    $it.Add_Click([scriptblock]::Create("Elegir-Version '$t'")) | Out-Null
+  }
+  [void]$menu.Items.Add($sub)
+}
+function Elegir-Version($tag) {
+  $id = $script:sel
+  if (Get-Process -Name (Sel).proceso -ErrorAction SilentlyContinue) { Mensaje "Cerrá el juego antes de cambiar de versión: $((Sel).nombre) está abierto."; return }
+  if ($tag) { $cfg.versiones[$id] = $tag } else { $cfg.versiones.Remove($id) }
+  Guardar-Config
+  if ($tag -and $tag -eq (Emu-Version $id)) { Refrescar; Avisar "$((Sel).nombre) · queda en la $tag (ya instalada)" $Verde; return }
+  Ventana-Progreso 'actualizar' $tag
 }
 # Importa un LarpCity/larp ya instalado: copia su larp.exe + D3D12 + shaders a la carpeta del launcher,
 # así se usa sin compilar. NUNCA toca la instalación original (solo la lee para copiar).
@@ -806,6 +845,10 @@ Etiqueta "Las Vegas no trae el juego ni archivos del juego: necesitás tu propia
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.1.4'; fecha = '10/12/2026'; cambios = @(
+    'Nuevo: ⋯ → Versión en cada emulador. Elegís "Siempre la última" o una de las últimas 10, y se conserva la caché de shaders, las partidas y las opciones.',
+    'MiniXS y VODKA muestran solo las opciones de arranque que tiene cada uno (antes mostraban todas las de LarpCity).',
+    'El botón "Configuración de ilen" ya no cierra la ventana de opciones: avisa que quedó aplicada y se aplica solo a LarpCity.') }
   @{ v = 'v1.1.3'; fecha = '10/12/2026'; cambios = @(
     'Nuevos emuladores: MiniXS (gasta menos RAM y memoria de video) y VODKA (afinado para más FPS). Se instalan, se actualizan y se juegan desde Las Vegas como los demás.',
     'La ventana es más ancha para que entren las 5 tarjetas de emuladores.',
@@ -883,13 +926,15 @@ function Ventana-Changelog {
 # Copia el archivo empaquetado; nunca toca el original. Guarda el settings.ini anterior por las dudas.
 function Poner-Config-Ilen {
   $src = Join-Path $App 'config-ilen.ini'
-  if (-not (Test-Path $src)) { Avisar 'No encontré la configuración de ilen.' $Rosa; return }
-  $em = if ((Sel).proceso -eq 'larp') { Sel } else { Emu 'larpcity' }
+  if (-not (Test-Path $src)) { Avisar 'No encontré la configuración de ilen.' $Rosa; return $false }
+  # Solo LarpCity: la config es la de su emulador oficial y sus opciones.
+  $em = Emu 'larpcity'
   $dst = $em.ini
   New-Item -ItemType Directory -Force (Split-Path $dst) | Out-Null
   if (Test-Path $dst) { Copy-Item $dst (Join-Path (Split-Path $dst) 'settings.antes-de-ilen.ini') -Force }
   Copy-Item $src $dst -Force
   Avisar "Configuración de ilen puesta en $($em.nombre). Si el juego está abierto, cerralo y abrilo." $Verde
+  $true
 }
 
 # ---------- vista: Ajustes ----------
@@ -1014,16 +1059,17 @@ function Correr-Instalador($accion) {
   Ventana-Progreso $accion
 }
 # Instala / repara / actualiza mostrando el avance en una ventana del lanzador (el instalador corre oculto).
-function Ventana-Progreso($accion) {
+function Ventana-Progreso($accion, $version = '') {
   $e = Sel
   $prog = Join-Path $env:TEMP ('lasvegas-prog-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.txt')
   [IO.File]::WriteAllText($prog, '-2|Empezando…')
   $env:LASVEGAS_PROGRESO = $prog
   $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$Instalador`"", '-Accion', $accion, '-Emu', $script:sel)
+  if ($version) { $a += @('-Version', $version) }
   $proc = Start-Process powershell -ArgumentList $a -WindowStyle Hidden -PassThru
   $env:LASVEGAS_PROGRESO = $null
   $d = New-Object System.Windows.Forms.Form
-  $titulo = switch ($accion) { 'reparar' { "Reparar · $($e.nombre)" } 'actualizar' { "Actualizar · $($e.nombre)" } default { "Instalar · $($e.nombre)" } }
+  $titulo = if ($version) { "Versión $version · $($e.nombre)" } else { switch ($accion) { 'reparar' { "Reparar · $($e.nombre)" } 'actualizar' { "Actualizar · $($e.nombre)" } default { "Instalar · $($e.nombre)" } } }
   $d.Text = $titulo
   $d.StartPosition = 'CenterParent'; $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false; $d.ControlBox = $false; $d.ShowInTaskbar = $false
   $d.AutoScaleMode = 'None'; $d.BackColor = $Fondo; $d.ForeColor = $Texto; $d.Font = F 9.5; $d.ClientSize = Tam 470 158
@@ -1273,7 +1319,16 @@ function Ventana-Opciones {
   # Solo en LarpCity: poner la configuración gráfica de ilen (su settings.ini) con un toque.
   if ($id -eq 'larpcity') {
     $ilen = & $botonLindo $d 'Configuración de ilen' 388 $yb 144 38 $Lila $true
-    $ilen.Add_Click({ Poner-Config-Ilen; $script:op.dlg.Close() })
+    # Aplica y la ventana queda abierta: las opciones del F10 pasan a mostrar tu config (así "Guardar" no la pisa
+    # con los valores de antes) y el botón avisa que quedó aplicada.
+    $ilen.Add_Click({
+      if (-not (Poner-Config-Ilen)) { return }
+      $el = Leer-F10 $script:op.id; $v = @{}
+      foreach ($o in $script:op.f10) { $x = $el[$o.id]; $v[$o.id] = if ($null -ne $x -and @($o.v.Keys) -contains $x) { $x } else { 'default' } }
+      & $script:opPoner $script:op.cbsF $v
+      $script:op.antesF = $v
+      $this.Tag.t = '✓ Config aplicada'; $this.Tag.color = $Verde; $this.Invalidate()
+    })
   }
   $recB.Add_Click({
     $r = Recomendado-Emu $script:op.id (& $script:opLeer $script:op.cbsF) (& $script:opLeer $script:op.cbsA)
@@ -1436,6 +1491,8 @@ $timerWeb.Add_Tick({
 function Hay-Emu-Nueva($id = $script:sel) {
   $n = $script:emuNueva[$id]
   if (-not $n -or -not (Emu-Instalado $id)) { return $false }
+  # Con una versión elegida a mano (⋯ → Versión) no se avisa de nuevas, como en el launcher clásico.
+  if ($cfg.versiones[$id]) { return $false }
   # LarpCity: hay algo nuevo si el commit de main no es el instalado (importado sin git: siempre, para pasarlo a git).
   if ((Emu $id).compila) { $h = Larp-Head (Emu $id).src; return [bool]($n.sha -and ($n.sha -ne $h)) }
   [bool](Emu-Es-Nueva $id $n.tag)
@@ -1443,6 +1500,7 @@ function Hay-Emu-Nueva($id = $script:sel) {
 function Hay-Sil-Nueva { $script:silNueva -and ((Num-Version $script:silNueva.tag) -gt (Num-Version $VersionLasVegas)) }
 function Boton-Actualizacion {
   if (-not (Emu-Instalado $script:sel)) { Instalar-Elegido; return }
+  if ($cfg.versiones[$script:sel]) { Mensaje "$((Sel).nombre) está fijo en la versión $($cfg.versiones[$script:sel]) (elegida en ⋯ → Versión). Para volver a actualizar, elegí ahí `"Siempre la última`"."; return }
   $f.Cursor = 'WaitCursor'; Avisar 'Buscando versión nueva…'; [System.Windows.Forms.Application]::DoEvents()
   try {
     if ((Sel).compila) {

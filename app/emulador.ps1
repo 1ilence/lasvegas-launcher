@@ -45,12 +45,15 @@ $Emuladores = [ordered]@{
     teclas = @(@('F1', 'Menú de opciones'), @('F2', 'Bogdy Menu'), @('Alt + Intro', 'Pantalla completa')) }
   # MiniXS y VODKA: derivados de LarpCity que publican el exe listo. Se abren igual que LarpCity (run ... --execute).
   minixs = @{ id = 'minixs'; nombre = 'MiniXS'; repo = 'Androtim/MiniXS'; carpeta = 'minixs'; zip = ''
+    teclaPanel = 'F3'; sinArranque = @('refresh')   # su código no tiene LARP_DISPLAY_REFRESH
     exe = 'MiniXS.exe'; dll = 'D3D12\D3D12Core.dll'; proceso = 'MiniXS'; menu = 'F10'; placas = @('nvidia', 'amd'); tags = @('NVIDIA', 'AMD', 'Windows')
     para = 'NVIDIA y AMD'; detalle = 'Variante de larp que usa la menor RAM y memoria de video  ·  NVIDIA y AMD  ·  no trae el juego'
     tarjeta = 'Variante que gasta menos RAM y memoria de video'
     fuente = 'crates/larp-game/src/settings.rs'
     teclas = @(@('F10', 'Menú de opciones'), @('F3', 'Panel de rendimiento'), @('Alt + Intro', 'Pantalla completa')) }
   vodka = @{ id = 'vodka'; nombre = 'VODKA'; repo = 'skuza-oss/vodka'; carpeta = 'vodka'; zip = ''
+    # su código no tiene LARP_PRELOAD_THREADS, LARP_PIPELINE_WAIT_MS, LARP_DISPLAY_REFRESH, LARP_SKIP_INTRO ni LARP_CONTROLS
+    sinArranque = @('preload_threads', 'pipeline_wait', 'refresh', 'skip_intro', 'controls')
     exe = 'vodka.exe'; dll = 'D3D12\D3D12Core.dll'; proceso = 'vodka'; menu = 'F10'; placas = @('nvidia', 'amd'); tags = @('NVIDIA', 'AMD', 'Windows')
     para = 'NVIDIA y AMD'; detalle = 'Variante de larp afinada para más FPS  ·  NVIDIA y AMD  ·  no trae el juego'
     tarjeta = 'Variante afinada para más FPS'
@@ -148,6 +151,35 @@ function Emu-Ultima($id) {
     if (Emu-Paquete $id $rel 'FULL') { return $rel }
   }
   throw "no encontré una versión publicada de $($e.nombre) con su paquete para Windows"
+}
+# Una versión publicada en particular (⋯ → Versión).
+function Emu-Release($id, $tag) {
+  $e = Emu $id
+  $r = Invoke-RestMethod "https://api.github.com/repos/$($e.repo)/releases/tags/$tag" -TimeoutSec 15 -Headers $CabeceraWeb
+  $rel = @{ tag = [string]$r.tag_name; nombre = [string]$r.name; fecha = [datetime]$r.published_at; notas = [string]$r.body; web = [string]$r.html_url; archivos = @($r.assets) }
+  if (-not (Emu-Paquete $id $rel 'FULL')) { throw "la versión $tag de $($e.nombre) no trae un paquete para Windows" }
+  $rel
+}
+# Las últimas 10 versiones para elegir en ⋯ → Versión (como el launcher clásico). LarpCity: sus versiones vX.Y.Z del
+# código ya bajado; los demás: las publicadas (sin las de prueba) que traen paquete para Windows.
+function Versiones-Emu($id) {
+  $e = Emu $id
+  if ($e.compila) {
+    # Las publicadas en su repo (sin las de prueba); si no contesta, las etiquetas vX.Y.Z del código ya bajado.
+    try {
+      $r = @(Invoke-RestMethod "$ApiLarp/releases?limit=50" -TimeoutSec 12 -Headers $CabeceraWeb | ForEach-Object { $_ })
+      $l = @($r | Where-Object { -not $_.prerelease -and -not $_.draft -and $_.tag_name -match '^v\d+\.\d+\.\d+$' } | ForEach-Object { [string]$_.tag_name } |
+        Sort-Object { [version]($_ -replace '^v', '') } -Descending | Select-Object -First 10)
+      if ($l.Count) { return $l }
+    } catch {}
+    $git = Git-Exe
+    if (-not $git -or -not (Test-Path (Join-Path $e.src '.git'))) { return @() }
+    return @(@(& $git -C $e.src tag --list 'v*') | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } |
+      Sort-Object { [version]($_ -replace '^v', '') } -Descending | Select-Object -First 10)
+  }
+  $rels = @(Invoke-RestMethod "https://api.github.com/repos/$($e.repo)/releases?per_page=50" -TimeoutSec 15 -Headers $CabeceraWeb | ForEach-Object { $_ })
+  @($rels | Where-Object { -not $_.prerelease -and -not $_.draft -and (Emu-Paquete $id @{ archivos = @($_.assets) } 'FULL') } |
+    ForEach-Object { [string]$_.tag_name } | Select-Object -First 10)
 }
 # Las opciones del menú del juego salen del código de esa versión (settings.rs); los textos en español, de LarpCity.
 function Emu-Bajar-Fuente($id, $tag) {
@@ -343,7 +375,11 @@ function Opciones-Arranque($id) {
          v = [ordered]@{ '' = 'Lo del F10'; '1' = 'Sí'; '0' = 'No' } }
       @{ id = 'mods'; t = 'Mods (carpeta mods)'; def = '1'
          n = 'Carga los .dll y .asi de la carpeta mods del emulador. Si algo se cierra raro, probá sin mods.'
-         v = [ordered]@{ '1' = 'Cargar'; '0' = 'No cargar' } } ) }
+         v = [ordered]@{ '1' = 'Cargar'; '0' = 'No cargar' } } ) | ForEach-Object {
+        # MiniXS y VODKA usan esta misma lista (son derivados de LarpCity), sin las que su código no tiene.
+        if (@((Emu $id).sinArranque) -contains $_.id) { return }
+        if ($_.id -eq 'perf_overlay' -and (Emu $id).teclaPanel) { $_ = $_.Clone(); $_.t = "Panel de rendimiento ($((Emu $id).teclaPanel))" }
+        $_ } }
   }
 }
 function Leer-Arranque($id) {

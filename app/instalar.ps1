@@ -13,9 +13,11 @@
 #   -Accion reparar     lo mismo, encima de lo que hay (partidas, caché y opciones no se tocan)
 #   -Accion actualizar  baja la versión nueva (en LarpCity, solo lo que cambia)
 #   -Accion lanzador    baja la versión nueva de Las Vegas y la pone en lugar de esta (datos y emuladores no se tocan)
+#   -Version <tag>      con actualizar: pasa a esa versión (⋯ → Versión), en la misma carpeta: caché de shaders y partidas quedan
 # Todo lo que se baja se verifica con su huella SHA256 publicada en GitHub antes de usarlo.
 param([ValidateSet('instalar', 'reparar', 'actualizar', 'lanzador', 'online')][string]$Accion = 'instalar',
-  [ValidateSet('larpcity', 'larpamd', 'bogdy', 'minixs', 'vodka')][string]$Emu = 'larpcity', [int]$Esperar = 0)
+  [ValidateSet('larpcity', 'larpamd', 'bogdy', 'minixs', 'vodka')][string]$Emu = 'larpcity', [int]$Esperar = 0,
+  [ValidatePattern('^[\w.\-]*$')][string]$Version = '')
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'emulador.ps1')
 $Host.UI.RawUI.WindowTitle = 'Las Vegas · instalación'
@@ -137,9 +139,9 @@ try {
   if ($Emu -eq 'larpcity' -and -not $Marca) { Write-Host '  ! No se detectó una placa NVIDIA o AMD: se instala la versión para NVIDIA.' -ForegroundColor Yellow }
   # LarpCity ya no publica paquetes en GitHub Releases: se compila del código (larpcity/larp), como el launcher clásico.
   if ($e.compila) {
-    Paso $(if ($Accion -eq 'actualizar') { 'Actualizando LarpCity…' } else { 'Instalando LarpCity…' })
+    Paso $(if ($Version) { "Pasando LarpCity a la versión $Version (la caché de shaders se conserva)…" } elseif ($Accion -eq 'actualizar') { 'Actualizando LarpCity…' } else { 'Instalando LarpCity…' })
     New-Item -ItemType Directory -Force $e.dir | Out-Null
-    if (-not (Compilar-Larp $e.src)) { throw 'no se pudo armar LarpCity. Hace falta internet y que queden instalados git, Rust y las Build Tools de C++.' }
+    if (-not (Compilar-Larp $e.src $Version)) { throw 'no se pudo armar LarpCity. Hace falta internet y que queden instalados git, Rust y las Build Tools de C++.' }
     $ver = Version-Larp-Compilada $e.src
     Prog 99 "Bajando la lista de opciones del $($e.menu) de esta versión…"
     try { Emu-Bajar-Fuente $Emu $ver } catch {}
@@ -154,8 +156,8 @@ try {
     Write-Host '  ! El primer arranque arma los shaders: puede tardar. Dejalo terminar.' -ForegroundColor Yellow
     Fin $true 'Listo. Volvé a Las Vegas para jugar.'
   }
-  Paso 'Buscando la última versión publicada…'
-  $rel = Emu-Ultima $Emu
+  Paso $(if ($Version) { "Buscando la versión $Version (la caché de shaders se conserva)…" } else { 'Buscando la última versión publicada…' })
+  $rel = if ($Version) { Emu-Release $Emu $Version } else { Emu-Ultima $Emu }
   Bien "$($e.nombre) $($rel.tag) ($($rel.fecha.ToString('dd/MM/yyyy')))$(if ($Emu -eq 'larpcity') { ' · para ' + $(if ($Marca -eq 'amd') { 'AMD' } else { 'NVIDIA' }) })"
   $tipo = if ($Emu -eq 'larpcity' -and $Accion -eq 'actualizar' -and (Emu-Instalado $Emu)) { 'UPDATE' } else { 'FULL' }
   $paq = Emu-Paquete $Emu $rel $tipo

@@ -208,7 +208,7 @@ function Bajar-Agility($relDir) {
 
 # Clona/actualiza larpcity/larp en <src>, hace checkout de la última versión estable y compila larp.
 # Igual que Proyecto + Paso-Larp del clásico. Devuelve $true si quedó el larp.exe + D3D12Core.dll.
-function Compilar-Larp($src) {
+function Compilar-Larp($src, $version = '') {
   Avance 'Preparando las herramientas para compilar…'
   if (-not (Asegurar-Toolchain)) { Write-Host 'Faltan git, Rust o el compilador de C++.' -ForegroundColor Red; return $false }
   if (-not (Preparar-Compilador)) { Write-Host 'No encuentro el compilador de C++ o el Windows SDK.' -ForegroundColor Red; return $false }
@@ -236,8 +236,8 @@ function Compilar-Larp($src) {
     Write-Host 'No se pudo bajar el código de LarpCity (¿sin internet?).' -ForegroundColor Red; return $false }
   Avance-Pct 15 'Código de LarpCity listo.'
 
-  # Lo último de la rama principal (main), con todos sus commits nuevos.
-  $ref = "origin/$RamaLarp"
+  # Lo último de la rama principal (main), con todos sus commits nuevos; o la versión elegida en ⋯ → Versión.
+  $ref = if ($version) { "refs/tags/$version" } else { "origin/$RamaLarp" }
   # Si alguien tocó el código a mano, no piso sus cambios.
   if (& $git -C $src status --porcelain --untracked-files=no) {
     Write-Host 'Hay archivos cambiados a mano en el código de LarpCity; no lo actualizo.' -ForegroundColor Red; return $false
