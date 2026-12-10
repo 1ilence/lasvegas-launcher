@@ -22,6 +22,8 @@ Add-Type -Namespace Win -Name Api -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern int SendMessage(System.IntPtr h, int m, int w, int l);
 [System.Runtime.InteropServices.DllImport("uxtheme.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int SetWindowTheme(System.IntPtr h, string app, string id);
 [System.Runtime.InteropServices.DllImport("gdi32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int AddFontResourceEx(string path, uint flags, System.IntPtr pdv);
+[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h);
+[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int cmd);
 '@
 try { Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @'
 using System.Drawing; using System.Windows.Forms;
@@ -662,6 +664,8 @@ Etiqueta "Las Vegas no trae el juego ni archivos del juego: necesitás tu propia
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.0.8'; fecha = '10/12/2026'; cambios = @(
+    'El launcher ahora se abre al frente (antes podía quedar atrás o minimizado al abrirlo).') }
   @{ v = 'v1.0.7'; fecha = '10/12/2026'; cambios = @(
     'Arreglado el crash al dar Jugar con LarpCity compilado (le faltaba la carpeta del juego: error "el nombre de directorio no es correcto").',
     'Ventana de Opciones: la nota de arriba ya no se solapa con las pestañas.') }
@@ -1380,6 +1384,12 @@ $timerEstado = New-Object System.Windows.Forms.Timer; $timerEstado.Interval = 40
 $timerEstado.Add_Tick({ if ($f.ContainsFocus) { Refrescar } })
 $f.Add_Activated({ Refrescar })
 $f.Add_Shown({
+  # El .cmd abre PowerShell oculto, así que la ventana no recibe foco sola: la traigo al frente.
+  $f.WindowState = 'Normal'
+  [Win.Api]::ShowWindow($f.Handle, 9) | Out-Null   # SW_RESTORE
+  $f.TopMost = $true; $f.TopMost = $false
+  $f.Activate(); $f.BringToFront()
+  [Win.Api]::SetForegroundWindow($f.Handle) | Out-Null
   Mostrar $(if ((Emu-Instalado $script:sel) -and (Tiene-Juego)) { 'inicio' } else { 'instalar' })
   $timerEstado.Start()
   Buscar-En-Segundo-Plano
