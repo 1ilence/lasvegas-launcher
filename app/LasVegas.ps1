@@ -21,6 +21,7 @@ Add-Type -Namespace Win -Name Api -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool ReleaseCapture();
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern int SendMessage(System.IntPtr h, int m, int w, int l);
 [System.Runtime.InteropServices.DllImport("uxtheme.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int SetWindowTheme(System.IntPtr h, string app, string id);
+[System.Runtime.InteropServices.DllImport("gdi32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int AddFontResourceEx(string path, uint flags, System.IntPtr pdv);
 '@
 try { Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @'
 using System.Drawing; using System.Windows.Forms;
@@ -92,15 +93,37 @@ $Blanco  = [System.Drawing.Color]::White
 $Nada    = [System.Drawing.Color]::Transparent
 
 $familias = [System.Drawing.FontFamily]::Families | ForEach-Object Name
-$FamTexto = 'Segoe UI'; $FamTitulo = 'Segoe UI'; $FamFuerte = 'Segoe UI Semibold'; $FamTitFuerte = 'Segoe UI Semibold'
+# Inter viene empaquetada en app\fuentes: se registra para GDI (TextRenderer) con AddFontResourceEx
+# y para GDI+ (DrawString) con PrivateFontCollection, sin instalarla en el sistema. Si falta, usa Segoe UI.
+$FuentesPriv = New-Object System.Drawing.Text.PrivateFontCollection
+$dirFuentes = Join-Path $App 'fuentes'
+if (Test-Path $dirFuentes) {
+  Get-ChildItem $dirFuentes -Filter '*.ttf' -ErrorAction SilentlyContinue | ForEach-Object {
+    try { [Win.Api]::AddFontResourceEx($_.FullName, 0x10, [System.IntPtr]::Zero) | Out-Null; $FuentesPriv.AddFontFile($_.FullName) } catch {}
+  }
+}
+$FamPop = @{}; foreach ($fm in $FuentesPriv.Families) { $FamPop[$fm.Name] = $fm }
+function FamFuente($pop, $fallback) {
+  if ($FamPop.ContainsKey($pop)) { return $FamPop[$pop] }
+  return (New-Object System.Drawing.FontFamily($fallback))
+}
+$FamTexto     = FamFuente 'Inter'          'Segoe UI'
+$FamTitulo    = FamFuente 'Inter Medium'   'Segoe UI'
+$FamFuerte    = FamFuente 'Inter SemiBold' 'Segoe UI Semibold'
+$FamTitFuerte = FamFuente 'Inter SemiBold' 'Segoe UI Semibold'
 $FamIconos  = if ($familias -contains 'Segoe Fluent Icons') { 'Segoe Fluent Icons' } elseif ($familias -contains 'Segoe MDL2 Assets') { 'Segoe MDL2 Assets' } else { $null }
 $cacheFuentes = @{}
 function F($size, $estilo = 'texto') {
   if ($estilo -ne 'icono' -and $size -lt 8) { $size = 8 }
   $k = "$estilo-$size"
   if (-not $cacheFuentes[$k]) {
-    $fam = switch ($estilo) { 'titulo' { $FamTitFuerte } 'fuerte' { $FamFuerte } 'display' { $FamTitulo } 'icono' { if ($FamIconos) { $FamIconos } else { 'Segoe UI Symbol' } } default { $FamTexto } }
-    $cacheFuentes[$k] = New-Object System.Drawing.Font($fam, [float]$size, [System.Drawing.GraphicsUnit]::Point)
+    if ($estilo -eq 'icono') {
+      $fam = if ($FamIconos) { $FamIconos } else { 'Segoe UI Symbol' }
+      $cacheFuentes[$k] = New-Object System.Drawing.Font($fam, [float]$size, [System.Drawing.GraphicsUnit]::Point)
+    } else {
+      $famObj = switch ($estilo) { 'titulo' { $FamTitFuerte } 'fuerte' { $FamFuerte } 'display' { $FamTitulo } default { $FamTexto } }
+      $cacheFuentes[$k] = New-Object System.Drawing.Font($famObj, [float]$size, [System.Drawing.GraphicsUnit]::Point)
+    }
   }
   $cacheFuentes[$k]
 }
@@ -541,8 +564,8 @@ $xr = 20; foreach ($id in $Redes.Keys) { Boton-Red $id $xr; $xr += 46 }
 $btnNuevaSil = Boton 'Nueva versión de Las Vegas' 14 470 192 34 $Violeta { Ventana-Lanzador } $null 'lleno' $Lateral (F 9 'fuerte'); $btnNuevaSil.Visible = $false
 # Estado rápido abajo de la barra.
 Etiqueta 'JUEGO' 24 534 180 16 (F 7.5 'fuerte') $Tenue $null $Lateral | Out-Null
-$lblJuegoLat = Etiqueta '' 24 551 180 20 (F 9.5) $Verde $null $Lateral; $lblJuegoLat.Cursor = 'Hand'; $lblJuegoLat.Add_Click({ Elegir-Juego })
-$tip.SetToolTip($lblJuegoLat, 'Cambiar la carpeta del juego')
+$lblJuegoLat = Boton 'Elegir carpeta' 22 550 184 32 $Lila { Elegir-Juego } $null 'fantasma' $Lateral (F 9 'fuerte')
+$tip.SetToolTip($lblJuegoLat, 'Elegir o cambiar la carpeta del juego')
 Etiqueta 'EMULADOR' 24 582 180 16 (F 7.5 'fuerte') $Tenue $null $Lateral | Out-Null
 $lblEmuLat = Etiqueta '' 24 599 180 20 (F 9.5) $Suave $null $Lateral
 Etiqueta "$PlacaCorta`n$NucleosPC núcleos · $RamGB GB de RAM" 24 640 180 36 (F 8.5) $Tenue $null $Lateral | Out-Null
@@ -1222,8 +1245,7 @@ function Refrescar {
   $lblRuta.Text = if ($cfg.juego) { $cfg.juego } else { 'Sin elegir' }
   $lblEstado.Text = if ($ok) { '●  Juego encontrado' } else { '●  Elegí la carpeta del juego' }
   $lblEstado.ForeColor = if ($ok) { $Verde } else { $Rosa }
-  $lblJuegoLat.Text = if ($ok) { '●  Encontrado' } else { '●  Elegí la carpeta' }
-  $lblJuegoLat.ForeColor = if ($ok) { $Verde } else { $Rosa }
+  Poner $lblJuegoLat $(if ($ok) { 'Carpeta lista · cambiar' } else { 'Elegir carpeta' }) $(if ($ok) { $Verde } else { $Lila })
   $nuevaE = Hay-Emu-Nueva
   $lblEmuLat.Text = if (-not $inst) { "●  $($em.nombre) sin instalar" } elseif ($nuevaE) { "●  $($script:emuNueva[$em.id].tag) disponible" } else { "●  $($em.nombre) $ver" }
   $lblEmuLat.ForeColor = if (-not $inst) { $Rosa } elseif ($nuevaE) { $Naranja } else { $Verde }
