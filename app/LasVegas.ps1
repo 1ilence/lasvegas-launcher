@@ -662,6 +662,9 @@ Etiqueta "Las Vegas no trae el juego ni archivos del juego: necesitás tu propia
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.0.7'; fecha = '10/12/2026'; cambios = @(
+    'Arreglado el crash al dar Jugar con LarpCity compilado (le faltaba la carpeta del juego: error "el nombre de directorio no es correcto").',
+    'Ventana de Opciones: la nota de arriba ya no se solapa con las pestañas.') }
   @{ v = 'v1.0.6'; fecha = '10/12/2026'; cambios = @(
     'Ventana de Opciones: el contenido ya no se solapa ni se corta (cada opción reserva su espacio).',
     'Botones de Opciones rediseñados (redondeados, con hover), como el resto del launcher.',
@@ -1049,14 +1052,18 @@ function Ventana-Opciones {
     $b.Add_MouseEnter({ $this.Tag.hover = $true; $this.Invalidate() })
     $b.Add_MouseLeave({ $this.Tag.hover = $false; $this.Invalidate() })
     $padre.Controls.Add($b); $b }
-  & $lbl $d "Las del $($em.menu) se guardan en el mismo archivo que usa el juego: lo que cambies acá o en el $($em.menu) es lo mismo. Las de arranque se pasan al abrirlo. `"Para tu PC`" marca lo recomendado; nada cambia hasta que toques Guardar." 20 10 ($W - 40) 36 (F 9) $Suave | Out-Null
-  if (-not $f10.Count) { & $lbl $d "Las opciones del $($em.menu) aparecen cuando $($em.nombre) está instalado." 20 48 ($W - 40) 20 (F 9) $Naranja | Out-Null }
+  & $lbl $d "Las del $($em.menu) se guardan en el mismo archivo que usa el juego: lo que cambies acá o en el $($em.menu) es lo mismo. Las de arranque se pasan al abrirlo. `"Para tu PC`" marca lo recomendado; nada cambia hasta que toques Guardar." 20 8 ($W - 40) 36 (F 9) $Suave | Out-Null
+  # Si falta la nota (emulador sin instalar), las pestañas bajan para que no se solapen con ella.
+  $hayNota = -not $f10.Count
+  if ($hayNota) { & $lbl $d "Las opciones del $($em.menu) aparecen cuando $($em.nombre) está instalado." 20 46 ($W - 40) 20 (F 9) $Naranja | Out-Null }
+  $yTabs = if ($hayNota) { 72 } else { 50 }
+  $yPanel = $yTabs + 44
   $paneles = [ordered]@{}; $pestanas = @()
   $grupos = [ordered]@{ arr = 'Arranque'; picture = "$($em.menu) · Imagen y juego"; untested = "$($em.menu) · Avanzadas (sin probar)" }
   $cbsF = [ordered]@{}; $cbsA = [ordered]@{}
   $xTab = 20
   foreach ($g in $grupos.Keys) {
-    $p = New-Object System.Windows.Forms.Panel; $p.Location = New-Object System.Drawing.Point(0, 98); $p.Size = New-Object System.Drawing.Size($W, ($H - 98 - 64)); $p.AutoScroll = $true; $p.BackColor = $Fondo; $p.Visible = ($g -eq 'arr')
+    $p = New-Object System.Windows.Forms.Panel; $p.Location = New-Object System.Drawing.Point(0, $yPanel); $p.Size = New-Object System.Drawing.Size($W, ($H - $yPanel - 64)); $p.AutoScroll = $true; $p.BackColor = $Fondo; $p.Visible = ($g -eq 'arr')
     $p.Add_HandleCreated({ [Win.Api]::SetWindowTheme($this.Handle, 'DarkMode_Explorer', $null) | Out-Null })
     $d.Controls.Add($p); $paneles[$g] = $p
     $ops = if ($g -eq 'arr') { $arr } else { @($f10 | Where-Object { $_.grupo -eq $g }) }
@@ -1084,7 +1091,7 @@ function Ventana-Opciones {
       $y += [Math]::Max(64, 24 + $dh + 22)
     }
     & $lbl $p '' 0 $y 10 10 (F 8.5) $Fondo | Out-Null
-    $b = & $botonLindo $d "$($grupos[$g]) ($($ops.Count))" $xTab 54 250 36 $Violeta ($g -eq 'arr')
+    $b = & $botonLindo $d "$($grupos[$g]) ($($ops.Count))" $xTab $yTabs 250 36 $Violeta ($g -eq 'arr')
     $b.Tag.grupo = $g
     $b.Add_Click({ $sel = $this.Tag.grupo; foreach ($k in $script:op.paneles.Keys) { $script:op.paneles[$k].Visible = ($k -eq $sel) }; foreach ($t in $script:op.tabs) { $t.Tag.activo = ($t.Tag.grupo -eq $sel); $t.Invalidate() } })
     $pestanas += $b; $xTab += 260

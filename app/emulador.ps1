@@ -375,12 +375,18 @@ function Comando-Emu($id, $carpetaJuego, $exeJuego) {
       # LarpCity compilado: el binario está en src\target\release y sus shaders de reemplazo en src\target\shader-replace.
       $rel = if ($e.compila) { Larp-Rel $e } else { Join-Path $e.dir 'bin' }
       if (-not $rel) { $rel = Join-Path $e.dir 'bin' }
+      # LARP_GAME_DIR: la carpeta del juego (igual que el lanzador clásico). larp v1.3 la necesita.
+      # Las carpetas de caché y datos las crea larp si faltan; las carpetas de entrada (DLSS/FSR/shaders)
+      # solo se pasan si existen: si no, larp puede cortar con "el nombre de directorio no es correcto".
       $a = [ordered]@{
+        LARP_GAME_DIR = $carpetaJuego
         LARP_CACHE_DIR = (Join-Path $e.dir 'cache'); LARP_DATA_DIR = $e.datos
-        LARP_DLSS_PATH = (Join-Path $e.dir 'dlss'); LARP_FSR_PATH = (Join-Path $e.dir 'fsr')
-        LARP_FRAME_RATE = $val.frame_rate; LARP_TRAINER = '1'
+        LARP_TRAINER = '1'
       }
-      if ($e.compila -and (Larp-Compilado $e)) { $a['LARP_SHADER_REPLACE'] = (Join-Path $e.src 'target\shader-replace') }
+      if ($val.frame_rate -and $val.frame_rate -ne 'default') { $a['LARP_FRAME_RATE'] = $val.frame_rate }
+      $dlss = Join-Path $e.dir 'dlss'; if (Test-Path $dlss) { $a['LARP_DLSS_PATH'] = $dlss }
+      $fsr = Join-Path $e.dir 'fsr'; if (Test-Path $fsr) { $a['LARP_FSR_PATH'] = $fsr }
+      if ($e.compila -and (Larp-Compilado $e)) { $sr = Join-Path $e.src 'target\shader-replace'; if (Test-Path $sr) { $a['LARP_SHADER_REPLACE'] = $sr } }
       $antes = @(); $despues = @()
       if ($val.console) { $antes += @('--console', $val.console) }
       if ($val.stream_budget) { $antes += @('--stream-budget', $val.stream_budget) }
