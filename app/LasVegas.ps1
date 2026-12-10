@@ -734,7 +734,7 @@ function Mostrar($v) {
 # Memoria de shaders de NVIDIA: "larp.exe nv-profile" la lee sin permisos; "--mb N" la pone como administrador.
 $script:heapMb = -1
 # El perfil del driver es para "larp.exe": sirve igual para LarpCity y larp-amd (VIctory Bogdy no lo usa).
-function Exe-Heap { foreach ($id in 'larpcity', 'larpamd') { if (Emu-Instalado $id) { return (Join-Path (Emu $id).dir 'bin\larp.exe') } }; $null }
+function Exe-Heap { foreach ($id in 'larpcity', 'larpamd') { if (Emu-Instalado $id) { return (Join-Path (Emu $id).dir (Emu $id).exe) } }; $null }
 function Heap-Aplica { $Marca -eq 'nvidia' -and (Sel).proceso -eq 'larp' }
 function Leer-Heap {
   $btnHeap.Visible = $false
@@ -861,7 +861,7 @@ function Refrescar-Pasos {
     switch ($p.id) {
       'emulador' {
         $p.lblT.Text = "Emulador · $((Sel).nombre)"
-        if ($listo) { $p.lblD.Text = "Instalado: $(Emu-Version $script:sel) · tocá para buscar actualización"; Poner $p.btn 'Actualizar' $Texto $false 'fantasma' } else { $p.lblD.Text = $p.detalle; Poner $p.btn 'Instalar' $Violeta $false 'lleno' } }
+        if ($listo) { $p.lblD.Text = "Instalado: $(Emu-Version $script:sel) · tocá para buscar actualización"; Poner $p.btn 'Actualizar' $Texto $false 'fantasma' } else { $p.lblD.Text = $(if ((Sel).compila) { 'Se compila del código (larpcity/larp): instala git, Rust y Build Tools; la primera vez tarda' } else { $p.detalle }); Poner $p.btn 'Instalar' $Violeta $false 'lleno' } }
       'juego'    { if ($listo) { $p.lblD.Text = $cfg.juego; Poner $p.btn 'Cambiar' $Texto $false 'fantasma' } else { $p.lblD.Text = $p.detalle; Poner $p.btn 'Elegir' $Violeta $false 'lleno' } }
       'heap'     {
         if ($Marca -eq 'nvidia' -and -not (Heap-Aplica)) { $p.lblD.Text = "$((Sel).nombre) no la usa: no hace falta."; Poner $p.btn 'Listo' $Verde $true 'fantasma' }
@@ -921,7 +921,7 @@ function Abrir-Emulador {
   $q = { param($x) "'" + ([string]$x -replace "'", "''") + "'" }
   $guardar = "ForEach-Object { `$_; Add-Content -LiteralPath $(& $q $log) -Value `$_ -Encoding UTF8 }"
   $lineas = @('$ErrorActionPreference = ''Continue''')
-  $lineas += "Set-Location $(& $q $em.dir)"
+  $lineas += "Set-Location $(& $q $(if ($cm.wd) { $cm.wd } else { $em.dir }))"
   $lineas += "Write-Host 'Las Vegas · $($em.nombre) $(Emu-Version $em.id) · registro: $($log -replace "'", "''")' -ForegroundColor Magenta"
   if ($cm.tipo -eq 'exe') {
     $lineas += 'Get-ChildItem env:LARP_* | ForEach-Object { Remove-Item "env:$($_.Name)" }'
@@ -1134,7 +1134,12 @@ function Pedido-Web($url) { $wc = New-Object System.Net.WebClient; $wc.Headers.A
 function Num-Version($t) { try { [version](($t -replace '^v', '') -replace '[^\d.].*$', '') } catch { [version]'0.0' } }
 $script:pedidos = @{}
 function Buscar-En-Segundo-Plano {
-  foreach ($id in $Emuladores.Keys) { if (Emu-Instalado $id) { $script:pedidos["emu-$id"] = Pedido-Web "https://api.github.com/repos/$((Emu $id).repo)/releases?per_page=15" } }
+  foreach ($id in $Emuladores.Keys) {
+    if (-not (Emu-Instalado $id)) { continue }
+    # LarpCity se compila: su versión se sigue por tags (no publica releases). Los otros, por releases.
+    $url = if ((Emu $id).compila) { "https://api.github.com/repos/$((Emu $id).repo)/tags?per_page=50" } else { "https://api.github.com/repos/$((Emu $id).repo)/releases?per_page=15" }
+    $script:pedidos["emu-$id"] = Pedido-Web $url
+  }
   $script:pedidos.sil = Pedido-Web "https://api.github.com/repos/$RepoLanzador/releases/latest"
   $timerWeb.Start()
 }
@@ -1147,10 +1152,16 @@ $timerWeb.Add_Tick({
     try { $r = $pd.t.Result | ConvertFrom-Json } catch { continue }
     if ($k -like 'emu-*') {
       $id = $k.Substring(4)
-      foreach ($x in @($r | ForEach-Object { $_ })) {
-        if ($x.prerelease -or $x.draft) { continue }
-        $rel = @{ tag = [string]$x.tag_name; fecha = [datetime]$x.published_at; notas = [string]$x.body; web = [string]$x.html_url; archivos = @($x.assets) }
-        if (Emu-Paquete $id $rel 'FULL') { $script:emuNueva[$id] = $rel; break }
+      if ((Emu $id).compila) {
+        # LarpCity: la tag estable más alta (vX.Y.Z) de las que devolvió la API de tags.
+        $tag = @($r | ForEach-Object { $_.name }) | Where-Object { $_ -match '^v[0-9]+\.[0-9]+\.[0-9]+$' } | Sort-Object { [version]($_ -replace '^v', '') } -Descending | Select-Object -First 1
+        if ($tag) { $script:emuNueva[$id] = @{ tag = [string]$tag; notas = ''; web = (Emu $id).web } }
+      } else {
+        foreach ($x in @($r | ForEach-Object { $_ })) {
+          if ($x.prerelease -or $x.draft) { continue }
+          $rel = @{ tag = [string]$x.tag_name; fecha = [datetime]$x.published_at; notas = [string]$x.body; web = [string]$x.html_url; archivos = @($x.assets) }
+          if (Emu-Paquete $id $rel 'FULL') { $script:emuNueva[$id] = $rel; break }
+        }
       }
     }
     else { $script:silNueva = @{ tag = [string]$r.tag_name; notas = [string]$r.body; web = [string]$r.html_url } }
@@ -1163,11 +1174,14 @@ function Hay-Sil-Nueva { $script:silNueva -and ((Num-Version $script:silNueva.ta
 function Boton-Actualizacion {
   if (-not (Emu-Instalado $script:sel)) { Instalar-Elegido; return }
   $f.Cursor = 'WaitCursor'; Avisar 'Buscando versión nueva…'; [System.Windows.Forms.Application]::DoEvents()
-  try { $script:emuNueva[$script:sel] = Emu-Ultima $script:sel } catch { $f.Cursor = 'Default'; Avisar 'No pude buscar (¿sin internet?)' $Naranja; return }
+  try {
+    if ((Sel).compila) { $t = Ultima-Tag-Larp-Remota; if ($t) { $script:emuNueva[$script:sel] = @{ tag = [string]$t; notas = ''; web = (Sel).web } } }
+    else { $script:emuNueva[$script:sel] = Emu-Ultima $script:sel }
+  } catch { $f.Cursor = 'Default'; Avisar 'No pude buscar (¿sin internet?)' $Naranja; return }
   $f.Cursor = 'Default'; Refrescar
   $hay = Hay-Emu-Nueva
   if (-not $hay) { Avisar "Ya tenés la última versión de $((Sel).nombre) ($(Emu-Version $script:sel))." $Verde; return }
-  $nota = if ($script:sel -eq 'larpcity') { 'Se baja solo lo que cambia y se verifica antes de instalarlo.' } else { 'Se baja el paquete nuevo y se verifica antes de instalarlo.' }
+  $nota = if ((Sel).compila) { 'Se baja la versión nueva del código y se recompila LarpCity.' } else { 'Se baja el paquete nuevo y se verifica antes de instalarlo.' }
   Ventana-Novedad "Actualización · $((Sel).nombre)" (Emu-Version $script:sel) $script:emuNueva[$script:sel] $hay "$nota Tus partidas, la caché y tus opciones no se tocan." { Correr-Instalador 'actualizar' }
 }
 function Buscar-Lanzador($mostrar) {
@@ -1250,7 +1264,7 @@ function Refrescar {
   $lblEmuLat.Text = if (-not $inst) { "●  $($em.nombre) sin instalar" } elseif ($nuevaE) { "●  $($script:emuNueva[$em.id].tag) disponible" } else { "●  $($em.nombre) $ver" }
   $lblEmuLat.ForeColor = if (-not $inst) { $Rosa } elseif ($nuevaE) { $Naranja } else { $Verde }
   # Inicio: botón principal y estado del emulador.
-  if (-not $inst) { Poner $hBtn 'Instalar' $Violeta; $hLbl.Text = 'Sin instalar · tocá Instalar (unos 125 MB)'; $hLbl.ForeColor = $Lila }
+  if (-not $inst) { Poner $hBtn 'Instalar' $Violeta; $hLbl.Text = $(if ((Sel).compila) { 'Sin instalar · tocá Instalar (se compila del código)' } else { 'Sin instalar · tocá Instalar (unos 125 MB)' }); $hLbl.ForeColor = $Lila }
   elseif (-not $ok) { Poner $hBtn 'Elegir juego' $Violeta; $hLbl.Text = 'Falta elegir la carpeta de tu copia del juego'; $hLbl.ForeColor = $Naranja }
   else { Poner $hBtn '▶  Jugar' $Violeta; $hLbl.Text = $(if ($nuevaE) { "Nueva versión: $($script:emuNueva[$em.id].tag) · tocá ⟳ para actualizar" } else { "Listo para jugar · $($em.nombre) $ver" }); $hLbl.ForeColor = $(if ($nuevaE) { $Naranja } else { $Verde }) }
 

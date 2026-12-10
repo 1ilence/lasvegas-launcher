@@ -103,6 +103,19 @@ try {
   if ($Emu -eq 'larpcity' -and $Marca -eq 'intel') { Fin $false 'Para placas Intel Arc LarpCity solo tiene versiones de prueba: todavía no se instala desde Las Vegas.' }
   if (-not (Emu-Para-Tu-Placa $Emu)) { Write-Host "  ! $($e.nombre) es para $($e.para) y tu placa es $(if ($PlacaVideo) { $PlacaVideo } else { 'otra' }): puede no andar o andar lento." -ForegroundColor Yellow }
   if ($Emu -eq 'larpcity' -and -not $Marca) { Write-Host '  ! No se detectó una placa NVIDIA o AMD: se instala la versión para NVIDIA.' -ForegroundColor Yellow }
+  # LarpCity ya no publica paquetes en GitHub Releases: se compila del código (larpcity/larp), como el launcher clásico.
+  if ($e.compila) {
+    Paso 'Instalando LarpCity desde el código (igual que el launcher clásico)…'
+    New-Item -ItemType Directory -Force $e.dir | Out-Null
+    if (-not (Compilar-Larp $e.src)) { throw 'no se pudo compilar LarpCity. Hace falta internet y que queden instalados git, Rust y las Build Tools de C++.' }
+    $ver = Version-Larp-Compilada $e.src
+    Paso "Bajando la lista de opciones del $($e.menu) de esta versión…"
+    try { Emu-Bajar-Fuente $Emu $ver } catch {}
+    if (-not (Emu-Instalado $Emu)) { throw "compiló pero falta $($e.exe) o D3D12Core.dll" }
+    Bien "LarpCity $ver listo (compilado en emulador\$($e.carpeta)\src)."
+    Write-Host '  ! El primer arranque arma los shaders: puede tardar. Dejalo terminar.' -ForegroundColor Yellow
+    Fin $true 'Listo. Volvé a Las Vegas para jugar.'
+  }
   Paso 'Buscando la última versión publicada…'
   $rel = Emu-Ultima $Emu
   Bien "$($e.nombre) $($rel.tag) ($($rel.fecha.ToString('dd/MM/yyyy')))$(if ($Emu -eq 'larpcity') { ' · para ' + $(if ($Marca -eq 'amd') { 'AMD' } else { 'NVIDIA' }) })"

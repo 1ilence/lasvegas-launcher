@@ -17,6 +17,7 @@ $App = $PSScriptRoot
 $Datos = Join-Path $Base 'datos'
 $EmuDir = Join-Path $Base 'emulador'
 $CabeceraWeb = @{ 'User-Agent' = 'LasVegas-Lanzador' }
+. (Join-Path $PSScriptRoot 'compilar.ps1')   # LarpCity se compila del código (larpcity/larp): toolchain y build
 # Los textos en español de las opciones (los de LarpCity: los otros dos son variantes y usan las mismas claves).
 $EsJsonUrl = 'https://raw.githubusercontent.com/larpcity/larp/HEAD/locales/es.json'
 
@@ -24,8 +25,8 @@ $EsJsonUrl = 'https://raw.githubusercontent.com/larpcity/larp/HEAD/locales/es.js
 # carpeta: dentro de emulador\ · zip: carpeta raíz dentro del zip ('' = sin carpeta) · exe y dll: para saber si está
 # instalado · proceso: nombre del proceso del juego · menu: la tecla de opciones del juego · placas: para qué placas es.
 $Emuladores = [ordered]@{
-  larpcity = @{ id = 'larpcity'; nombre = 'LarpCity'; repo = 'larpcity/larp'; carpeta = 'larpcity'; zip = 'Larp'
-    exe = 'bin\larp.exe'; dll = 'bin\D3D12\D3D12Core.dll'; proceso = 'larp'; menu = 'F10'; placas = @('nvidia', 'amd'); recomendado = $true; tags = @('NVIDIA', 'AMD', 'Windows')
+  larpcity = @{ id = 'larpcity'; nombre = 'LarpCity'; repo = 'larpcity/larp'; carpeta = 'larpcity'; zip = 'Larp'; compila = $true
+    exe = 'src\target\release\larp.exe'; dll = 'src\target\release\D3D12\D3D12Core.dll'; proceso = 'larp'; menu = 'F10'; placas = @('nvidia', 'amd'); recomendado = $true; tags = @('NVIDIA', 'AMD', 'Windows')
     para = 'NVIDIA y AMD'; detalle = 'Xbox Series en tu PC  ·  NVIDIA y AMD  ·  no trae el juego'
     tarjeta = 'El recomendado: el más completo y probado'
     fuente = 'crates/larp-game/src/settings.rs'
@@ -52,6 +53,7 @@ foreach ($e in $Emuladores.Values) {
   $e.version = Join-Path $e.dir 'version.txt'
   $e.textos = Join-Path $e.dir 'fuente'
   $e.opciones = Join-Path $Datos "opciones-$($e.id).json"
+  $e.src = Join-Path $e.dir 'src'   # LarpCity: la copia del código (larpcity/larp) que se compila
 }
 function Emu($id) { $Emuladores[$id] }
 
@@ -84,7 +86,9 @@ function Emu-Para-Tu-Placa($id) { $m = if ($Marca) { $Marca } else { 'nvidia' };
 function Emu-Instalado($id) { $e = Emu $id; (Test-Path (Join-Path $e.dir $e.exe)) -and (Test-Path (Join-Path $e.dir $e.dll)) }
 # La versión instalada (el nombre de su versión en GitHub, como "v1.3.0" o "amd-4.6.1") o $null.
 function Emu-Version($id) {
-  $a = (Emu $id).version
+  $e = Emu $id
+  if ($e.compila) { return (Version-Larp-Compilada $e.src) }
+  $a = $e.version
   if (-not (Test-Path $a)) { return $null }
   $t = (Get-Content $a -TotalCount 1).Trim(); if ($t -match '^([^|]+)') { $Matches[1] } else { $null }
 }
@@ -353,12 +357,14 @@ function Comando-Emu($id, $carpetaJuego, $exeJuego) {
       return @{ tipo = 'ps1'; script = (Join-Path $e.dir 'scripts\PLAY_AMD.ps1'); parametros = $p; registro = $e.logs }
     }
     default {
-      $bin = Join-Path $e.dir 'bin'
+      # LarpCity compilado: el binario está en src\target\release y sus shaders de reemplazo en src\target\shader-replace.
+      $rel = if ($e.compila) { Join-Path $e.src 'target\release' } else { Join-Path $e.dir 'bin' }
       $a = [ordered]@{
         LARP_CACHE_DIR = (Join-Path $e.dir 'cache'); LARP_DATA_DIR = $e.datos
-        LARP_DLSS_PATH = (Join-Path $bin 'dlss'); LARP_FSR_PATH = (Join-Path $bin 'fsr')
+        LARP_DLSS_PATH = (Join-Path $e.dir 'dlss'); LARP_FSR_PATH = (Join-Path $e.dir 'fsr')
         LARP_FRAME_RATE = $val.frame_rate; LARP_TRAINER = '1'
       }
+      if ($e.compila) { $a['LARP_SHADER_REPLACE'] = (Join-Path $e.src 'target\shader-replace') }
       $antes = @(); $despues = @()
       if ($val.console) { $antes += @('--console', $val.console) }
       if ($val.stream_budget) { $antes += @('--stream-budget', $val.stream_budget) }
@@ -377,7 +383,7 @@ function Comando-Emu($id, $carpetaJuego, $exeJuego) {
       if ($val.mods -eq '0') { $a['LARP_NO_MODS'] = '1' }
       if ($val.skip_intro -eq '1') { $despues += '-skipToIIS' }
       $argumentos = @('run', ('"' + $exeJuego + '"'), '--execute') + $antes + @('--') + $despues
-      return @{ tipo = 'exe'; exe = (Join-Path $bin 'larp.exe'); argumentos = $argumentos; ajustes = $a }
+      return @{ tipo = 'exe'; exe = (Join-Path $rel 'larp.exe'); argumentos = $argumentos; ajustes = $a; wd = $rel }
     }
   }
 }
