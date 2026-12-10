@@ -107,6 +107,19 @@ function Ultima-Tag-Larp($src) {
 
 # La última versión estable de LarpCity en GitHub (tag vX.Y.Z más alta), para avisar si hay una nueva. $null si no se pudo.
 function Ultima-Tag-Larp-Remota {
+  # Primero por git (git ls-remote no tiene el límite de 60/hora de la API de GitHub, y git ya está para LarpCity).
+  $git = Git-Exe
+  if ($git) {
+    try {
+      $out = & $git ls-remote --tags --refs $UrlLarp 2>$null
+      if ($LASTEXITCODE -eq 0 -and $out) {
+        $tag = @($out | ForEach-Object { if ($_ -match 'refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+)$') { $Matches[1] } }) |
+          Sort-Object { [version]($_ -replace '^v', '') } -Descending | Select-Object -First 1
+        if ($tag) { return $tag }
+      }
+    } catch {}
+  }
+  # Si no hay git o falló, por la API de tags.
   try {
     $ts = Invoke-RestMethod "https://api.github.com/repos/$RepoLarp/tags?per_page=100" -TimeoutSec 12 -Headers $CabeceraWeb
     @($ts.name) | Where-Object { $_ -match '^v[0-9]+\.[0-9]+\.[0-9]+$' } | Sort-Object { [version]($_ -replace '^v', '') } -Descending | Select-Object -First 1
@@ -175,6 +188,7 @@ function Compilar-Larp($src) {
 
 # La versión instalada de LarpCity (tag de git si la hay, si no "commit corto"), o $null si no está compilado.
 function Version-Larp-Compilada($src) {
+  if (Test-Path (Join-Path $src 'importado.txt')) { return 'importado' }
   if (-not (Test-Path "$src\.git")) { return $null }
   $git = Git-Exe; if (-not $git) { return $null }
   $t = & $git -C $src describe --tags --exact-match 2>$null

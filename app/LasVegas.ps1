@@ -639,8 +639,49 @@ function Menu-Emulador($btn) {
   Item-Menu 'Ver registros (errores)' { Abrir-Carpeta (Sel).logs }
   Item-Menu 'Abrir la carpeta del emulador' { Abrir-Carpeta (Sel).dir }
   Item-Menu "Página oficial de $((Sel).nombre)" { Start-Process (Sel).web }
+  if ((Sel).compila) { Item-Menu 'Importar un LarpCity ya instalado…' { Importar-Emulador } }
   if (Emu-Instalado $script:sel) { [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator)); Item-Menu 'Reparar instalación (bajar de nuevo)' { Correr-Instalador 'reparar' } }
   $menu.Show($btn, (Punto 0 ($btn.Height + 4)))
+}
+# Importa un LarpCity/larp ya instalado: copia su larp.exe + D3D12 + shaders a la carpeta del launcher,
+# así se usa sin compilar. NUNCA toca la instalación original (solo la lee para copiar).
+function Importar-Emulador {
+  $e = Emu 'larpcity'
+  Add-Type -AssemblyName System.Windows.Forms
+  $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
+  $dlg.Description = 'Elegí la carpeta de tu LarpCity / larp ya instalado (la que tiene larp.exe, o la carpeta del proyecto larp).'
+  if ($dlg.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) { return }
+  $sel = $dlg.SelectedPath
+  $relOrig = $null
+  foreach ($cand in @($sel, (Join-Path $sel 'bin'), (Join-Path $sel 'target\release'), (Join-Path $sel 'src\target\release'), (Join-Path $sel 'larp\target\release'))) {
+    if ((Test-Path (Join-Path $cand 'larp.exe')) -and (Test-Path (Join-Path $cand 'D3D12\D3D12Core.dll'))) { $relOrig = $cand; break }
+  }
+  if (-not $relOrig) { Mensaje 'No encontré un larp.exe con su carpeta D3D12 ahí. Elegí la carpeta que tiene larp.exe (o la del proyecto larp).'; return }
+  if ((Resolve-Path $relOrig).Path -like "$((Resolve-Path $e.dir -ErrorAction SilentlyContinue).Path)*") { Mensaje 'Esa es la carpeta del propio launcher. Elegí tu otra instalación.'; return }
+  $f.Cursor = 'WaitCursor'; Avisar 'Importando el emulador (copiando, sin tocar el original)…'; [System.Windows.Forms.Application]::DoEvents()
+  try {
+    $relDst = Join-Path $e.src 'target\release'
+    New-Item -ItemType Directory -Force $relDst | Out-Null
+    Copy-Item (Join-Path $relOrig 'larp.exe') $relDst -Force
+    Copy-Item (Join-Path $relOrig 'D3D12') $relDst -Recurse -Force
+    if (Test-Path (Join-Path $relOrig 'controls.ini')) { Copy-Item (Join-Path $relOrig 'controls.ini') $relDst -Force }
+    $srOrig = Join-Path (Split-Path $relOrig) 'shader-replace'
+    if (Test-Path $srOrig) { Copy-Item $srOrig (Join-Path $e.src 'target') -Recurse -Force }
+    Set-Content (Join-Path $e.src 'importado.txt') "importado|$sel|$((Get-Date).ToString('yyyy-MM-dd HH:mm'))" -Encoding UTF8
+  } catch { $f.Cursor = 'Default'; Mensaje "No se pudo importar: $($_.Exception.Message)"; return }
+  $f.Cursor = 'Default'
+  # Partidas/config: si están en la ubicación típica (<proyecto>-data\data), ofrecer copiarlas también.
+  $repoRoot = if ($relOrig -match '\\target\\release$') { Split-Path (Split-Path $relOrig) } else { $sel }
+  $dataOrig = $null
+  foreach ($cand in @((Join-Path (Join-Path (Split-Path $repoRoot) ((Split-Path $repoRoot -Leaf) + '-data')) 'data\7952987A'), (Join-Path $repoRoot 'data\7952987A'), (Join-Path $sel 'data\7952987A'))) {
+    if ($cand -and (Test-Path (Join-Path $cand 'saves'))) { $dataOrig = $cand; break }
+  }
+  if ($dataOrig -and -not (Test-Path (Join-Path $e.datos '7952987A\saves'))) {
+    $r = [System.Windows.Forms.MessageBox]::Show("Encontré tus partidas y configuración en:`n$dataOrig`n`n¿Las copio también? (no se tocan las originales)", 'Las Vegas', 'YesNo')
+    if ($r -eq 'Yes') { try { New-Item -ItemType Directory -Force (Join-Path $e.datos '7952987A') | Out-Null; Copy-Item (Join-Path $dataOrig '*') (Join-Path $e.datos '7952987A') -Recurse -Force } catch {} }
+  }
+  Leer-Heap; Refrescar
+  Avisar 'LarpCity importado: ya podés jugar sin compilar.' $Verde
 }
 
 # ---------- vista: Instalar ----------
@@ -664,6 +705,9 @@ Etiqueta "Las Vegas no trae el juego ni archivos del juego: necesitás tu propia
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.0.9'; fecha = '10/12/2026'; cambios = @(
+    'Nuevo: "Importar un LarpCity ya instalado" (menú ⋯) — copia una instalación existente para usarla sin compilar, sin tocar la original, y ofrece traer tus partidas.',
+    'Arreglado: buscar actualización de LarpCity ya no dice "sin internet" por error (usa git, sin el límite de la API de GitHub).') }
   @{ v = 'v1.0.8'; fecha = '10/12/2026'; cambios = @(
     'El launcher ahora se abre al frente (antes podía quedar atrás o minimizado al abrirlo).') }
   @{ v = 'v1.0.7'; fecha = '10/12/2026'; cambios = @(
@@ -1273,9 +1317,13 @@ function Boton-Actualizacion {
   if (-not (Emu-Instalado $script:sel)) { Instalar-Elegido; return }
   $f.Cursor = 'WaitCursor'; Avisar 'Buscando versión nueva…'; [System.Windows.Forms.Application]::DoEvents()
   try {
-    if ((Sel).compila) { $t = Ultima-Tag-Larp-Remota; if ($t) { $script:emuNueva[$script:sel] = @{ tag = [string]$t; notas = ''; web = (Sel).web } } }
+    if ((Sel).compila) {
+      $t = Ultima-Tag-Larp-Remota
+      if (-not $t) { $f.Cursor = 'Default'; Avisar 'No pude verificar la última versión ahora (GitHub ocupado). Probá de nuevo en un rato.' $Naranja; return }
+      $script:emuNueva[$script:sel] = @{ tag = [string]$t; notas = ''; web = (Sel).web }
+    }
     else { $script:emuNueva[$script:sel] = Emu-Ultima $script:sel }
-  } catch { $f.Cursor = 'Default'; Avisar 'No pude buscar (¿sin internet?)' $Naranja; return }
+  } catch { $f.Cursor = 'Default'; Avisar 'No pude buscar la actualización ahora (¿sin internet o GitHub ocupado?). Probá de nuevo.' $Naranja; return }
   $f.Cursor = 'Default'; Refrescar
   $hay = Hay-Emu-Nueva
   if (-not $hay) { Avisar "Ya tenés la última versión de $((Sel).nombre) ($(Emu-Version $script:sel))." $Verde; return }
