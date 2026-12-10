@@ -1,17 +1,40 @@
-# Compilación de LarpCity desde el código (larpcity/larp), igual que el launcher clásico de Xbox PC.
-# Desde el 09/12 LarpCity dejó de publicar paquetes en GitHub Releases: se compila del código.
-# Instala git, Rust y Build Tools de C++ si faltan (winget), clona el repo, hace checkout de la
-# última versión estable (tag vX.Y.Z) y corre "cargo build --release --locked -p larp".
-# Lo usan instalar.ps1 (para instalar/actualizar/reparar LarpCity) y LasVegas.ps1 (para el estado y el arranque).
+﻿# Compilación de LarpCity desde el código (git.larpcity.xyz/larpcity/larp), igual que el launcher clásico de Xbox PC.
+# Desde el 09/12 LarpCity dejó de publicar paquetes: se compila del código. Desde el 10/12 su casa es el repo
+# propio del proyecto (Gitea en git.larpcity.xyz), no GitHub. Instala git, Rust y Build Tools de C++ si faltan
+# (winget), clona el repo, hace checkout de la última versión estable (tag vX.Y.Z) y corre
+# "cargo build --release --locked -p larp". Lo usan instalar.ps1 y LasVegas.ps1 (estado y arranque).
 
-$RepoLarp = 'larpcity/larp'
-$UrlLarp  = 'https://github.com/larpcity/larp'
+$UrlLarp  = 'https://git.larpcity.xyz/larpcity/larp'
+$ApiLarp  = 'https://git.larpcity.xyz/api/v1/repos/larpcity/larp'   # API de Gitea (tags, etc.)
 $AgilityLarp = '1.620.2'
 
 # Avisa el progreso si estamos dentro de la ventana de instalación (la función Prog la define instalar.ps1).
 function Avance($txt) {
   Write-Host "  • $txt"
   if (Get-Command Prog -ErrorAction SilentlyContinue) { Prog -2 $txt }
+}
+# Lo mismo con porcentaje real (0-100) para la barra.
+function Avance-Pct($pct, $txt) {
+  $p = [int][Math]::Min(99, [Math]::Max(0, $pct))
+  if (Get-Command Prog -ErrorAction SilentlyContinue) { Prog $p $txt }
+}
+# Corre un programa leyendo al vuelo su salida de errores, donde git y cargo informan el avance (renglones que se
+# pisan con \r). Llama a $alLeer con cada renglón. Devuelve el código de salida.
+function Correr-Leyendo($exe, [string[]]$argumentos, $wd, [scriptblock]$alLeer, $vars = @{}) {
+  $psi = New-Object System.Diagnostics.ProcessStartInfo
+  $psi.FileName = $exe
+  $psi.Arguments = ($argumentos | ForEach-Object { if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } }) -join ' '
+  $psi.WorkingDirectory = $wd; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+  $psi.RedirectStandardError = $true; $psi.StandardErrorEncoding = New-Object System.Text.UTF8Encoding $false
+  foreach ($k in $vars.Keys) { $psi.EnvironmentVariables[$k] = [string]$vars[$k] }
+  $p = [System.Diagnostics.Process]::Start($psi)
+  $sr = $p.StandardError; $sb = New-Object System.Text.StringBuilder
+  while (($ch = $sr.Read()) -ne -1) {
+    if ($ch -eq 13 -or $ch -eq 10) { if ($sb.Length) { & $alLeer $sb.ToString(); [void]$sb.Clear() } }
+    else { [void]$sb.Append([char]$ch) }
+  }
+  if ($sb.Length) { & $alLeer $sb.ToString() }
+  $p.WaitForExit(); $p.ExitCode
 }
 
 # ---------- detección del toolchain ----------
@@ -30,6 +53,11 @@ function Buscar-Msvc {
   $raices = @()
   $vsw = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
   if (Test-Path $vsw) { $raices += & $vsw -all -products * -property installationPath 2>$null }
+  # Como el clásico: también las Build Tools de la carpeta del launcher, y las que se anoten en datos\buildtools.txt
+  # (una ruta por línea; sirve para usar las Build Tools de otro launcher sin reinstalarlas).
+  $raices += (Join-Path (Split-Path $PSScriptRoot -Parent) 'BuildTools')
+  $extra = Join-Path (Split-Path $PSScriptRoot -Parent) 'datos\buildtools.txt'
+  if (Test-Path $extra) { $raices += @(Get-Content $extra | Where-Object { $_.Trim() } | ForEach-Object { $_.Trim() }) }
   foreach ($r in $raices) {
     $d = Join-Path $r 'VC\Tools\MSVC'
     if (-not (Test-Path $d)) { continue }
@@ -95,35 +123,67 @@ function Asegurar-Toolchain {
   (Tiene-Git) -and (Tiene-Rust) -and (Tiene-Compilador)
 }
 
-# La última versión estable publicada: la "Latest" de GitHub si existe; si no (LarpCity publica por tags),
-# la tag vX.Y.Z más alta sin sufijo que ya bajó git.
-function Ultima-Tag-Larp($src) {
-  try {
-    $r = Invoke-RestMethod "https://api.github.com/repos/$RepoLarp/releases/latest" -TimeoutSec 10 -Headers $CabeceraWeb
-    if ($r.tag_name) { return [string]$r.tag_name }
-  } catch {}
-  & (Git-Exe) -C $src tag --list 'v*' --sort=-v:refname | Where-Object { $_ -notlike '*-*' } | Select-Object -First 1
-}
-
-# La última versión estable de LarpCity en GitHub (tag vX.Y.Z más alta), para avisar si hay una nueva. $null si no se pudo.
-function Ultima-Tag-Larp-Remota {
-  # Primero por git (git ls-remote no tiene el límite de 60/hora de la API de GitHub, y git ya está para LarpCity).
+# LarpCity se sigue por los commits de su rama principal (main), como el launcher clásico antes del 09/12:
+# cada commit nuevo en main es una actualización. Un solo criterio para buscar, mostrar los cambios y compilar.
+$RamaLarp = 'main'
+# El commit de main en el repo (sin bajar nada). $null si el repo no contesta.
+function Main-Larp-Remota {
   $git = Git-Exe
   if ($git) {
-    try {
-      $out = & $git ls-remote --tags --refs $UrlLarp 2>$null
-      if ($LASTEXITCODE -eq 0 -and $out) {
-        $tag = @($out | ForEach-Object { if ($_ -match 'refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+)$') { $Matches[1] } }) |
-          Sort-Object { [version]($_ -replace '^v', '') } -Descending | Select-Object -First 1
-        if ($tag) { return $tag }
-      }
-    } catch {}
+    try { $o = & $git ls-remote $UrlLarp "refs/heads/$RamaLarp" 2>$null; if ($LASTEXITCODE -eq 0 -and $o -match '^([0-9a-f]{40})') { return $Matches[1] } } catch {}
   }
-  # Si no hay git o falló, por la API de tags.
+  try { $r = Invoke-RestMethod "$ApiLarp/branches/$RamaLarp" -TimeoutSec 12 -Headers $CabeceraWeb; if ($r.commit.id) { return [string]$r.commit.id } } catch {}
+  $null
+}
+# El commit instalado (lee .git\HEAD, sin llamar a git: es instantáneo). $null si no es un repo.
+function Larp-Head($src) {
+  $h = Join-Path $src '.git\HEAD'
+  if (-not (Test-Path $h)) { return $null }
+  $t = ([IO.File]::ReadAllText($h)).Trim()
+  if ($t -match '^[0-9a-f]{40}$') { return $t }
+  $git = Git-Exe; if ($git) { [string](& $git -C $src rev-parse HEAD 2>$null) } else { $null }
+}
+# El nombre de un commit como lo mostraba el clásico: la última versión publicada y cuántos cambios lleva encima
+# ("v1.3.0 +251"), o la versión sola si es justo esa.
+function Etiqueta-Larp($src, $ref = 'HEAD') {
+  $git = Git-Exe; if (-not $git -or -not (Test-Path (Join-Path $src '.git'))) { return $null }
+  $t = & $git -C $src describe --tags --match 'v*' --exclude '*-*' $ref 2>$null
+  if ($t -match '^(v[\d.]+)-(\d+)-g[0-9a-f]+$') {
+    # Se cuentan los mismos cambios que muestra la lista (sin los commits de unión).
+    $n = & $git -C $src rev-list --count --no-merges "$($Matches[1])..$ref" 2>$null
+    "$($Matches[1]) +$(if ($n -match '^\d+$') { $n } else { $Matches[2] })"
+  } elseif ($t) { [string]$t } else { $null }
+}
+# Baja de main lo nuevo (sin cambiar lo instalado). Mientras espera no traba la ventana. $true si pudo.
+function Bajar-Main-Larp($src) {
+  $git = Git-Exe
+  if (-not $git -or -not (Test-Path (Join-Path $src '.git'))) { return $false }
+  & $git -C $src remote set-url origin $UrlLarp 2>$null
+  $p = Start-Process -FilePath $git -ArgumentList @('-C', "`"$src`"", 'fetch', '--quiet', '--tags', '--force', 'origin', $RamaLarp) -WindowStyle Hidden -PassThru
+  $t0 = Get-Date
+  while (-not $p.HasExited -and ((Get-Date) - $t0).TotalSeconds -lt 60) {
+    try { [System.Windows.Forms.Application]::DoEvents() } catch {}
+    Start-Sleep -Milliseconds 80
+  }
+  if (-not $p.HasExited) { try { $p.Kill() } catch {}; return $false }
+  $p.ExitCode -eq 0
+}
+
+# Los cambios entre la versión instalada y una nueva: los asuntos de los commits (git log HEAD..<tag>),
+# igual que el launcher clásico (no hay "release notes": los cambios salen de git). $src = la copia compilada con .git.
+# Devuelve una lista de líneas "dd/mm  asunto" (lo más nuevo primero), o @() si no se puede (ej. instalación importada).
+function Cambios-Larp($src, $tag) {
+  $git = Git-Exe
+  if (-not $git -or -not (Test-Path (Join-Path $src '.git')) -or -not $tag) { return @() }
+  # (lo nuevo ya lo bajó Bajar-Main-Larp; acá solo se listan los commits)
+  # A git solo se le pasa texto ASCII (%x09 = tabulación) y su salida se lee como UTF-8: así no salen caracteres raros
+  # con acentos ni con el separador, sea cual sea la codificación de la consola.
+  $enc = [Console]::OutputEncoding
   try {
-    $ts = Invoke-RestMethod "https://api.github.com/repos/$RepoLarp/tags?per_page=100" -TimeoutSec 12 -Headers $CabeceraWeb
-    @($ts.name) | Where-Object { $_ -match '^v[0-9]+\.[0-9]+\.[0-9]+$' } | Sort-Object { [version]($_ -replace '^v', '') } -Descending | Select-Object -First 1
-  } catch { $null }
+    [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+    $out = & $git -C $src -c i18n.logOutputEncoding=UTF-8 log --no-merges --date=format:%d/%m '--format=%ad%x09%s' "HEAD..$tag" 2>$null
+  } finally { [Console]::OutputEncoding = $enc }
+  @($out | Where-Object { $_ } | ForEach-Object { $p = $_ -split "`t", 2; "$($p[0])  ·  $($p[1])" })
 }
 
 # Baja el runtime de Direct3D 12 de Microsoft (Agility) al lado del larp.exe compilado (una sola vez).
@@ -155,41 +215,75 @@ function Compilar-Larp($src) {
   $git = Git-Exe
   New-Item -ItemType Directory -Force (Split-Path $src) | Out-Null
 
-  Avance 'Bajando el código de LarpCity…'
+  # Barra: bajar el código 0-15 %, armar LarpCity 15-97 %, runtime de Direct3D 97-100 %. Los números salen de lo que
+  # informan git (porcentaje recibido) y cargo (partes armadas de las que hay que armar): no son estimados.
+  $verbo = if (Test-Path (Join-Path $src 'target\release\larp.exe')) { 'Actualizando' } else { 'Instalando' }
+  $leerGit = { param($l)
+    if ($l -match '^Receiving objects:\s+(\d+)%') { Avance-Pct ([int]$Matches[1] * 12 / 100) "Bajando el código de LarpCity… $($Matches[1]) %" }
+    elseif ($l -match '^Resolving deltas:\s+(\d+)%') { Avance-Pct (12 + [int]$Matches[1] * 3 / 100) "Preparando el código de LarpCity… $($Matches[1]) %" } }
+  Avance-Pct 0 'Bajando el código de LarpCity…'
   if (Test-Path "$src\.git") {
     & $git -C $src remote set-url origin $UrlLarp
+  } elseif ((Test-Path $src) -and (Get-ChildItem $src -Force -ErrorAction SilentlyContinue)) {
+    # La carpeta ya tiene cosas pero no es un repo (emulador importado): se vuelve repo ahí mismo, sin borrar nada.
+    & $git init --quiet $src
+    & $git -C $src remote add origin $UrlLarp
   } else {
-    & $git clone $UrlLarp $src
+    [void](Correr-Leyendo $git @('clone', '--progress', $UrlLarp, $src) (Split-Path $src) $leerGit)
   }
   if (-not (Test-Path "$src\.git")) { Write-Host 'No se pudo bajar el código de LarpCity.' -ForegroundColor Red; return $false }
-  & $git -C $src fetch --quiet --tags --force origin
+  if ((Correr-Leyendo $git @('-C', $src, 'fetch', '--progress', '--tags', '--force', 'origin', $RamaLarp) $src $leerGit) -ne 0) {
+    Write-Host 'No se pudo bajar el código de LarpCity (¿sin internet?).' -ForegroundColor Red; return $false }
+  Avance-Pct 15 'Código de LarpCity listo.'
 
-  $tag = Ultima-Tag-Larp $src
-  if (-not $tag) { Write-Host 'No encontré una versión estable de LarpCity.' -ForegroundColor Red; return $false }
+  # Lo último de la rama principal (main), con todos sus commits nuevos.
+  $ref = "origin/$RamaLarp"
   # Si alguien tocó el código a mano, no piso sus cambios.
   if (& $git -C $src status --porcelain --untracked-files=no) {
-    Write-Host 'Hay archivos cambiados a mano en el código de LarpCity; no cambio de versión.' -ForegroundColor Red; return $false
+    Write-Host 'Hay archivos cambiados a mano en el código de LarpCity; no lo actualizo.' -ForegroundColor Red; return $false
   }
-  & $git -C $src checkout --quiet --detach $tag
-  if ($LASTEXITCODE -ne 0) { Write-Host "No pude pasar a la versión $tag." -ForegroundColor Red; return $false }
+  & $git -C $src checkout --quiet --force --detach $ref
+  if ($LASTEXITCODE -ne 0) { Write-Host "No pude pasar a lo último de $RamaLarp." -ForegroundColor Red; return $false }
+  $tag = Etiqueta-Larp $src; if (-not $tag) { $tag = $RamaLarp }
   Write-Host "Versión de LarpCity: $tag" -ForegroundColor Green
 
-  Avance "Compilando LarpCity $tag (la primera vez tarda 20-40 min)…"
-  Push-Location $src
+  # Actualizar LarpCity es armar (compilar) el código nuevo, igual que en el launcher clásico: no publica programas listos.
+  Avance-Pct 15 "$verbo LarpCity $tag…"
+  $leerCargo = { param($l)
+    if ($l -match 'Building \[[^\]]*\]\s*(\d+)/(\d+)') {
+      $n = [int]$Matches[1]; $m = [int]$Matches[2]
+      if ($m -gt 0) { $pc = [int](100 * $n / $m); Avance-Pct (15 + 82 * $n / $m) "$verbo LarpCity $tag… $pc % ($n de $m partes)" }
+    } elseif ($l.Trim()) { Write-Host $l } }
   try {
-    & (Cargo-Exe) build --release --locked -p larp
-    if ($LASTEXITCODE -ne 0) { Write-Host 'Falló la compilación de LarpCity.' -ForegroundColor Red; return $false }
-  } finally { Pop-Location; Get-Process vctip -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
+    $c = Correr-Leyendo (Cargo-Exe) @('build', '--release', '--locked', '-p', 'larp') $src $leerCargo @{
+      CARGO_TERM_PROGRESS_WHEN = 'always'; CARGO_TERM_PROGRESS_WIDTH = '160'; CARGO_TERM_COLOR = 'never' }
+    if ($c -ne 0) { Write-Host 'Falló la compilación de LarpCity.' -ForegroundColor Red; return $false }
+  } finally { Get-Process vctip -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
 
+  Avance-Pct 97 "LarpCity $tag armado. Revisando el runtime de Direct3D 12…"
   $rel = Join-Path $src 'target\release'
   if (-not (Bajar-Agility $rel)) { return $false }
+  # Ya es una versión compilada de verdad: deja de figurar como "importado".
+  Remove-Item (Join-Path $src 'importado.txt') -Force -ErrorAction SilentlyContinue
   (Test-Path (Join-Path $rel 'larp.exe')) -and (Test-Path (Join-Path $rel 'D3D12\D3D12Core.dll'))
 }
 
 # La versión instalada de LarpCity (tag de git si la hay, si no "commit corto"), o $null si no está compilado.
+# Se guarda en memoria según el commit instalado (.git\HEAD): preguntarle a git tarda ~0,4 s y la ventana la pide
+# muchas veces; así se calcula una sola vez y se vuelve a calcular solo si cambió lo instalado (al actualizar).
+$CacheVersionLarp = @{}
 function Version-Larp-Compilada($src) {
   if (Test-Path (Join-Path $src 'importado.txt')) { return 'importado' }
-  if (-not (Test-Path "$src\.git")) { return $null }
+  $head = Join-Path $src '.git\HEAD'
+  if (-not (Test-Path $head)) { return $null }
+  $clave = "$src|" + ([IO.File]::ReadAllText($head)).Trim()
+  if ($script:CacheVersionLarp.ContainsKey($clave)) { return $script:CacheVersionLarp[$clave] }
+  $v = Etiqueta-Larp $src
+  if (-not $v) { $v = Version-Larp-Git $src }
+  if ($v) { $script:CacheVersionLarp[$clave] = $v }
+  $v
+}
+function Version-Larp-Git($src) {
   $git = Git-Exe; if (-not $git) { return $null }
   $t = & $git -C $src describe --tags --exact-match 2>$null
   if ($t) { return [string]$t }

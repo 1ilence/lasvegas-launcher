@@ -19,13 +19,13 @@ $EmuDir = Join-Path $Base 'emulador'
 $CabeceraWeb = @{ 'User-Agent' = 'LasVegas-Lanzador' }
 . (Join-Path $PSScriptRoot 'compilar.ps1')   # LarpCity se compila del código (larpcity/larp): toolchain y build
 # Los textos en español de las opciones (los de LarpCity: los otros dos son variantes y usan las mismas claves).
-$EsJsonUrl = 'https://raw.githubusercontent.com/larpcity/larp/HEAD/locales/es.json'
+$EsJsonUrl = 'https://git.larpcity.xyz/larpcity/larp/raw/branch/main/locales/es.json'
 
 # ---------- catálogo ----------
 # carpeta: dentro de emulador\ · zip: carpeta raíz dentro del zip ('' = sin carpeta) · exe y dll: para saber si está
 # instalado · proceso: nombre del proceso del juego · menu: la tecla de opciones del juego · placas: para qué placas es.
 $Emuladores = [ordered]@{
-  larpcity = @{ id = 'larpcity'; nombre = 'LarpCity'; repo = 'larpcity/larp'; carpeta = 'larpcity'; zip = 'Larp'; compila = $true
+  larpcity = @{ id = 'larpcity'; nombre = 'LarpCity'; repo = 'larpcity/larp'; web = 'https://git.larpcity.xyz/larpcity/larp'; carpeta = 'larpcity'; zip = 'Larp'; compila = $true
     exe = 'src\target\release\larp.exe'; dll = 'src\target\release\D3D12\D3D12Core.dll'; proceso = 'larp'; menu = 'F10'; placas = @('nvidia', 'amd'); recomendado = $true; tags = @('NVIDIA', 'AMD', 'Windows')
     para = 'NVIDIA y AMD'; detalle = 'Xbox Series en tu PC  ·  NVIDIA y AMD  ·  no trae el juego'
     tarjeta = 'El recomendado: el más completo y probado'
@@ -46,7 +46,7 @@ $Emuladores = [ordered]@{
 }
 foreach ($e in $Emuladores.Values) {
   $e.dir = Join-Path $EmuDir $e.carpeta
-  $e.web = "https://github.com/$($e.repo)"
+  if (-not $e.web) { $e.web = "https://github.com/$($e.repo)" }   # LarpCity ya trae su web (git.larpcity.xyz)
   $e.datos = Join-Path $e.dir 'data'
   $e.ini = Join-Path $e.dir 'data\7952987A\settings.ini'
   $e.logs = Join-Path $e.dir 'logs'
@@ -137,9 +137,19 @@ function Emu-Ultima($id) {
 function Emu-Bajar-Fuente($id, $tag) {
   $e = Emu $id
   New-Item -ItemType Directory -Force $e.textos | Out-Null
+  # LarpCity vive en el Gitea propio (git.larpcity.xyz): su raw es .../raw/tag/<tag>/<archivo>.
+  if ($id -eq 'larpcity') {
+    # Compilado: los archivos ya están en la copia del código, justo en la versión instalada.
+    $rs = Join-Path $e.src $e.fuente; $esl = Join-Path $e.src 'locales\es.json'
+    if ((Test-Path $rs) -and (Test-Path $esl)) { Copy-Item $rs (Join-Path $e.textos 'settings.rs') -Force; Copy-Item $esl (Join-Path $e.textos 'es.json') -Force; return }
+    $base = "https://git.larpcity.xyz/larpcity/larp/raw/tag/$tag"
+    try { Invoke-WebRequest "$base/$($e.fuente)" -OutFile (Join-Path $e.textos 'settings.rs') -UseBasicParsing -TimeoutSec 30 -Headers $CabeceraWeb } catch {}
+    try { Invoke-WebRequest "$base/locales/es.json" -OutFile (Join-Path $e.textos 'es.json') -UseBasicParsing -TimeoutSec 30 -Headers $CabeceraWeb } catch {}
+    return
+  }
+  # larp-amd y VIctory Bogdy siguen en GitHub.
   try { Invoke-WebRequest "https://raw.githubusercontent.com/$($e.repo)/$tag/$($e.fuente)" -OutFile (Join-Path $e.textos 'settings.rs') -UseBasicParsing -TimeoutSec 30 -Headers $CabeceraWeb } catch {}
-  $es = if ($id -eq 'larpcity') { "https://raw.githubusercontent.com/$($e.repo)/$tag/locales/es.json" } else { $EsJsonUrl }
-  try { Invoke-WebRequest $es -OutFile (Join-Path $e.textos 'es.json') -UseBasicParsing -TimeoutSec 30 -Headers $CabeceraWeb } catch {}
+  try { Invoke-WebRequest $EsJsonUrl -OutFile (Join-Path $e.textos 'es.json') -UseBasicParsing -TimeoutSec 30 -Headers $CabeceraWeb } catch {}
 }
 # La versión es otra que la publicada como última.
 function Emu-Es-Nueva($id, $tag) { $v = Emu-Version $id; $v -and $tag -and ($tag -ne $v) }
@@ -276,18 +286,15 @@ function Opciones-Arranque($id) {
       @{ id = 'console'; t = 'Consola'; def = ''
          n = $OpConsola.n
          v = [ordered]@{ '' = 'La elegida en el F10 (si no, Series X)'; 'series-x' = 'Series X'; 'series-s' = 'Series S, más liviana' } }
-      @{ id = 'frame_rate'; t = 'FPS que busca el juego'; def = '60'
-         n = 'Los cuadros por segundo que apunta el juego (el de la consola es 30). Le gana al límite del F10.'
-         v = [ordered]@{ '30' = '30'; '40' = '40'; '60' = '60' } }
       @{ id = 'stream_budget'; t = 'Memoria para texturas'; def = ''
          n = 'Lo que el juego usa para texturas y geometría, en MB. Solo baja: para placas con poca memoria de video. Guía: 6 GB 1500, 8-10 GB 2500, 12 GB con Series X 3000.'
          v = [ordered]@{ '' = 'La de la consola'; '1500' = '1500 MB'; '2000' = '2000 MB'; '2500' = '2500 MB'; '3000' = '3000 MB'; '4000' = '4000 MB'; '5000' = '5000 MB'; '6000' = '6000 MB' } }
       @{ id = 'card_budget'; t = 'Límite de memoria de video'; def = ''
          n = 'La memoria de la placa con la que cuenta, en MB, si es menor que la que informa Windows: para placas que la comparten con otros programas.'
          v = [ordered]@{ '' = 'La que informa Windows'; '4096' = '4096 MB'; '6144' = '6144 MB'; '8192' = '8192 MB'; '10240' = '10240 MB'; '12288' = '12288 MB' } }
-      @{ id = 'preload_threads'; t = 'Shaders que arma a la vez'; def = ''
-         n = 'Cuántos hilos arman shaders al cargar. Más es más rápido pero usa más memoria.'
-         v = [ordered]@{ '' = 'Lo del emulador'; 'low' = 'Pocos (menos memoria)'; 'medium' = 'Medio'; 'high' = 'Muchos (75 % de los hilos)'; 'max' = 'Todos' } }
+      @{ id = 'preload_threads'; t = 'Shaders que arma a la vez'; def = 'high'
+         n = 'Cuántos hilos arman shaders al cargar. Más es más rápido pero usa más memoria. Con el shader de sombras arreglado (RTX 50) ya no hace falta "pocos".'
+         v = [ordered]@{ 'low' = 'Pocos (menos memoria)'; 'medium' = 'Medio'; 'high' = 'Muchos (75 % de los hilos)'; 'max' = 'Todos' } }
       @{ id = 'pipeline_wait'; t = 'Espera por shaders nuevos'; def = '0'
          n = 'Cuántos ms por cuadro espera un shader nuevo mientras jugás. 8 saca tirones al manejar, pero algunos efectos pueden tardar en aparecer.'
          v = [ordered]@{ '0' = 'Sin límite (espera lo necesario)'; '4' = '4 ms'; '8' = '8 ms (menos tirones)' } }
@@ -303,19 +310,21 @@ function Opciones-Arranque($id) {
       @{ id = 'hdr'; t = 'HDR'; def = '0'
          n = 'Salida HDR10. Necesita el HDR de Windows prendido.'
          v = [ordered]@{ '0' = 'No'; '1' = 'Sí' } }
-      $OpIntro
+      @{ id = 'skip_intro'; t = 'Saltar el video del principio'; def = '0'
+         n = 'Va directo al menú sin el primer video. No saltea ningún otro.'
+         v = [ordered]@{ '0' = 'No'; '1' = 'Sí' } }
       @{ id = 'perf_overlay'; t = 'Panel de rendimiento (F9)'; def = ''
          n = 'Muestra FPS y memoria desde el inicio. F9 lo muestra y lo esconde jugando.'
          v = [ordered]@{ '' = 'El del F10'; '0' = 'Apagado al iniciar'; '1' = 'Prendido al iniciar' } }
       @{ id = 'controls'; t = 'Controles'; def = 'auto'
          n = 'Auto: teclado y mouse hasta que tocás un joystick. Teclado y mouse: siempre. Joystick: el mouse no se captura.'
          v = [ordered]@{ 'auto' = 'Auto'; 'mnk' = 'Teclado y mouse'; 'pad' = 'Joystick' } }
-      @{ id = 'prompts'; t = 'Íconos de botones'; def = 'auto'
+      @{ id = 'prompts'; t = 'Íconos de botones'; def = ''
          n = 'Qué botones muestra el juego: teclas, Xbox o PlayStation.'
-         v = [ordered]@{ 'auto' = 'Auto'; 'teclas' = 'Teclado'; 'xbox' = 'Xbox'; 'playstation' = 'PlayStation' } }
-      @{ id = 'ds_triggers'; t = 'Gatillos adaptativos del DualSense'; def = '1'
+         v = [ordered]@{ '' = 'Los del F10 (si no, auto)'; 'auto' = 'Auto'; 'teclas' = 'Teclado'; 'xbox' = 'Xbox'; 'playstation' = 'PlayStation' } }
+      @{ id = 'ds_triggers'; t = 'Gatillos adaptativos del DualSense'; def = ''
          n = 'Envía al DualSense los efectos y la vibración de gatillos del juego (USB y Bluetooth).'
-         v = [ordered]@{ '1' = 'Sí'; '0' = 'No' } }
+         v = [ordered]@{ '' = 'Lo del F10'; '1' = 'Sí'; '0' = 'No' } }
       @{ id = 'mods'; t = 'Mods (carpeta mods)'; def = '1'
          n = 'Carga los .dll y .asi de la carpeta mods del emulador. Si algo se cierra raro, probá sin mods.'
          v = [ordered]@{ '1' = 'Cargar'; '0' = 'No cargar' } } ) }
@@ -341,7 +350,7 @@ function Valores-Arranque($id) { $el = Leer-Arranque $id; $val = @{}; foreach ($
 
 # ---------- abrir ----------
 # Cómo se abre cada uno, como su paquete oficial:
-#   LarpCity:      larp.exe run <juego> --execute ... -- -skipToIIS, con las variables LARP_ (como su launch.ps1)
+#   LarpCity:      larp.exe run <juego> --execute ..., con las variables LARP_ (igual al lanzador clásico)
 #   larp-amd:      su bin\launch.ps1 (lee game-dir.txt y options.ini, que se escriben antes)
 #   VIctory Bogdy: su scripts\PLAY_AMD.ps1, con las carpetas de partidas, caché y registros dentro de Las Vegas
 # Devuelve: tipo 'exe' (exe, argumentos, ajustes) o 'ps1' (script y sus parámetros).
@@ -381,13 +390,11 @@ function Comando-Emu($id, $carpetaJuego, $exeJuego) {
       $a = [ordered]@{
         LARP_GAME_DIR = $carpetaJuego
         LARP_CACHE_DIR = (Join-Path $e.dir 'cache'); LARP_DATA_DIR = $e.datos
-        LARP_TRAINER = '1'
       }
-      if ($val.frame_rate -and $val.frame_rate -ne 'default') { $a['LARP_FRAME_RATE'] = $val.frame_rate }
       $dlss = Join-Path $e.dir 'dlss'; if (Test-Path $dlss) { $a['LARP_DLSS_PATH'] = $dlss }
       $fsr = Join-Path $e.dir 'fsr'; if (Test-Path $fsr) { $a['LARP_FSR_PATH'] = $fsr }
       if ($e.compila -and (Larp-Compilado $e)) { $sr = Join-Path $e.src 'target\shader-replace'; if (Test-Path $sr) { $a['LARP_SHADER_REPLACE'] = $sr } }
-      $antes = @(); $despues = @()
+      $antes = @()
       if ($val.console) { $antes += @('--console', $val.console) }
       if ($val.stream_budget) { $antes += @('--stream-budget', $val.stream_budget) }
       if ($val.card_budget) { $antes += @('--card-budget', $val.card_budget) }
@@ -397,14 +404,15 @@ function Comando-Emu($id, $carpetaJuego, $exeJuego) {
       if ($val.refresh -and $val.display_mode -eq 'fullscreen') { $a['LARP_DISPLAY_REFRESH'] = $val.refresh }
       if ($val.no_tearing -eq '1') { $a['LARP_NO_TEARING'] = '1' }
       if ($val.hdr -eq '1') { $a['LARP_HDR'] = '1' }
+      # El salto de intro como el lanzador clásico: por variable LARP_SKIP_INTRO (no por el argumento -skipToIIS).
+      if ($val.skip_intro -eq '1') { $a['LARP_SKIP_INTRO'] = '1' }
       if ($val.perf_overlay) { $a['LARP_PERF_OVERLAY'] = $val.perf_overlay }
       if ($val.controls -ne 'auto') { $a['LARP_CONTROLS'] = $val.controls }
       # 'teclas' es 'keys' del emulador (con la clave keys, PowerShell confunde la lista con su .Keys).
-      $a['LARP_PROMPTS'] = $(if ($val.prompts -eq 'teclas') { 'keys' } else { $val.prompts })
-      $a['LARP_DS_TRIGGERS'] = $val.ds_triggers
+      if ($val.prompts) { $a['LARP_PROMPTS'] = $(if ($val.prompts -eq 'teclas') { 'keys' } else { $val.prompts }) }
+      if ($val.ds_triggers) { $a['LARP_DS_TRIGGERS'] = $val.ds_triggers }
       if ($val.mods -eq '0') { $a['LARP_NO_MODS'] = '1' }
-      if ($val.skip_intro -eq '1') { $despues += '-skipToIIS' }
-      $argumentos = @('run', ('"' + $exeJuego + '"'), '--execute') + $antes + @('--') + $despues
+      $argumentos = @('run', ('"' + $exeJuego + '"'), '--execute') + $antes
       return @{ tipo = 'exe'; exe = (Join-Path $rel 'larp.exe'); argumentos = $argumentos; ajustes = $a; wd = $rel }
     }
   }

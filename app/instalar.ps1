@@ -137,11 +137,11 @@ try {
   if ($Emu -eq 'larpcity' -and -not $Marca) { Write-Host '  ! No se detectó una placa NVIDIA o AMD: se instala la versión para NVIDIA.' -ForegroundColor Yellow }
   # LarpCity ya no publica paquetes en GitHub Releases: se compila del código (larpcity/larp), como el launcher clásico.
   if ($e.compila) {
-    Paso 'Instalando LarpCity desde el código (igual que el launcher clásico)…'
+    Paso $(if ($Accion -eq 'actualizar') { 'Actualizando LarpCity…' } else { 'Instalando LarpCity…' })
     New-Item -ItemType Directory -Force $e.dir | Out-Null
-    if (-not (Compilar-Larp $e.src)) { throw 'no se pudo compilar LarpCity. Hace falta internet y que queden instalados git, Rust y las Build Tools de C++.' }
+    if (-not (Compilar-Larp $e.src)) { throw 'no se pudo armar LarpCity. Hace falta internet y que queden instalados git, Rust y las Build Tools de C++.' }
     $ver = Version-Larp-Compilada $e.src
-    Paso "Bajando la lista de opciones del $($e.menu) de esta versión…"
+    Prog 99 "Bajando la lista de opciones del $($e.menu) de esta versión…"
     try { Emu-Bajar-Fuente $Emu $ver } catch {}
     if (-not (Emu-Instalado $Emu)) { throw "compiló pero falta $($e.exe) o D3D12Core.dll" }
     # Config gráfica de ilen por defecto si todavía no hay un settings.ini.

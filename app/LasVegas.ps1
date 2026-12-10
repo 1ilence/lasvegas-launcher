@@ -806,6 +806,14 @@ Etiqueta "Las Vegas no trae el juego ni archivos del juego: necesitás tu propia
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.1.2'; fecha = '10/12/2026'; cambios = @(
+    'LarpCity ahora se actualiza desde su repo nuevo (git.larpcity.xyz) siguiendo los commits de la rama principal: al actualizar ves la lista de cambios nuevos y la versión queda como "v1.3.0 +N".',
+    'Arreglados los caracteres raros (Â·) en la lista de cambios.',
+    'La barra de progreso al actualizar LarpCity ahora es real: muestra lo que baja git y las partes que arma cargo.',
+    'La ventana de cambios se cierra antes de empezar a actualizar, y "Actualizar" ya no dice "compilando 20 a 40 min".',
+    'Arreglado "No se pudo completar" al actualizar un LarpCity importado, y se encuentran las Build Tools al lado del launcher.',
+    'El launcher ya no se traba al cambiar de sección.',
+    'Al jugar, LarpCity arranca con las mismas opciones que el launcher clásico.') }
   @{ v = 'v1.1.1'; fecha = '10/12/2026'; cambios = @(
     'Arreglada la tipografía borrosa/pixelada: los textos ahora usan ClearType nítido y el launcher es DPI-aware (en pantallas con escala 125/150% ya no se agranda como bitmap).') }
   @{ v = 'v1.1.0'; fecha = '10/12/2026'; cambios = @(
@@ -1385,7 +1393,7 @@ function Buscar-En-Segundo-Plano {
   foreach ($id in $Emuladores.Keys) {
     if (-not (Emu-Instalado $id)) { continue }
     # LarpCity se compila: su versión se sigue por tags (no publica releases). Los otros, por releases.
-    $url = if ((Emu $id).compila) { "https://api.github.com/repos/$((Emu $id).repo)/tags?per_page=50" } else { "https://api.github.com/repos/$((Emu $id).repo)/releases?per_page=15" }
+    $url = if ($id -eq 'larpcity') { "$ApiLarp/branches/$RamaLarp" } elseif ((Emu $id).compila) { "https://api.github.com/repos/$((Emu $id).repo)/tags?per_page=50" } else { "https://api.github.com/repos/$((Emu $id).repo)/releases?per_page=15" }
     $script:pedidos["emu-$id"] = Pedido-Web $url
   }
   $script:pedidos.sil = Pedido-Web "https://api.github.com/repos/$RepoLanzador/releases/latest"
@@ -1402,8 +1410,12 @@ $timerWeb.Add_Tick({
       $id = $k.Substring(4)
       if ((Emu $id).compila) {
         # LarpCity: la tag estable más alta (vX.Y.Z) de las que devolvió la API de tags.
-        $tag = @($r | ForEach-Object { $_.name }) | Where-Object { $_ -match '^v[0-9]+\.[0-9]+\.[0-9]+$' } | Sort-Object { [version]($_ -replace '^v', '') } -Descending | Select-Object -First 1
-        if ($tag) { $script:emuNueva[$id] = @{ tag = [string]$tag; notas = ''; web = (Emu $id).web } }
+        # LarpCity: el último commit de su rama principal (los detalles se bajan al tocar Actualizar).
+        if ($id -eq 'larpcity') { if ($r.commit.id) { $script:emuNueva[$id] = @{ tag = 'Actualización'; sha = [string]$r.commit.id; notas = ''; web = (Emu $id).web } } }
+        else {
+          $tag = @($r | ForEach-Object { $_.name }) | Where-Object { $_ -match '^v[0-9]+\.[0-9]+\.[0-9]+$' } | Sort-Object { [version]($_ -replace '^v', '') } -Descending | Select-Object -First 1
+          if ($tag) { $script:emuNueva[$id] = @{ tag = [string]$tag; notas = ''; web = (Emu $id).web } }
+        }
       } else {
         foreach ($x in @($r | ForEach-Object { $_ })) {
           if ($x.prerelease -or $x.draft) { continue }
@@ -1417,23 +1429,39 @@ $timerWeb.Add_Tick({
   }
   if (-not $script:pedidos.Count) { $timerWeb.Stop() }
 })
-function Hay-Emu-Nueva($id = $script:sel) { $n = $script:emuNueva[$id]; [bool]($n -and (Emu-Instalado $id) -and (Emu-Es-Nueva $id $n.tag)) }
+function Hay-Emu-Nueva($id = $script:sel) {
+  $n = $script:emuNueva[$id]
+  if (-not $n -or -not (Emu-Instalado $id)) { return $false }
+  # LarpCity: hay algo nuevo si el commit de main no es el instalado (importado sin git: siempre, para pasarlo a git).
+  if ((Emu $id).compila) { $h = Larp-Head (Emu $id).src; return [bool]($n.sha -and ($n.sha -ne $h)) }
+  [bool](Emu-Es-Nueva $id $n.tag)
+}
 function Hay-Sil-Nueva { $script:silNueva -and ((Num-Version $script:silNueva.tag) -gt (Num-Version $VersionLasVegas)) }
 function Boton-Actualizacion {
   if (-not (Emu-Instalado $script:sel)) { Instalar-Elegido; return }
   $f.Cursor = 'WaitCursor'; Avisar 'Buscando versión nueva…'; [System.Windows.Forms.Application]::DoEvents()
   try {
     if ((Sel).compila) {
-      $t = Ultima-Tag-Larp-Remota
-      if (-not $t) { $f.Cursor = 'Default'; Avisar 'No pude verificar la última versión ahora (GitHub ocupado). Probá de nuevo en un rato.' $Naranja; return }
-      $script:emuNueva[$script:sel] = @{ tag = [string]$t; notas = ''; web = (Sel).web }
+      $sha = Main-Larp-Remota
+      if (-not $sha) { $f.Cursor = 'Default'; Avisar 'No pude conectarme con el repo de LarpCity ahora. Probá de nuevo en un rato.' $Naranja; return }
+      $src = (Sel).src; $tag = 'Actualización'; $notas = ''
+      # Como el clásico: baja lo nuevo de main (sin instalarlo todavía) y lista los commits entre lo instalado y main.
+      if (($sha -ne (Larp-Head $src)) -and (Bajar-Main-Larp $src)) {
+        $l = Etiqueta-Larp $src "origin/$RamaLarp"; if ($l) { $tag = $l }
+        $cambios = @(Cambios-Larp $src "origin/$RamaLarp")
+        if ($cambios.Count) {
+          $notas = "$($cambios.Count) cambio$(if ($cambios.Count -ne 1) { 's' }) nuevo$(if ($cambios.Count -ne 1) { 's' }):`n`n" + (($cambios | Select-Object -First 150 | ForEach-Object { "•  $_" }) -join "`n")
+          if ($cambios.Count -gt 150) { $notas += "`n…y $($cambios.Count - 150) más." }
+        }
+      }
+      $script:emuNueva[$script:sel] = @{ tag = [string]$tag; sha = $sha; notas = $notas; web = (Sel).web }
     }
     else { $script:emuNueva[$script:sel] = Emu-Ultima $script:sel }
   } catch { $f.Cursor = 'Default'; Avisar 'No pude buscar la actualización ahora (¿sin internet o GitHub ocupado?). Probá de nuevo.' $Naranja; return }
   $f.Cursor = 'Default'; Refrescar
   $hay = Hay-Emu-Nueva
   if (-not $hay) { Avisar "Ya tenés la última versión de $((Sel).nombre) ($(Emu-Version $script:sel))." $Verde; return }
-  $nota = if ((Sel).compila) { 'Se baja la versión nueva del código y se recompila LarpCity.' } else { 'Se baja el paquete nuevo y se verifica antes de instalarlo.' }
+  $nota = if ((Sel).compila) { 'Se instalan estos cambios y se vuelve a armar LarpCity (en general, unos minutos).' } else { 'Se baja el paquete nuevo y se verifica antes de instalarlo.' }
   Ventana-Novedad "Actualización · $((Sel).nombre)" (Emu-Version $script:sel) $script:emuNueva[$script:sel] $hay "$nota Tus partidas, la caché y tus opciones no se tocan." { Correr-Instalador 'actualizar' }
 }
 function Buscar-Lanzador($mostrar) {
@@ -1456,7 +1484,10 @@ function Ventana-Novedad($titulo, $tuya, $nueva, $hay, $nota, $accion) {
   $d.AutoScaleMode = 'None'; $d.BackColor = $Fondo; $d.ForeColor = $Texto; $d.Font = F 9.5
   try { $d.Icon = $f.Icon } catch {}
   $d.Add_HandleCreated({ $v = 1; [Win.Api]::DwmSetWindowAttribute($this.Handle, 20, [ref]$v, 4) | Out-Null })
-  $W = 640; $H = $(if ($hay) { 540 } else { 240 })
+  $W = 640
+  $notasTxt = ((($nueva.notas -split "`r?`n") | Select-Object -First 60 | ForEach-Object { $_ -replace '^\s*#+\s*', '' -replace '\*\*', '' -replace '`', '' }) -join "`r`n").Trim()
+  $hayNotas = [bool]($hay -and $notasTxt)
+  $H = if (-not $hay) { 240 } elseif ($hayNotas) { 540 } else { 300 }
   $lbl = { param($t, $x, $yy, $w, $h, $font, $color)
     $l = New-Object System.Windows.Forms.Label; $l.Text = $t; $l.Location = New-Object System.Drawing.Point($x, $yy); $l.Size = New-Object System.Drawing.Size($w, $h)
     $l.Font = $font; $l.ForeColor = $color; $l.BackColor = $Fondo; $l.UseMnemonic = $false; $d.Controls.Add($l); $l }
@@ -1466,12 +1497,16 @@ function Ventana-Novedad($titulo, $tuya, $nueva, $hay, $nota, $accion) {
   if ($hay) {
     & $lbl 'Nueva' 330 50 140 20 (F 9) $Tenue | Out-Null
     & $lbl $nueva.tag 330 70 280 34 (F 17 'titulo') $Lila | Out-Null
-    $tb = New-Object System.Windows.Forms.TextBox; $tb.Multiline = $true; $tb.ReadOnly = $true; $tb.ScrollBars = 'Vertical'; $tb.BorderStyle = 'None'
-    $tb.Location = New-Object System.Drawing.Point(24, 120); $tb.Size = New-Object System.Drawing.Size(($W - 48), ($H - 120 - 100))
-    $tb.BackColor = $Tarjeta; $tb.ForeColor = $Suave; $tb.Font = F 9
-    $tb.Text = ((($nueva.notas -split "`r?`n") | Select-Object -First 60 | ForEach-Object { $_ -replace '^\s*#+\s*', '' -replace '\*\*', '' -replace '`', '' }) -join "`r`n")
-    $tb.Add_HandleCreated({ [Win.Api]::SetWindowTheme($this.Handle, 'DarkMode_Explorer', $null) | Out-Null })
-    $d.Controls.Add($tb)
+    if ($hayNotas) {
+      $tb = New-Object System.Windows.Forms.TextBox; $tb.Multiline = $true; $tb.ReadOnly = $true; $tb.ScrollBars = 'Vertical'; $tb.BorderStyle = 'None'
+      $tb.Location = New-Object System.Drawing.Point(24, 120); $tb.Size = New-Object System.Drawing.Size(($W - 48), ($H - 120 - 100))
+      $tb.BackColor = $Tarjeta; $tb.ForeColor = $Suave; $tb.Font = F 9
+      $tb.Text = $notasTxt
+      $tb.Add_HandleCreated({ [Win.Api]::SetWindowTheme($this.Handle, 'DarkMode_Explorer', $null) | Out-Null })
+      $d.Controls.Add($tb)
+    } else {
+      & $lbl 'No pude leer la lista de cambios de esta versión (pasa en instalaciones importadas o la primera vez). Al actualizar se baja el código nuevo y se recompila (puede tardar). Tus partidas, la caché y tus opciones no se tocan.' 24 120 ($W - 48) 70 (F 9.5) $Suave | Out-Null
+    }
     & $lbl $nota 24 ($H - 94) ($W - 48) 40 (F 9) $Tenue | Out-Null
   } else {
     & $lbl 'Es la última que hay publicada. Cuando salga otra, Las Vegas te avisa al abrirlo.' 24 120 ($W - 48) 40 (F 9) $Suave | Out-Null
@@ -1481,17 +1516,19 @@ function Ventana-Novedad($titulo, $tuya, $nueva, $hay, $nota, $accion) {
     $b = New-Object System.Windows.Forms.Button; $b.Text = $t; $b.Location = New-Object System.Drawing.Point($x, $yb); $b.Size = New-Object System.Drawing.Size($w, 34)
     $b.FlatStyle = 'Flat'; $b.FlatAppearance.BorderColor = $Borde; $b.BackColor = $color; $b.ForeColor = [System.Drawing.Color]::White; $b.Font = F 9.5 'fuerte'; $b.Cursor = 'Hand'
     $d.Controls.Add($b); $b }
-  $script:vn = @{ dlg = $d; accion = $accion }
+  $script:vn = @{ dlg = $d; accion = $accion; correr = $false }
   if ($hay) {
     $c = & $boton 'Más tarde' ($W - 330) 130 $Tarjeta
     $ok = & $boton 'Actualizar ahora' ($W - 190) 166 $Violeta
-    $ok.Add_Click({ $script:vn.dlg.Close(); & $script:vn.accion })
+    $ok.Add_Click({ $script:vn.correr = $true; $script:vn.dlg.Close() })
     $d.ActiveControl = $ok
   } else { $c = & $boton 'Cerrar' ($W - 154) 130 $Tarjeta }
   $c.Add_Click({ $script:vn.dlg.Close() })
   $d.CancelButton = $c
   $d.ClientSize = New-Object System.Drawing.Size($W, $H)
   [void]$d.ShowDialog($f)
+  # La actualización arranca recién con esta ventana ya cerrada (antes quedaba abierta encima mientras actualizaba).
+  if ($script:vn.correr) { & $script:vn.accion }
 }
 
 # Acceso directo "Las Vegas" con la luna, en la carpeta de Las Vegas (un .cmd no puede tener icono propio).
