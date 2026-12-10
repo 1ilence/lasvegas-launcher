@@ -662,6 +662,10 @@ Etiqueta "Las Vegas no trae el juego ni archivos del juego: necesitás tu propia
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.0.5'; fecha = '10/12/2026'; cambios = @(
+    'El botón "Configuración de ilen" ahora está en las Opciones de LarpCity (donde va su configuración).',
+    'Arreglada la ventana de Opciones que se cortaba arriba (no se veía el menú) en pantallas chicas.',
+    '"Buscar actualización" y el número de versión ahora están en el Inicio, arriba a la derecha.') }
   @{ v = 'v1.0.4'; fecha = '10/12/2026'; cambios = @(
     'Si ya tenías LarpCity instalado del modelo anterior, el launcher lo reconoce y lo seguís usando: no hace falta reinstalar ni recompilar.') }
   @{ v = 'v1.0.3'; fecha = '10/12/2026'; cambios = @(
@@ -733,8 +737,6 @@ Titulo-Tarjeta 'Carpetas' 354
 Etiqueta 'Las Vegas, los emuladores, tus partidas y la caché.' ($X0 + 24) 382 330 18 (F 9) $Tenue 'ajustes' | Out-Null
 Boton 'Carpeta de Las Vegas' ($xd - 190) 360 190 40 $Texto { Abrir-Carpeta $Base } 'ajustes' 'fantasma' | Out-Null
 Boton 'Transferir partidas' ($xd - 390) 360 190 40 $Texto { Ventana-Transferir $script:sel } 'ajustes' 'fantasma' | Out-Null
-Etiqueta 'Configuración gráfica recomendada de ilen (resolución, DLSS, framegen…).' ($X0 + 24) 416 400 18 (F 9) $Tenue 'ajustes' | Out-Null
-Boton 'Configuración de ilen' ($xd - 200) 408 200 36 $Violeta { Poner-Config-Ilen } 'ajustes' | Out-Null
 # Memoria de shaders de NVIDIA: 1024 MiB en placas de 8 GB o menos, 2048 en las más grandes.
 function Mb-Heap { $v = try { (Datos-PC).vram } catch { 0 }; if ($v -gt 0 -and $v -le 8) { 1024 } else { 2048 } }
 $MbHeap = Mb-Heap
@@ -749,7 +751,9 @@ $lblSilAct = Etiqueta 'Todos los derechos reservados. Los emuladores son de sus 
 $lnkDiscord = Etiqueta 'Discord de la comunidad' ($X0 + 24) 640 200 20 (F 9 'fuerte') $Lila 'ajustes'; $lnkDiscord.Cursor = 'Hand'; $lnkDiscord.Add_Click({ Start-Process $DiscordLasVegas })
 $lnkWeb = Etiqueta 'Página de Las Vegas' ($X0 + 230) 640 180 20 (F 9 'fuerte') $Lila 'ajustes'; $lnkWeb.Cursor = 'Hand'; $lnkWeb.Add_Click({ Start-Process $WebLasVegas })
 $lnkNovedades = Etiqueta 'Novedades' ($X0 + 420) 640 120 20 (F 9 'fuerte') $Lila 'ajustes'; $lnkNovedades.Cursor = 'Hand'; $lnkNovedades.Add_Click({ Ventana-Changelog })
-$btnSilAct = Boton 'Buscar actualización' ($xd - 190) 584 190 40 $Texto { Buscar-Lanzador $true } 'ajustes' 'fantasma'
+# "Buscar actualización" del launcher va en el Inicio (arriba a la derecha), con el número de versión al lado.
+$lblVerInicio = Etiqueta "Las Vegas v$VersionLasVegas" ($X0 + $ANCHO - 420) 56 200 20 (F 9 'fuerte') $Suave 'inicio'; $lblVerInicio.TextAlign = 'MiddleRight'
+$btnSilAct = Boton 'Buscar actualización' ($X0 + $ANCHO - 214) 50 190 32 $Texto { Buscar-Lanzador $true } 'inicio' 'fantasma'
 
 # ---------- vista: Preguntas ----------
 $rtbFaq = New-Object System.Windows.Forms.RichTextBox
@@ -1016,11 +1020,15 @@ function Ventana-Opciones {
   $rec = Recomendado-Emu $id $valF $valA
   $d = New-Object System.Windows.Forms.Form
   $d.Text = "Opciones · $($em.nombre)"
-  $d.StartPosition = 'CenterParent'; $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false; $d.ShowInTaskbar = $false
+  $d.StartPosition = 'CenterScreen'; $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false; $d.ShowInTaskbar = $false
   $d.AutoScaleMode = 'None'; $d.BackColor = $Fondo; $d.ForeColor = $Texto; $d.Font = F 9.5
   try { $d.Icon = $f.Icon } catch {}
   $d.Add_HandleCreated({ $v = 1; [Win.Api]::DwmSetWindowAttribute($this.Handle, 20, [ref]$v, 4) | Out-Null })
-  $W = 820; $H = 700
+  # Alto acotado a la pantalla: si la ventana es más alta que el monitor, al centrarse se le corta la parte
+  # de arriba (el nav). Los paneles tienen scroll, así que con menos alto no se pierde contenido.
+  $W = 820
+  $altoPantalla = try { [System.Windows.Forms.Screen]::FromControl($f).WorkingArea.Height } catch { 720 }
+  $H = [Math]::Max(520, [Math]::Min(700, $altoPantalla - 60))
   $lbl = { param($padre, $t, $x, $yy, $w, $h, $font, $color)
     $l = New-Object System.Windows.Forms.Label; $l.Text = $t; $l.Location = New-Object System.Drawing.Point($x, $yy); $l.Size = New-Object System.Drawing.Size($w, $h)
     $l.Font = $font; $l.ForeColor = $color; $l.BackColor = $Fondo; $l.UseMnemonic = $false; $padre.Controls.Add($l); $l }
@@ -1074,6 +1082,11 @@ function Ventana-Opciones {
   $def = & $boton 'Por defecto' 240 140 $Tarjeta
   $cancel = & $boton 'Cancelar' ($W - 280) 120 $Tarjeta
   $ok = & $boton 'Guardar' ($W - 150) 130 $Verde
+  # Solo en LarpCity: poner la configuración gráfica de ilen (su settings.ini) con un toque.
+  if ($id -eq 'larpcity') {
+    $ilen = & $boton 'Configuración de ilen' 388 144 $Lila
+    $ilen.Add_Click({ Poner-Config-Ilen; $script:op.dlg.Close() })
+  }
   $recB.Add_Click({
     $r = Recomendado-Emu $script:op.id (& $script:opLeer $script:op.cbsF) (& $script:opLeer $script:op.cbsA)
     & $script:opPoner $script:op.cbsF $r.f10; & $script:opPoner $script:op.cbsA $r.arr
