@@ -16,6 +16,8 @@
 #   Preguntas:  preguntas frecuentes (app\faq.txt).
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
+# Los Labels usan el renderizado nítido (GDI/ClearType) en vez del viejo de GDI+ (que se ve gris/borroso).
+try { [System.Windows.Forms.Application]::SetCompatibleTextRenderingDefault($false) } catch {}
 Add-Type -Namespace Win -Name Api -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(System.IntPtr h, int a, ref int v, int s);
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool ReleaseCapture();
@@ -24,7 +26,11 @@ Add-Type -Namespace Win -Name Api -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("gdi32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int AddFontResourceEx(string path, uint flags, System.IntPtr pdv);
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h);
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int cmd);
+[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(System.IntPtr value);
 '@
+# DPI-aware: sin esto, en pantallas con escala (125/150%) Windows agranda la ventana como bitmap y se ve pixelada.
+try { if (-not [Win.Api]::SetProcessDpiAwarenessContext([System.IntPtr](-4))) { [Win.Api]::SetProcessDPIAware() | Out-Null } } catch { try { [Win.Api]::SetProcessDPIAware() | Out-Null } catch {} }
 try { Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @'
 using System.Drawing; using System.Windows.Forms;
 public class ColoresNoche : ProfessionalColorTable {
@@ -120,12 +126,14 @@ function F($size, $estilo = 'texto') {
   if ($estilo -ne 'icono' -and $size -lt 8) { $size = 8 }
   $k = "$estilo-$size"
   if (-not $cacheFuentes[$k]) {
+    # En píxeles (tamaño en puntos * 96/72): igual que antes a 100%, pero con DPI-aware no cambia con la escala, así el layout no se desarma.
+    $px = [float]$size * 96.0 / 72.0
     if ($estilo -eq 'icono') {
       $fam = if ($FamIconos) { $FamIconos } else { 'Segoe UI Symbol' }
-      $cacheFuentes[$k] = New-Object System.Drawing.Font($fam, [float]$size, [System.Drawing.GraphicsUnit]::Point)
+      $cacheFuentes[$k] = New-Object System.Drawing.Font($fam, $px, [System.Drawing.GraphicsUnit]::Pixel)
     } else {
       $famObj = switch ($estilo) { 'titulo' { $FamTitFuerte } 'fuerte' { $FamFuerte } 'display' { $FamTitulo } default { $FamTexto } }
-      $cacheFuentes[$k] = New-Object System.Drawing.Font($famObj, [float]$size, [System.Drawing.GraphicsUnit]::Point)
+      $cacheFuentes[$k] = New-Object System.Drawing.Font($famObj, $px, [System.Drawing.GraphicsUnit]::Pixel)
     }
   }
   $cacheFuentes[$k]
@@ -798,6 +806,8 @@ Etiqueta "Las Vegas no trae el juego ni archivos del juego: necesitás tu propia
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.1.1'; fecha = '10/12/2026'; cambios = @(
+    'Arreglada la tipografía borrosa/pixelada: los textos ahora usan ClearType nítido y el launcher es DPI-aware (en pantallas con escala 125/150% ya no se agranda como bitmap).') }
   @{ v = 'v1.1.0'; fecha = '10/12/2026'; cambios = @(
     'Modo Online (beta): desde "Online" en el menú lateral podés instalar el online y unirte al server de Las Vegas RP.',
     'El botón "Unirse al server" deja la dirección pre-cargada y abre el juego; después solo hacés F7 → Online → Join → Enter (la guía está en la misma ventana).') }
