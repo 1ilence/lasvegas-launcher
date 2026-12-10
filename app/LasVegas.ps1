@@ -566,9 +566,9 @@ $btnNuevaSil = Boton 'Nueva versión de Las Vegas' 14 470 192 34 $Violeta { Vent
 Etiqueta 'JUEGO' 24 534 180 16 (F 7.5 'fuerte') $Tenue $null $Lateral | Out-Null
 $lblJuegoLat = Boton 'Elegir carpeta' 22 550 184 32 $Lila { Elegir-Juego } $null 'fantasma' $Lateral (F 9 'fuerte')
 $tip.SetToolTip($lblJuegoLat, 'Elegir o cambiar la carpeta del juego')
-Etiqueta 'EMULADOR' 24 582 180 16 (F 7.5 'fuerte') $Tenue $null $Lateral | Out-Null
-$lblEmuLat = Etiqueta '' 24 599 180 20 (F 9.5) $Suave $null $Lateral
-Etiqueta "$PlacaCorta`n$NucleosPC núcleos · $RamGB GB de RAM" 24 640 180 36 (F 8.5) $Tenue $null $Lateral | Out-Null
+Etiqueta 'EMULADOR' 24 598 180 16 (F 7.5 'fuerte') $Tenue $null $Lateral | Out-Null
+$lblEmuLat = Etiqueta '' 24 615 180 20 (F 9.5) $Suave $null $Lateral
+Etiqueta "$PlacaCorta`n$NucleosPC núcleos · $RamGB GB de RAM" 24 652 180 36 (F 8.5) $Tenue $null $Lateral | Out-Null
 
 # ---------- vista: Inicio ----------
 $yb = 52 + 214
@@ -601,7 +601,7 @@ function Tarjeta-Emu($id, $x) {
       $wc = $g.MeasureString($tg, $ft).Width + 12
       $cp = RutaRedonda (Rect $xt 44 $wc 20) 10
       $g.FillPath((Pinc (C $cc.R $cc.G $cc.B 38)), $cp); $g.DrawPath((New-Object System.Drawing.Pen((C $cc.R $cc.G $cc.B 110), 1)), $cp)
-      $g.DrawString($tg, $ft, (Pinc $cc), (Rect $xt 44 $wc 20), (Centrado))
+      [System.Windows.Forms.TextRenderer]::DrawText($g, $tg, $ft, (New-Object System.Drawing.Rectangle([int]$xt, 44, [int]$wc, 20)), $cc, [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, NoPadding, SingleLine')
       $xt += $wc + 5
     }
     $g.DrawString($em.tarjeta, (F 9), (Pinc $Suave), (Rect 14 70 228 34))
@@ -659,6 +659,60 @@ foreach ($p in $pasos) {
 $btnTodo = Boton 'Instalar lo que falta' $X0 352 $ANCHO 48 $Violeta { Instalar-Todo } 'instalar' 'lleno' $Fondo (F 11 'fuerte')
 Etiqueta "Las Vegas no trae el juego ni archivos del juego: necesitás tu propia copia. Cada emulador se baja de su página oficial en GitHub y se comprueba con la huella SHA256 que publica. El que instalás es el elegido en Inicio." $X0 414 $ANCHO 40 (F 9.5) $Tenue 'instalar' $Fondo | Out-Null
 
+# ---------- novedades (changelog) y configuración de ilen ----------
+# Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
+$Changelog = @(
+  @{ v = 'v1.0.3'; fecha = '10/12/2026'; cambios = @(
+    'LarpCity ahora se instala compilándolo del código (larpcity/larp): su repo dejó de publicar paquetes.',
+    'Botón "Configuración de ilen": pone la configuración gráfica recomendada con un toque.',
+    'Tags de las placas centrados y más espacio en la barra lateral.') }
+  @{ v = 'v1.0.2'; fecha = '10/12/2026'; cambios = @(
+    'Nueva tipografía Inter: más nítida y moderna.',
+    'El estado del juego en la barra es un botón "Elegir carpeta" claro.') }
+  @{ v = 'v1.0.1'; fecha = '10/12/2026'; cambios = @(
+    'Las actualizaciones muestran una ventana de progreso (ya no abren una consola).',
+    'Avisa cuando ya tenés la última versión.',
+    'Los botones de configuración se ven como botones.',
+    'Modo Online marcado como "próximamente".') }
+  @{ v = 'v1.0.0'; fecha = '09/12/2026'; cambios = @('Primera versión de Las Vegas.') }
+)
+function Ventana-Changelog {
+  $d = New-Object System.Windows.Forms.Form
+  $d.Text = 'Novedades de Las Vegas'; $d.StartPosition = 'CenterParent'; $d.FormBorderStyle = 'FixedDialog'
+  $d.MaximizeBox = $false; $d.MinimizeBox = $false; $d.ClientSize = New-Object System.Drawing.Size(520, 470)
+  $d.BackColor = $Fondo; $d.ForeColor = $Texto; $d.Font = F 9.5
+  $d.Add_HandleCreated({ $v = 1; [Win.Api]::DwmSetWindowAttribute($this.Handle, 20, [ref]$v, 4) | Out-Null })
+  $tit = New-Object System.Windows.Forms.Label; $tit.Text = "Novedades  ·  Las Vegas v$VersionLasVegas"; $tit.Location = Punto 24 20; $tit.Size = Tam 472 28; $tit.Font = F 15 'titulo'; $tit.ForeColor = $Texto; $tit.BackColor = $Fondo; $d.Controls.Add($tit)
+  $rtb = New-Object System.Windows.Forms.RichTextBox
+  $rtb.Location = Punto 24 62; $rtb.Size = Tam 472 350; $rtb.BackColor = $Tarjeta; $rtb.ForeColor = $Suave; $rtb.BorderStyle = 'None'; $rtb.ReadOnly = $true; $rtb.DetectUrls = $false; $rtb.ScrollBars = 'Vertical'; $rtb.Cursor = 'Arrow'; $rtb.TabStop = $false; $rtb.Font = F 10
+  $rtb.Add_HandleCreated({ [Win.Api]::SetWindowTheme($this.Handle, 'DarkMode_Explorer', $null) | Out-Null })
+  foreach ($c in $Changelog) {
+    $rtb.SelectionFont = F 11 'fuerte'; $rtb.SelectionColor = $Lila
+    $rtb.AppendText("$($c.v)   ·   $($c.fecha)`n")
+    $rtb.SelectionFont = F 10; $rtb.SelectionColor = $Suave
+    foreach ($x in $c.cambios) { $rtb.AppendText("   •  $x`n") }
+    $rtb.AppendText("`n")
+  }
+  $rtb.SelectionStart = 0; $rtb.ScrollToCaret(); $d.Controls.Add($rtb)
+  $btn = New-Object System.Windows.Forms.Button
+  $btn.Text = 'Cerrar'; $btn.Size = New-Object System.Drawing.Size(110, 34); $btn.Location = New-Object System.Drawing.Point(386, 424)
+  $btn.FlatStyle = 'Flat'; $btn.BackColor = $Violeta; $btn.ForeColor = $Blanco; $btn.FlatAppearance.BorderSize = 0; $btn.Font = F 10 'fuerte'
+  $btn.Add_Click({ $this.FindForm().Close() }); $d.Controls.Add($btn); $d.AcceptButton = $btn
+  $d.ShowDialog() | Out-Null
+}
+# Pone la configuración gráfica de ilen (la de su emulador oficial de larp) en el emulador larp elegido.
+# Copia el archivo empaquetado; nunca toca el original. Guarda el settings.ini anterior por las dudas.
+function Poner-Config-Ilen {
+  $src = Join-Path $App 'config-ilen.ini'
+  if (-not (Test-Path $src)) { Avisar 'No encontré la configuración de ilen.' $Rosa; return }
+  $em = if ((Sel).proceso -eq 'larp') { Sel } else { Emu 'larpcity' }
+  $dst = $em.ini
+  New-Item -ItemType Directory -Force (Split-Path $dst) | Out-Null
+  if (Test-Path $dst) { Copy-Item $dst (Join-Path (Split-Path $dst) 'settings.antes-de-ilen.ini') -Force }
+  Copy-Item $src $dst -Force
+  Avisar "Configuración de ilen puesta en $($em.nombre). Si el juego está abierto, cerralo y abrilo." $Verde
+}
+
 # ---------- vista: Ajustes ----------
 function Titulo-Tarjeta($t, $y) { Etiqueta $t ($X0 + 24) $y 330 24 (F 11 'fuerte') $Texto 'ajustes' | Out-Null }
 $xd = $X0 + $ANCHO - 24
@@ -677,6 +731,8 @@ Titulo-Tarjeta 'Carpetas' 354
 Etiqueta 'Las Vegas, los emuladores, tus partidas y la caché.' ($X0 + 24) 382 330 18 (F 9) $Tenue 'ajustes' | Out-Null
 Boton 'Carpeta de Las Vegas' ($xd - 190) 360 190 40 $Texto { Abrir-Carpeta $Base } 'ajustes' 'fantasma' | Out-Null
 Boton 'Transferir partidas' ($xd - 390) 360 190 40 $Texto { Ventana-Transferir $script:sel } 'ajustes' 'fantasma' | Out-Null
+Etiqueta 'Configuración gráfica recomendada de ilen (resolución, DLSS, framegen…).' ($X0 + 24) 416 400 18 (F 9) $Tenue 'ajustes' | Out-Null
+Boton 'Configuración de ilen' ($xd - 200) 408 200 36 $Violeta { Poner-Config-Ilen } 'ajustes' | Out-Null
 # Memoria de shaders de NVIDIA: 1024 MiB en placas de 8 GB o menos, 2048 en las más grandes.
 function Mb-Heap { $v = try { (Datos-PC).vram } catch { 0 }; if ($v -gt 0 -and $v -le 8) { 1024 } else { 2048 } }
 $MbHeap = Mb-Heap
@@ -689,7 +745,8 @@ Titulo-Tarjeta 'Acerca de Las Vegas' 560
 Etiqueta "Las Vegas v$VersionLasVegas  ·  creado por 1lence" ($X0 + 24) 588 500 22 (F 10) $Suave 'ajustes' | Out-Null
 $lblSilAct = Etiqueta 'Todos los derechos reservados. Los emuladores son de sus autores (licencia GPL).' ($X0 + 24) 612 520 20 (F 9) $Tenue 'ajustes'
 $lnkDiscord = Etiqueta 'Discord de la comunidad' ($X0 + 24) 640 200 20 (F 9 'fuerte') $Lila 'ajustes'; $lnkDiscord.Cursor = 'Hand'; $lnkDiscord.Add_Click({ Start-Process $DiscordLasVegas })
-$lnkWeb = Etiqueta 'Página de Las Vegas' ($X0 + 230) 640 200 20 (F 9 'fuerte') $Lila 'ajustes'; $lnkWeb.Cursor = 'Hand'; $lnkWeb.Add_Click({ Start-Process $WebLasVegas })
+$lnkWeb = Etiqueta 'Página de Las Vegas' ($X0 + 230) 640 180 20 (F 9 'fuerte') $Lila 'ajustes'; $lnkWeb.Cursor = 'Hand'; $lnkWeb.Add_Click({ Start-Process $WebLasVegas })
+$lnkNovedades = Etiqueta 'Novedades' ($X0 + 420) 640 120 20 (F 9 'fuerte') $Lila 'ajustes'; $lnkNovedades.Cursor = 'Hand'; $lnkNovedades.Add_Click({ Ventana-Changelog })
 $btnSilAct = Boton 'Buscar actualización' ($xd - 190) 584 190 40 $Texto { Buscar-Lanzador $true } 'ajustes' 'fantasma'
 
 # ---------- vista: Preguntas ----------

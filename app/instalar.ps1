@@ -112,6 +112,12 @@ try {
     Paso "Bajando la lista de opciones del $($e.menu) de esta versión…"
     try { Emu-Bajar-Fuente $Emu $ver } catch {}
     if (-not (Emu-Instalado $Emu)) { throw "compiló pero falta $($e.exe) o D3D12Core.dll" }
+    # Config gráfica de ilen por defecto si todavía no hay un settings.ini.
+    $cfgIlen = Join-Path $App 'config-ilen.ini'
+    if ((Test-Path $cfgIlen) -and -not (Test-Path $e.ini)) {
+      New-Item -ItemType Directory -Force (Split-Path $e.ini) | Out-Null; Copy-Item $cfgIlen $e.ini -Force
+      Write-Host '  • Configuración de ilen puesta por defecto.'
+    }
     Bien "LarpCity $ver listo (compilado en emulador\$($e.carpeta)\src)."
     Write-Host '  ! El primer arranque arma los shaders: puede tardar. Dejalo terminar.' -ForegroundColor Yellow
     Fin $true 'Listo. Volvé a Las Vegas para jugar.'
