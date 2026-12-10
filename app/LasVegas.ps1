@@ -662,6 +662,8 @@ Etiqueta "Las Vegas no trae el juego ni archivos del juego: necesitás tu propia
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.0.4'; fecha = '10/12/2026'; cambios = @(
+    'Si ya tenías LarpCity instalado del modelo anterior, el launcher lo reconoce y lo seguís usando: no hace falta reinstalar ni recompilar.') }
   @{ v = 'v1.0.3'; fecha = '10/12/2026'; cambios = @(
     'LarpCity ahora se instala compilándolo del código (larpcity/larp): su repo dejó de publicar paquetes.',
     'Botón "Configuración de ilen": pone la configuración gráfica recomendada con un toque.',
@@ -791,7 +793,7 @@ function Mostrar($v) {
 # Memoria de shaders de NVIDIA: "larp.exe nv-profile" la lee sin permisos; "--mb N" la pone como administrador.
 $script:heapMb = -1
 # El perfil del driver es para "larp.exe": sirve igual para LarpCity y larp-amd (VIctory Bogdy no lo usa).
-function Exe-Heap { foreach ($id in 'larpcity', 'larpamd') { if (Emu-Instalado $id) { return (Join-Path (Emu $id).dir (Emu $id).exe) } }; $null }
+function Exe-Heap { foreach ($id in 'larpcity', 'larpamd') { if (Emu-Instalado $id) { $e = Emu $id; return (Join-Path $(if ($e.compila) { Larp-Rel $e } else { Join-Path $e.dir 'bin' }) 'larp.exe') } }; $null }
 function Heap-Aplica { $Marca -eq 'nvidia' -and (Sel).proceso -eq 'larp' }
 function Leer-Heap {
   $btnHeap.Visible = $false

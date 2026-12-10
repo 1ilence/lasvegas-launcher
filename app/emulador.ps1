@@ -83,11 +83,26 @@ function Datos-PC {
 function Emu-Para-Tu-Placa($id) { $m = if ($Marca) { $Marca } else { 'nvidia' }; (Emu $id).placas -contains $m }
 
 # ---------- instalación ----------
-function Emu-Instalado($id) { $e = Emu $id; (Test-Path (Join-Path $e.dir $e.exe)) -and (Test-Path (Join-Path $e.dir $e.dll)) }
+# Dónde está el larp.exe de LarpCity: el compilado nuevo (src\target\release) si está, si no el del
+# paquete viejo (bin), para que quien ya lo tenía instalado del modelo anterior lo siga usando sin recompilar.
+function Larp-Rel($e) {
+  $comp = Join-Path $e.src 'target\release'
+  if (Test-Path (Join-Path $comp 'larp.exe')) { return $comp }
+  $bin = Join-Path $e.dir 'bin'
+  if (Test-Path (Join-Path $bin 'larp.exe')) { return $bin }
+  $null
+}
+# ¿Está usando el binario compilado (true) o el paquete viejo (false)?
+function Larp-Compilado($e) { Test-Path (Join-Path $e.src 'target\release\larp.exe') }
+function Emu-Instalado($id) {
+  $e = Emu $id
+  if ($e.compila) { $rel = Larp-Rel $e; return [bool]($rel -and (Test-Path (Join-Path $rel 'D3D12\D3D12Core.dll'))) }
+  (Test-Path (Join-Path $e.dir $e.exe)) -and (Test-Path (Join-Path $e.dir $e.dll))
+}
 # La versión instalada (el nombre de su versión en GitHub, como "v1.3.0" o "amd-4.6.1") o $null.
 function Emu-Version($id) {
   $e = Emu $id
-  if ($e.compila) { return (Version-Larp-Compilada $e.src) }
+  if ($e.compila -and (Larp-Compilado $e)) { return (Version-Larp-Compilada $e.src) }
   $a = $e.version
   if (-not (Test-Path $a)) { return $null }
   $t = (Get-Content $a -TotalCount 1).Trim(); if ($t -match '^([^|]+)') { $Matches[1] } else { $null }
@@ -358,13 +373,14 @@ function Comando-Emu($id, $carpetaJuego, $exeJuego) {
     }
     default {
       # LarpCity compilado: el binario está en src\target\release y sus shaders de reemplazo en src\target\shader-replace.
-      $rel = if ($e.compila) { Join-Path $e.src 'target\release' } else { Join-Path $e.dir 'bin' }
+      $rel = if ($e.compila) { Larp-Rel $e } else { Join-Path $e.dir 'bin' }
+      if (-not $rel) { $rel = Join-Path $e.dir 'bin' }
       $a = [ordered]@{
         LARP_CACHE_DIR = (Join-Path $e.dir 'cache'); LARP_DATA_DIR = $e.datos
         LARP_DLSS_PATH = (Join-Path $e.dir 'dlss'); LARP_FSR_PATH = (Join-Path $e.dir 'fsr')
         LARP_FRAME_RATE = $val.frame_rate; LARP_TRAINER = '1'
       }
-      if ($e.compila) { $a['LARP_SHADER_REPLACE'] = (Join-Path $e.src 'target\shader-replace') }
+      if ($e.compila -and (Larp-Compilado $e)) { $a['LARP_SHADER_REPLACE'] = (Join-Path $e.src 'target\shader-replace') }
       $antes = @(); $despues = @()
       if ($val.console) { $antes += @('--console', $val.console) }
       if ($val.stream_budget) { $antes += @('--stream-budget', $val.stream_budget) }
