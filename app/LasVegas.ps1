@@ -107,6 +107,7 @@ function F($size, $estilo = 'texto') {
 function Icono($cod, $alt) { if ($FamIconos) { [string][char]$cod } else { $alt } }
 $IcBuscar = Icono 0xE72C '⟳'; $IcAjustes = Icono 0xE713 '⚙'; $IcMas = Icono 0xE712 '⋯'; $IcInicio = Icono 0xE80F '⌂'
 $IcTransferir = Icono 0xE8AB '⇄'; $IcCarpeta = Icono 0xE8B7 '▣'; $IcReparar = Icono 0xE90F '⚒'; $IcBajar = Icono 0xE896 '⬇'; $IcAyuda = Icono 0xE897 '?'
+$IcOnline = Icono 0xE774 '🌐'
 function RutaRedonda([System.Drawing.RectangleF]$r, [float]$rad) {
   $p = New-Object System.Drawing.Drawing2D.GraphicsPath; $d = $rad * 2
   $p.AddArc($r.X, $r.Y, $d, $d, 180, 90); $p.AddArc($r.Right - $d, $r.Y, $d, $d, 270, 90)
@@ -367,10 +368,11 @@ function Boton($t, $x, $y, $w, $h, $color, $accion, $vista, $estilo = 'lleno', $
       $c = if ($st.abajo) { C 255 255 255 30 } elseif ($st.hover) { C 255 255 255 70 } else { C 255 255 255 40 }
       $g.FillPath((Pinc $c), $p); $tc = $Blanco; $gdi = $false
     } else {
-      $c = if ($st.abajo) { $Borde } elseif ($st.hover) { $Hover } else { $st.fondo }
+      # 'fantasma': botón con relleno visible y borde claro (que se note que es un botón, no texto).
+      $c = if ($st.abajo) { Mezclar $Hover -10 } elseif ($st.hover) { Mezclar $Hover 18 } else { $Hover }
       $g.FillPath((Pinc $c), $p)
-      $g.DrawPath((New-Object System.Drawing.Pen($(if ($st.hover) { Mezclar $Borde 24 } else { $Borde }), 1)), $p)
-      $tc = $st.color
+      $g.DrawPath((New-Object System.Drawing.Pen($(if ($st.hover) { $Violeta } else { Mezclar $Borde 22 }), 1.4)), $p)
+      $tc = if ($st.hover) { $Texto } else { $st.color }
     }
     if ($gdi) {
       $flags = [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, SingleLine, EndEllipsis, NoPadding'
@@ -442,30 +444,42 @@ Boton-Ventana 'cerrar' ($AnchoV - 46) { $f.Close() }
 
 # ---------- barra lateral ----------
 $nav = New-Object System.Collections.ArrayList
-function Nav($id, $texto, $icono, $y) {
+function Nav($id, $texto, $icono, $y, $apagado = $false) {
   $p = New-Object System.Windows.Forms.Panel
   $p.Location = Punto 14 $y; $p.Size = Tam 192 40; $p.BackColor = $Lateral; $p.Cursor = 'Hand'; DobleBuffer $p
-  $p.Tag = @{ id = $id; texto = $texto; icono = $icono; hover = $false }
+  $p.Tag = @{ id = $id; texto = $texto; icono = $icono; hover = $false; apagado = $apagado }
   $p.Add_Paint({
-    param($s, $e); $g = $e.Graphics; Suavizar $g; $st = $s.Tag; $sel = $script:vista -eq $st.id
+    param($s, $e); $g = $e.Graphics; Suavizar $g; $st = $s.Tag; $sel = (-not $st.apagado) -and ($script:vista -eq $st.id)
     $g.Clear((C 17 12 36))
     $bg = if ($sel) { $Hover } elseif ($st.hover) { C 26 21 50 } else { C 17 12 36 }
     $g.FillPath((Pinc $bg), (RutaRedonda (Rect 0.5 0.5 191 39) 10))
     if ($sel) { $g.FillPath((Pinc $Violeta), (RutaRedonda (Rect 0 11 4 18) 2)) }
-    $tc = if ($sel -or $st.hover) { $Texto } else { $Suave }
     $flags = [System.Windows.Forms.TextFormatFlags]'Left, VerticalCenter, SingleLine, NoPadding'
-    [System.Windows.Forms.TextRenderer]::DrawText($g, $st.icono, (F 12 'icono'), (New-Object System.Drawing.Rectangle(16, 0, 26, 40)), $(if ($sel) { $Lila } else { $tc }), $bg, $flags)
-    [System.Windows.Forms.TextRenderer]::DrawText($g, $st.texto, (F 10.5 'fuerte'), (New-Object System.Drawing.Rectangle(48, 0, 140, 40)), $tc, $bg, $flags)
+    if ($st.apagado) {
+      $tc = $Tenue
+      [System.Windows.Forms.TextRenderer]::DrawText($g, $st.icono, (F 12 'icono'), (New-Object System.Drawing.Rectangle(16, 0, 26, 40)), $tc, $bg, $flags)
+      [System.Windows.Forms.TextRenderer]::DrawText($g, $st.texto, (F 10.5 'fuerte'), (New-Object System.Drawing.Rectangle(48, 0, 76, 40)), $tc, $bg, $flags)
+      # chip PRONTO
+      $g.FillPath((Pinc (C 150 92 255 46)), (RutaRedonda (Rect 126 11 58 18) 9))
+      [System.Windows.Forms.TextRenderer]::DrawText($g, 'PRONTO', (F 7.5 'fuerte'), (New-Object System.Drawing.Rectangle(126, 11, 58, 18)), $Lila, (C 26 21 50), [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, SingleLine, NoPadding')
+    } else {
+      $tc = if ($sel -or $st.hover) { $Texto } else { $Suave }
+      [System.Windows.Forms.TextRenderer]::DrawText($g, $st.icono, (F 12 'icono'), (New-Object System.Drawing.Rectangle(16, 0, 26, 40)), $(if ($sel) { $Lila } else { $tc }), $bg, $flags)
+      [System.Windows.Forms.TextRenderer]::DrawText($g, $st.texto, (F 10.5 'fuerte'), (New-Object System.Drawing.Rectangle(48, 0, 140, 40)), $tc, $bg, $flags)
+    }
   })
   $p.Add_MouseEnter({ $this.Tag.hover = $true; $this.Invalidate() })
   $p.Add_MouseLeave({ $this.Tag.hover = $false; $this.Invalidate() })
-  $p.Add_Click([scriptblock]::Create("Mostrar '$id'"))
+  if ($apagado) { $p.Add_Click({ Avisar 'El modo online de Las Vegas RP llega pronto. Entrá al Discord para enterarte.' $Lila }); $tip.SetToolTip($p, 'Las Vegas RP — el modo online llega pronto') }
+  else { $p.Add_Click([scriptblock]::Create("Mostrar '$id'")) }
   $f.Controls.Add($p); [void]$nav.Add($p)
 }
 Nav 'inicio' 'Inicio' $IcInicio 100
 Nav 'instalar' 'Instalar' $IcBajar 146
 Nav 'ajustes' 'Ajustes' $IcAjustes 192
 Nav 'preguntas' 'Preguntas' $IcAyuda 238
+# El online de Las Vegas RP: todavía no está, se muestra apagado para ir avisando.
+Nav 'online' 'Online' $IcOnline 284 $true
 # Apoyo y redes de 1lence (barra lateral, siempre a la vista).
 $Patreon = 'https://www.patreon.com/c/ilence'
 $Redes = [ordered]@{
@@ -474,14 +488,14 @@ $Redes = [ordered]@{
   discord = @{ nombre = 'Discord'; url = $DiscordLasVegas; color = (C 88 101 242) }
   kick    = @{ nombre = 'Kick'; url = 'https://kick.com/1lence'; color = (C 83 252 24) }
 }
-$btnPatreon = Boton '♥  Apoyame en Patreon' 14 292 192 38 (C 255 66 77) { Start-Process $Patreon } $null 'lleno' (C 17 12 36) (F 9.5 'fuerte')
+$btnPatreon = Boton '♥  Apoyame en Patreon' 14 338 192 38 (C 255 66 77) { Start-Process $Patreon } $null 'lleno' (C 17 12 36) (F 9.5 'fuerte')
 $tip.SetToolTip($btnPatreon, 'Donar a 1lence en Patreon')
-Etiqueta 'MIS REDES' 24 344 180 16 (F 7.5 'fuerte') $Tenue $null (C 17 12 36) | Out-Null
+Etiqueta 'MIS REDES' 24 390 180 16 (F 7.5 'fuerte') $Tenue $null (C 17 12 36) | Out-Null
 # Cada red: un círculo con su color y su ícono dibujado.
 function Boton-Red($id, $x) {
   $r = $Redes[$id]
   $b = New-Object System.Windows.Forms.Panel
-  $b.Location = Punto $x 364; $b.Size = Tam 40 40; $b.BackColor = (C 17 12 36); $b.Cursor = 'Hand'; DobleBuffer $b
+  $b.Location = Punto $x 408; $b.Size = Tam 40 40; $b.BackColor = (C 17 12 36); $b.Cursor = 'Hand'; DobleBuffer $b
   $b.Tag = @{ id = $id; hover = $false }
   $b.Add_Paint({
     param($s, $e); $g = $e.Graphics; Suavizar $g; $st = $s.Tag; $rd = $Redes[$st.id]
@@ -733,12 +747,59 @@ function Poner-Heap {
 
 # Instalación en otra ventana (instalar.ps1): instalar, reparar, actualizar o la versión nueva de Las Vegas.
 function Correr-Instalador($accion) {
-  $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$Instalador`"", '-Accion', $accion, '-Emu', $script:sel)
-  if ($accion -eq 'lanzador') { $a += @('-Esperar', "$PID") }
-  Start-Process powershell -ArgumentList $a
-  if ($accion -eq 'lanzador') { $f.Close(); return }
-  $n = (Sel).nombre
-  Avisar $(switch ($accion) { 'reparar' { "Reparando $n en otra ventana…" } 'actualizar' { "Actualizando $n en otra ventana…" } default { "Instalando $n en otra ventana…" } })
+  if ($accion -eq 'lanzador') {
+    # Las Vegas se cierra, se actualiza y se vuelve a abrir, todo oculto (sin consola).
+    $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$Instalador`"", '-Accion', $accion, '-Emu', $script:sel, '-Esperar', "$PID")
+    Start-Process powershell -ArgumentList $a -WindowStyle Hidden
+    $f.Close(); return
+  }
+  Ventana-Progreso $accion
+}
+# Instala / repara / actualiza mostrando el avance en una ventana del lanzador (el instalador corre oculto).
+function Ventana-Progreso($accion) {
+  $e = Sel
+  $prog = Join-Path $env:TEMP ('lasvegas-prog-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.txt')
+  [IO.File]::WriteAllText($prog, '-2|Empezando…')
+  $env:LASVEGAS_PROGRESO = $prog
+  $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$Instalador`"", '-Accion', $accion, '-Emu', $script:sel)
+  $proc = Start-Process powershell -ArgumentList $a -WindowStyle Hidden -PassThru
+  $env:LASVEGAS_PROGRESO = $null
+  $d = New-Object System.Windows.Forms.Form
+  $titulo = switch ($accion) { 'reparar' { "Reparar · $($e.nombre)" } 'actualizar' { "Actualizar · $($e.nombre)" } default { "Instalar · $($e.nombre)" } }
+  $d.Text = $titulo
+  $d.StartPosition = 'CenterParent'; $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false; $d.ControlBox = $false; $d.ShowInTaskbar = $false
+  $d.AutoScaleMode = 'None'; $d.BackColor = $Fondo; $d.ForeColor = $Texto; $d.Font = F 9.5; $d.ClientSize = Tam 470 158
+  try { $d.Icon = $f.Icon } catch {}
+  $d.Add_HandleCreated({ $v = 1; [Win.Api]::DwmSetWindowAttribute($this.Handle, 20, [ref]$v, 4) | Out-Null })
+  $tit = New-Object System.Windows.Forms.Label; $tit.Text = $titulo; $tit.Location = Punto 24 24; $tit.Size = Tam 422 26; $tit.Font = F 13 'titulo'; $tit.ForeColor = $Texto; $tit.BackColor = $Fondo; $d.Controls.Add($tit)
+  $bar = New-Object System.Windows.Forms.ProgressBar; $bar.Location = Punto 24 66; $bar.Size = Tam 422 14; $bar.Style = 'Marquee'; $bar.MarqueeAnimationSpeed = 28; $d.Controls.Add($bar)
+  $lbl = New-Object System.Windows.Forms.Label; $lbl.Location = Punto 24 92; $lbl.Size = Tam 422 40; $lbl.Font = F 9; $lbl.ForeColor = $Suave; $lbl.BackColor = $Fondo; $lbl.Text = 'Empezando…'; $d.Controls.Add($lbl)
+  $script:prg = @{ dlg = $d; proc = $proc; prog = $prog; bar = $bar; lbl = $lbl; ok = $false }
+  $t = New-Object System.Windows.Forms.Timer; $t.Interval = 250
+  $t.Add_Tick({
+      $s = $script:prg
+      $linea = try { [IO.File]::ReadAllText($s.prog) } catch { '' }
+      if ($linea) {
+        $pt = $linea.Split('|', 2); $pc = 0; [void][int]::TryParse($pt[0], [ref]$pc); $msg = if ($pt.Count -gt 1) { $pt[1] } else { '' }
+        if ($pc -ge 0) { if ($s.bar.Style -ne 'Continuous') { $s.bar.Style = 'Continuous' }; $s.bar.Value = [Math]::Min(100, [Math]::Max(0, $pc)) }
+        elseif ($s.bar.Style -ne 'Marquee') { $s.bar.Style = 'Marquee' }
+        if ($msg) { $s.lbl.Text = $msg }
+      }
+      if ($s.proc.HasExited) {
+        $this.Stop(); $s.ok = ($s.proc.ExitCode -eq 0)
+        Remove-Item $s.prog -Force -ErrorAction SilentlyContinue
+        if ($s.ok) { $s.bar.Style = 'Continuous'; $s.bar.Value = 100 }
+        $s.dlg.Close()
+      }
+    })
+  $d.Add_Shown({ $t.Start() })
+  $d.Add_FormClosing({ $t.Stop() })
+  [void]$d.ShowDialog($f)
+  Leer-Heap; Refrescar
+  if ($script:prg.ok) {
+    $msg = switch ($accion) { 'reparar' { "$($e.nombre) reparado." } 'actualizar' { "$($e.nombre) actualizado a $(Emu-Version $script:sel)." } default { "$($e.nombre) $(Emu-Version $script:sel) instalado. Andá a Inicio y tocá Jugar." } }
+    Avisar $msg $Verde
+  } else { Avisar 'No se pudo completar. Probá de nuevo, o usá Reparar desde el menú ⋯.' $Rosa }
 }
 function Estado-Paso($id) {
   switch ($id) {
@@ -1082,6 +1143,7 @@ function Boton-Actualizacion {
   try { $script:emuNueva[$script:sel] = Emu-Ultima $script:sel } catch { $f.Cursor = 'Default'; Avisar 'No pude buscar (¿sin internet?)' $Naranja; return }
   $f.Cursor = 'Default'; Refrescar
   $hay = Hay-Emu-Nueva
+  if (-not $hay) { Avisar "Ya tenés la última versión de $((Sel).nombre) ($(Emu-Version $script:sel))." $Verde; return }
   $nota = if ($script:sel -eq 'larpcity') { 'Se baja solo lo que cambia y se verifica antes de instalarlo.' } else { 'Se baja el paquete nuevo y se verifica antes de instalarlo.' }
   Ventana-Novedad "Actualización · $((Sel).nombre)" (Emu-Version $script:sel) $script:emuNueva[$script:sel] $hay "$nota Tus partidas, la caché y tus opciones no se tocan." { Correr-Instalador 'actualizar' }
 }
@@ -1095,6 +1157,7 @@ function Buscar-Lanzador($mostrar) {
 }
 function Ventana-Lanzador {
   if (-not $script:silNueva) { Buscar-Lanzador $true; return }
+  if (-not (Hay-Sil-Nueva)) { Avisar "Las Vegas ya está en la última versión (v$VersionLasVegas)." $Verde; return }
   Ventana-Novedad 'Actualización · Las Vegas' "v$VersionLasVegas" $script:silNueva (Hay-Sil-Nueva) 'Las Vegas se cierra, se actualiza y se vuelve a abrir. Tus datos y el emulador no se tocan.' { Correr-Instalador 'lanzador' }
 }
 function Ventana-Novedad($titulo, $tuya, $nueva, $hay, $nota, $accion) {

@@ -20,13 +20,19 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'emulador.ps1')
 $Host.UI.RawUI.WindowTitle = 'Las Vegas · instalación'
 $RepoLanzador = '1ilence/lasvegas-launcher'
+# Cuando lo abre Las Vegas, corre oculto y le informa el avance por este archivo (porcentaje|mensaje).
+# pct >= 0: determinado · -2: en marcha (sin porcentaje) · -1: error · 100: terminado.
+$Prog = $env:LASVEGAS_PROGRESO
+function Prog($pct, $txt) { if ($Prog) { try { [IO.File]::WriteAllText($Prog, "$pct|$txt") } catch {} } }
 function Titulo($t) { Write-Host ''; Write-Host "  $t" -ForegroundColor Magenta; Write-Host ('  ' + ('─' * $t.Length)) -ForegroundColor DarkMagenta }
-function Paso($t) { Write-Host "  • $t" }
+function Paso($t) { Write-Host "  • $t"; Prog -2 $t }
 function Bien($t) { Write-Host "  ✓ $t" -ForegroundColor Green }
 function Fin($ok, $t) {
+  Prog $(if ($ok) { 100 } else { -1 }) $t
   Write-Host ''
   if ($ok) { Write-Host "  $t" -ForegroundColor Green } else { Write-Host "  $t" -ForegroundColor Red }
-  Write-Host ''; Read-Host '  Enter para cerrar' | Out-Null
+  Write-Host ''
+  if (-not $Prog) { Read-Host '  Enter para cerrar' | Out-Null }
   exit $(if ($ok) { 0 } else { 1 })
 }
 
@@ -47,6 +53,7 @@ function Bajar($url, $destino, $huella, $tam) {
       if (((Get-Date) - $ult).TotalMilliseconds -gt 400) {
         $ult = Get-Date; $pc = if ($total) { [int](100 * $hecho / $total) } else { 0 }
         Write-Host -NoNewline ("`r    {0,3} %   {1:N1} de {2:N1} MB   " -f $pc, ($hecho / 1MB), ($total / 1MB))
+        Prog $pc ("Bajando… {0} de {1} MB" -f [int]($hecho / 1MB), [int]($total / 1MB))
       }
     }
   } finally { $out.Close(); $in.Close(); $cli.Dispose() }
