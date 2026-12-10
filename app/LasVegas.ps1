@@ -298,7 +298,7 @@ $f.Add_Paint({
   $g.DrawLine((New-Object System.Drawing.Pen($Borde, 1)), ($LAT - 1), 0, ($LAT - 1), $AltoV)
   if ($iconoBmp) { $g.DrawImage($iconoBmp, 20, 20, 36, 36) }
   $g.DrawString('Las Vegas', (F 14 'titulo'), (Pinc $Texto), 62, 17)
-  $g.DrawString('por 1lence', (F 9), (Pinc $Lila), 64, 42)
+  $g.DrawString("por 1lence  ·  v$VersionLasVegas", (F 9), (Pinc $Lila), 64, 42)
   $g.DrawLine((New-Object System.Drawing.Pen($Borde, 1)), 20, 520, ($LAT - 20), 520)
   $tit = @{ inicio = ''; instalar = 'Instalar'; ajustes = 'Ajustes'; preguntas = 'Preguntas frecuentes' }[$script:vista]
   $g.DrawString($tit, (F 20 'titulo'), (Pinc $Texto), ($X0 - 3), 42)
@@ -662,6 +662,10 @@ Etiqueta "Las Vegas no trae el juego ni archivos del juego: necesitás tu propia
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.0.6'; fecha = '10/12/2026'; cambios = @(
+    'Ventana de Opciones: el contenido ya no se solapa ni se corta (cada opción reserva su espacio).',
+    'Botones de Opciones rediseñados (redondeados, con hover), como el resto del launcher.',
+    '"Buscar actualización" y la versión pasan a la barra lateral, arriba, sin tapar el arte.') }
   @{ v = 'v1.0.5'; fecha = '10/12/2026'; cambios = @(
     'El botón "Configuración de ilen" ahora está en las Opciones de LarpCity (donde va su configuración).',
     'Arreglada la ventana de Opciones que se cortaba arriba (no se veía el menú) en pantallas chicas.',
@@ -751,9 +755,8 @@ $lblSilAct = Etiqueta 'Todos los derechos reservados. Los emuladores son de sus 
 $lnkDiscord = Etiqueta 'Discord de la comunidad' ($X0 + 24) 640 200 20 (F 9 'fuerte') $Lila 'ajustes'; $lnkDiscord.Cursor = 'Hand'; $lnkDiscord.Add_Click({ Start-Process $DiscordLasVegas })
 $lnkWeb = Etiqueta 'Página de Las Vegas' ($X0 + 230) 640 180 20 (F 9 'fuerte') $Lila 'ajustes'; $lnkWeb.Cursor = 'Hand'; $lnkWeb.Add_Click({ Start-Process $WebLasVegas })
 $lnkNovedades = Etiqueta 'Novedades' ($X0 + 420) 640 120 20 (F 9 'fuerte') $Lila 'ajustes'; $lnkNovedades.Cursor = 'Hand'; $lnkNovedades.Add_Click({ Ventana-Changelog })
-# "Buscar actualización" del launcher va en el Inicio (arriba a la derecha), con el número de versión al lado.
-$lblVerInicio = Etiqueta "Las Vegas v$VersionLasVegas" ($X0 + $ANCHO - 420) 56 200 20 (F 9 'fuerte') $Suave 'inicio'; $lblVerInicio.TextAlign = 'MiddleRight'
-$btnSilAct = Boton 'Buscar actualización' ($X0 + $ANCHO - 214) 50 190 32 $Texto { Buscar-Lanzador $true } 'inicio' 'fantasma'
+# "Buscar actualización" del launcher va en la barra lateral, arriba (siempre visible, sin tapar el hero). La versión se pinta en la cabecera.
+$btnSilAct = Boton 'Buscar actualización' 14 66 192 30 $Texto { Buscar-Lanzador $true } $null 'fantasma' $Lateral (F 9 'fuerte')
 
 # ---------- vista: Preguntas ----------
 $rtbFaq = New-Object System.Windows.Forms.RichTextBox
@@ -1032,6 +1035,20 @@ function Ventana-Opciones {
   $lbl = { param($padre, $t, $x, $yy, $w, $h, $font, $color)
     $l = New-Object System.Windows.Forms.Label; $l.Text = $t; $l.Location = New-Object System.Drawing.Point($x, $yy); $l.Size = New-Object System.Drawing.Size($w, $h)
     $l.Font = $font; $l.ForeColor = $color; $l.BackColor = $Fondo; $l.UseMnemonic = $false; $padre.Controls.Add($l); $l }
+  # Botón redondeado con hover (como los del launcher), para el diálogo. $lleno: relleno sólido; si no, borde fino.
+  $botonLindo = { param($padre, $t, $x, $yy, $w, $h, $color, $lleno)
+    $b = New-Object System.Windows.Forms.Panel
+    $b.Location = New-Object System.Drawing.Point([int]$x, [int]$yy); $b.Size = New-Object System.Drawing.Size([int]$w, [int]$h)
+    $b.BackColor = $Fondo; $b.Cursor = 'Hand'
+    $b.Tag = @{ t = $t; color = $color; hover = $false; activo = [bool]$lleno; font = (F 9.5 'fuerte') }
+    $b.Add_Paint({ param($s, $e); $g = $e.Graphics; Suavizar $g; $st = $s.Tag
+      $r = RutaRedonda (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 9
+      if ($st.activo) { $c = if ($st.hover) { Mezclar $st.color 16 } else { $st.color }; $g.FillPath((Pinc $c), $r); $tc = $Blanco }
+      else { $c = if ($st.hover) { $Hover } else { $Tarjeta }; $g.FillPath((Pinc $c), $r); $g.DrawPath((New-Object System.Drawing.Pen($(if ($st.hover) { $st.color } else { $Borde }), 1.4)), $r); $tc = if ($st.hover) { $Texto } else { $st.color } }
+      [System.Windows.Forms.TextRenderer]::DrawText($g, $st.t, $st.font, (New-Object System.Drawing.Rectangle(0, 0, $s.Width, $s.Height)), $tc, [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, SingleLine, EndEllipsis') })
+    $b.Add_MouseEnter({ $this.Tag.hover = $true; $this.Invalidate() })
+    $b.Add_MouseLeave({ $this.Tag.hover = $false; $this.Invalidate() })
+    $padre.Controls.Add($b); $b }
   & $lbl $d "Las del $($em.menu) se guardan en el mismo archivo que usa el juego: lo que cambies acá o en el $($em.menu) es lo mismo. Las de arranque se pasan al abrirlo. `"Para tu PC`" marca lo recomendado; nada cambia hasta que toques Guardar." 20 10 ($W - 40) 36 (F 9) $Suave | Out-Null
   if (-not $f10.Count) { & $lbl $d "Las opciones del $($em.menu) aparecen cuando $($em.nombre) está instalado." 20 48 ($W - 40) 20 (F 9) $Naranja | Out-Null }
   $paneles = [ordered]@{}; $pestanas = @()
@@ -1046,8 +1063,11 @@ function Ventana-Opciones {
     $y = 8
     if ($g -eq 'untested') { & $lbl $p 'Las lee el juego, pero su efecto con el emulador no se conoce: si algo se ve mal o se cierra, volvé a "Por defecto".' 20 $y ($W - 60) 20 (F 9) $Naranja | Out-Null; $y += 28 }
     foreach ($op in $ops) {
-      & $lbl $p $op.t 20 $y 440 22 (F 10.5 'fuerte') $Texto | Out-Null
-      & $lbl $p $op.n 20 ($y + 22) 450 52 (F 9) $Tenue | Out-Null
+      & $lbl $p $op.t 20 $y 450 22 (F 10.5 'fuerte') $Texto | Out-Null
+      # Alto real de la descripción (según cuánto ocupe al envolver): así cada opción reserva su espacio y no se solapan.
+      $dh = [System.Windows.Forms.TextRenderer]::MeasureText($op.n, (F 9), (New-Object System.Drawing.Size(450, 2000)), [System.Windows.Forms.TextFormatFlags]'WordBreak').Height
+      if ($dh -lt 18) { $dh = 18 }
+      & $lbl $p $op.n 20 ($y + 24) 450 ($dh + 4) (F 9) $Tenue | Out-Null
       $keys = @($op.v.Keys); $textos = @($keys | ForEach-Object { $op.v[$_] })
       $r = if ($g -eq 'arr') { $rec.arr[$op.id] } else { $rec.f10[$op.id] }
       for ($i = 0; $i -lt $keys.Count; $i++) {
@@ -1061,30 +1081,25 @@ function Ventana-Opciones {
       $c.Tag = $keys; $c.SelectedIndex = [Math]::Max(0, [array]::IndexOf([string[]]$keys, [string]$actual))
       $p.Controls.Add($c)
       if ($g -eq 'arr') { $cbsA[$op.id] = $c } else { $cbsF[$op.id] = $c }
-      $y += 80
+      $y += [Math]::Max(64, 24 + $dh + 22)
     }
     & $lbl $p '' 0 $y 10 10 (F 8.5) $Fondo | Out-Null
-    $b = New-Object System.Windows.Forms.Button; $b.Text = "$($grupos[$g]) ($($ops.Count))"; $b.Location = New-Object System.Drawing.Point($xTab, 54); $b.Size = New-Object System.Drawing.Size(250, 34)
-    $b.FlatStyle = 'Flat'; $b.FlatAppearance.BorderColor = $Borde; $b.ForeColor = [System.Drawing.Color]::White; $b.Font = F 9.5 'fuerte'; $b.Cursor = 'Hand'; $b.Tag = $g
-    $b.BackColor = $(if ($g -eq 'arr') { $Violeta } else { $Tarjeta })
-    $b.Add_Click({ $sel = $this.Tag; foreach ($k in $script:op.paneles.Keys) { $script:op.paneles[$k].Visible = ($k -eq $sel) }; foreach ($t in $script:op.tabs) { $t.BackColor = $(if ($t.Tag -eq $sel) { $Violeta } else { $Tarjeta }) } })
-    $d.Controls.Add($b); $pestanas += $b; $xTab += 260
+    $b = & $botonLindo $d "$($grupos[$g]) ($($ops.Count))" $xTab 54 250 36 $Violeta ($g -eq 'arr')
+    $b.Tag.grupo = $g
+    $b.Add_Click({ $sel = $this.Tag.grupo; foreach ($k in $script:op.paneles.Keys) { $script:op.paneles[$k].Visible = ($k -eq $sel) }; foreach ($t in $script:op.tabs) { $t.Tag.activo = ($t.Tag.grupo -eq $sel); $t.Invalidate() } })
+    $pestanas += $b; $xTab += 260
   }
   $script:op = @{ id = $id; f10 = $f10; arr = $arr; cbsF = $cbsF; cbsA = $cbsA; dlg = $d; paneles = $paneles; tabs = $pestanas; antesF = $valF }
   $script:opPoner = { param($cbs, $vals) foreach ($k in $cbs.Keys) { if ($vals.ContainsKey($k)) { $c = $cbs[$k]; $i = [array]::IndexOf([string[]]@($c.Tag), [string]$vals[$k]); if ($i -ge 0) { $c.SelectedIndex = $i } } } }
   $script:opLeer = { param($cbs) $v = @{}; foreach ($k in $cbs.Keys) { $c = $cbs[$k]; $v[$k] = [string]@($c.Tag)[$c.SelectedIndex] }; $v }
-  $yb = $H - 52
-  $boton = { param($t, $x, $w, $color)
-    $b = New-Object System.Windows.Forms.Button; $b.Text = $t; $b.Location = New-Object System.Drawing.Point($x, $yb); $b.Size = New-Object System.Drawing.Size($w, 38)
-    $b.FlatStyle = 'Flat'; $b.FlatAppearance.BorderColor = $Borde; $b.BackColor = $color; $b.ForeColor = [System.Drawing.Color]::White; $b.Font = F 9.5 'fuerte'; $b.Cursor = 'Hand'
-    $d.Controls.Add($b); $b }
-  $recB = & $boton 'Recomendado para tu PC' 20 210 $Violeta
-  $def = & $boton 'Por defecto' 240 140 $Tarjeta
-  $cancel = & $boton 'Cancelar' ($W - 280) 120 $Tarjeta
-  $ok = & $boton 'Guardar' ($W - 150) 130 $Verde
+  $yb = $H - 54
+  $recB   = & $botonLindo $d 'Recomendado para tu PC' 20 $yb 210 38 $Violeta $true
+  $def    = & $botonLindo $d 'Por defecto' 240 $yb 140 38 $Suave $false
+  $cancel = & $botonLindo $d 'Cancelar' ($W - 280) $yb 120 38 $Suave $false
+  $ok     = & $botonLindo $d 'Guardar' ($W - 150) $yb 130 38 $Verde $true
   # Solo en LarpCity: poner la configuración gráfica de ilen (su settings.ini) con un toque.
   if ($id -eq 'larpcity') {
-    $ilen = & $boton 'Configuración de ilen' 388 144 $Lila
+    $ilen = & $botonLindo $d 'Configuración de ilen' 388 $yb 144 38 $Lila $true
     $ilen.Add_Click({ Poner-Config-Ilen; $script:op.dlg.Close() })
   }
   $recB.Add_Click({
@@ -1103,7 +1118,7 @@ function Ventana-Opciones {
   })
   $cancel.Add_Click({ $script:op.dlg.Close() })
   $d.ClientSize = New-Object System.Drawing.Size($W, $H)
-  $d.CancelButton = $cancel; $d.ActiveControl = $ok
+  $d.KeyPreview = $true; $d.Add_KeyDown({ if ($_.KeyCode -eq 'Escape') { $script:op.dlg.Close() } })
   [void]$d.ShowDialog($f)
 }
 
