@@ -14,12 +14,13 @@
 #   -Accion actualizar  baja la versión nueva (en LarpCity, solo lo que cambia)
 #   -Accion lanzador    baja la versión nueva de Las Vegas y la pone en lugar de esta (datos y emuladores no se tocan)
 # Todo lo que se baja se verifica con su huella SHA256 publicada en GitHub antes de usarlo.
-param([ValidateSet('instalar', 'reparar', 'actualizar', 'lanzador')][string]$Accion = 'instalar',
+param([ValidateSet('instalar', 'reparar', 'actualizar', 'lanzador', 'online')][string]$Accion = 'instalar',
   [ValidateSet('larpcity', 'larpamd', 'bogdy')][string]$Emu = 'larpcity', [int]$Esperar = 0)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'emulador.ps1')
 $Host.UI.RawUI.WindowTitle = 'Las Vegas · instalación'
 $RepoLanzador = '1ilence/lasvegas-launcher'
+$RepoMod = 'TideOPL/GotTwoApples'   # el mod del modo online (co-op)
 # Cuando lo abre Las Vegas, corre oculto y le informa el avance por este archivo (porcentaje|mensaje).
 # pct >= 0: determinado · -2: en marcha (sin porcentaje) · -1: error · 100: terminado.
 $Prog = $env:LASVEGAS_PROGRESO
@@ -96,6 +97,37 @@ try {
     Bien "Las Vegas $($r.tag_name) instalado."
     Start-Process (Join-Path $Base 'Las Vegas.cmd')
     exit 0
+  }
+
+  # Instala el online (GotTwoApples) al lado del larp.exe de LarpCity.
+  if ($Accion -eq 'online') {
+    Titulo 'Instalar el modo online (GotTwoApples) en LarpCity'
+    $e = Emu 'larpcity'; $rel = Larp-Rel $e
+    if (-not $rel) { Fin $false 'Primero instalá o importá LarpCity.' }
+    Paso 'Buscando la última versión del mod…'
+    $r = Invoke-RestMethod "https://api.github.com/repos/$RepoMod/releases/latest" -TimeoutSec 20 -Headers $CabeceraWeb
+    $a = @($r.assets | Where-Object { $_.name -like 'GotTwoApples-*.zip' })[0]
+    if (-not $a) { Fin $false 'la versión publicada del mod no trae su zip' }
+    Paso "Bajando $($a.name) ($([Math]::Round($a.size / 1MB)) MB)…"
+    $zip = Join-Path $env:TEMP 'GotTwoApples.zip'
+    Bajar $a.browser_download_url $zip $a.digest $a.size
+    Paso 'Instalando al lado de larp.exe…'
+    $tmp = Join-Path $env:TEMP ('gta-mod-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $tmp | Out-Null
+    Expand-Archive -LiteralPath $zip -DestinationPath $tmp -Force
+    $src = Join-Path $tmp 'files'
+    if (-not (Test-Path (Join-Path $src 'dxgi.dll'))) { Fin $false 'el zip del mod no trae files\dxgi.dll' }
+    $dll = Join-Path $rel 'dxgi.dll'; $bak = Join-Path $rel 'GotTwoApples-backup'
+    New-Item -ItemType Directory -Force $bak | Out-Null
+    # Respaldo del dxgi.dll previo (si no es del mod), para poder volver atrás.
+    if ((Test-Path $dll) -and -not (Test-Path (Join-Path $bak 'dxgi.dll'))) {
+      $txt = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($dll))
+      if (-not ($txt.Contains('GotTwoApples') -or $txt.Contains("Tide's Trainer"))) { Copy-Item $dll (Join-Path $bak 'dxgi.dll') -Force }
+    }
+    Copy-Item (Join-Path $src 'dxgi.dll') $dll -Force
+    Copy-Item (Join-Path $src 'GotTwoApples') $rel -Recurse -Force   # no pisa tu GotTwoApples.ini (no viene en el zip)
+    Remove-Item $zip, $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    Fin $true 'Modo online instalado. Volvé a Las Vegas y tocá "Unirse al server".'
   }
 
   $e = Emu $Emu

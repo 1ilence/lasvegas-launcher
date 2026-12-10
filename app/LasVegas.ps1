@@ -46,6 +46,7 @@ $VersionLasVegas = try { (Get-Content (Join-Path $App 'version.txt') -TotalCount
 $RepoLanzador = '1ilence/lasvegas-launcher'
 $WebLasVegas = 'https://1ilence.github.io/server-rp'
 $DiscordLasVegas = 'https://discord.gg/GcxA5tbbwY'
+$ServerLasVegasRP = '181.99.6.69:7788'   # el server de co-op (modo online) de Las Vegas RP
 $CfgFile = Join-Path $Datos 'lasvegas.json'
 $Instalador = Join-Path $App 'instalar.ps1'
 
@@ -486,7 +487,7 @@ function Nav($id, $texto, $icono, $y, $apagado = $false) {
       [System.Windows.Forms.TextRenderer]::DrawText($g, $st.texto, (F 10.5 'fuerte'), (New-Object System.Drawing.Rectangle(48, 0, 76, 40)), $tc, $bg, $flags)
       # chip PRONTO
       $g.FillPath((Pinc (C 150 92 255 46)), (RutaRedonda (Rect 126 11 58 18) 9))
-      [System.Windows.Forms.TextRenderer]::DrawText($g, 'PRONTO', (F 7.5 'fuerte'), (New-Object System.Drawing.Rectangle(126, 11, 58, 18)), $Lila, (C 26 21 50), [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, SingleLine, NoPadding')
+      [System.Windows.Forms.TextRenderer]::DrawText($g, 'BETA', (F 7.5 'fuerte'), (New-Object System.Drawing.Rectangle(126, 11, 58, 18)), $Lila, (C 26 21 50), [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, SingleLine, NoPadding')
     } else {
       $tc = if ($sel -or $st.hover) { $Texto } else { $Suave }
       [System.Windows.Forms.TextRenderer]::DrawText($g, $st.icono, (F 12 'icono'), (New-Object System.Drawing.Rectangle(16, 0, 26, 40)), $(if ($sel) { $Lila } else { $tc }), $bg, $flags)
@@ -495,7 +496,8 @@ function Nav($id, $texto, $icono, $y, $apagado = $false) {
   })
   $p.Add_MouseEnter({ $this.Tag.hover = $true; $this.Invalidate() })
   $p.Add_MouseLeave({ $this.Tag.hover = $false; $this.Invalidate() })
-  if ($apagado) { $p.Add_Click({ Avisar 'El modo online de Las Vegas RP llega pronto. Entrá al Discord para enterarte.' $Lila }); $tip.SetToolTip($p, 'Las Vegas RP — el modo online llega pronto') }
+  if ($id -eq 'online') { $p.Add_Click({ Ventana-Online }); $tip.SetToolTip($p, 'Modo online de Las Vegas RP (co-op, beta)') }
+  elseif ($apagado) { $p.Add_Click({ Avisar 'El modo online de Las Vegas RP llega pronto. Entrá al Discord para enterarte.' $Lila }); $tip.SetToolTip($p, 'Las Vegas RP — el modo online llega pronto') }
   else { $p.Add_Click([scriptblock]::Create("Mostrar '$id'")) }
   $f.Controls.Add($p); [void]$nav.Add($p)
 }
@@ -684,6 +686,97 @@ function Importar-Emulador {
   Avisar 'LarpCity importado: ya podés jugar sin compilar.' $Verde
 }
 
+# ---------- modo online (co-op con GotTwoApples) ----------
+# El online se instala al lado del larp.exe de LarpCity (dxgi.dll + carpeta GotTwoApples).
+function Online-Instalado {
+  $e = Emu 'larpcity'; $rel = Larp-Rel $e
+  [bool]($rel -and (Test-Path (Join-Path $rel 'dxgi.dll')) -and (Test-Path (Join-Path $rel 'GotTwoApples\rvas.json')))
+}
+# Setea claves dentro de la sección [coop] del GotTwoApples.ini (crea el archivo/sección si faltan).
+function Set-IniCoop($ini, $pares) {
+  $lineas = New-Object System.Collections.Generic.List[string]
+  if (Test-Path $ini) { foreach ($l in [IO.File]::ReadAllLines($ini)) { [void]$lineas.Add($l) } }
+  $iCoop = -1
+  for ($i = 0; $i -lt $lineas.Count; $i++) { if ($lineas[$i].Trim() -eq '[coop]') { $iCoop = $i; break } }
+  if ($iCoop -lt 0) { if ($lineas.Count -and $lineas[$lineas.Count - 1].Trim()) { [void]$lineas.Add('') }; [void]$lineas.Add('[coop]'); $iCoop = $lineas.Count - 1 }
+  $iEnd = $lineas.Count
+  for ($i = $iCoop + 1; $i -lt $lineas.Count; $i++) { if ($lineas[$i].Trim() -match '^\[') { $iEnd = $i; break } }
+  foreach ($k in $pares.Keys) {
+    $hecho = $false
+    for ($i = $iCoop + 1; $i -lt $iEnd; $i++) { if ($lineas[$i] -match "^\s*$k\s*=") { $lineas[$i] = "$k = $($pares[$k])"; $hecho = $true; break } }
+    if (-not $hecho) { $lineas.Insert($iEnd, "$k = $($pares[$k])"); $iEnd++ }
+  }
+  New-Item -ItemType Directory -Force (Split-Path $ini) | Out-Null
+  [IO.File]::WriteAllLines($ini, [string[]]$lineas.ToArray(), (New-Object System.Text.UTF8Encoding($false)))
+}
+# Deja el server de Las Vegas RP pre-cargado (directo, sin túnel) para que en el juego el "Join" ya lo tenga.
+function Preconfig-Online {
+  $e = Emu 'larpcity'; $rel = Larp-Rel $e; if (-not $rel) { return }
+  Set-IniCoop (Join-Path $rel 'GotTwoApples\GotTwoApples.ini') @{ last_server = $ServerLasVegasRP; use_tunnel = 'false'; port = '7788' }
+}
+function Instalar-Online { $script:sel = 'larpcity'; if (-not (Emu-Instalado 'larpcity')) { Mensaje 'Primero instalá o importá LarpCity (es el emulador del online).'; return }; Correr-Instalador 'online' }
+function Unirse-Online {
+  $script:sel = 'larpcity'
+  if (-not (Emu-Instalado 'larpcity')) { Mensaje 'Primero instalá o importá LarpCity.'; return }
+  if (-not (Online-Instalado)) { Mensaje 'Primero instalá el modo online (botón "Instalar online").'; return }
+  if (-not (Tiene-Juego)) { Elegir-Juego; return }
+  Preconfig-Online
+  Avisar "Abriendo el juego para unirte a $ServerLasVegasRP… cuando cargue: F7 → Online → Join Server → Enter." $Lila
+  Abrir-Emulador
+}
+function Ventana-Online {
+  $d = New-Object System.Windows.Forms.Form
+  $d.Text = 'Online · Las Vegas RP'; $d.StartPosition = 'CenterScreen'; $d.FormBorderStyle = 'FixedDialog'
+  $d.MaximizeBox = $false; $d.MinimizeBox = $false; $d.ShowInTaskbar = $false; $d.ClientSize = New-Object System.Drawing.Size(540, 486)
+  $d.BackColor = $Fondo; $d.ForeColor = $Texto; $d.Font = F 9.5
+  $d.Add_HandleCreated({ $v = 1; [Win.Api]::DwmSetWindowAttribute($this.Handle, 20, [ref]$v, 4) | Out-Null })
+  $lbl = { param($t, $x, $yy, $w, $h, $font, $color)
+    $l = New-Object System.Windows.Forms.Label; $l.Text = $t; $l.Location = New-Object System.Drawing.Point([int]$x, [int]$yy); $l.Size = New-Object System.Drawing.Size([int]$w, [int]$h)
+    $l.Font = $font; $l.ForeColor = $color; $l.BackColor = $Fondo; $l.UseMnemonic = $false; $d.Controls.Add($l); $l }
+  $btnD = { param($t, $x, $yy, $w, $h, $color, $lleno, $accion)
+    $b = New-Object System.Windows.Forms.Panel; $b.Location = New-Object System.Drawing.Point([int]$x, [int]$yy); $b.Size = New-Object System.Drawing.Size([int]$w, [int]$h); $b.BackColor = $Fondo; $b.Cursor = 'Hand'
+    $b.Tag = @{ t = $t; color = $color; lleno = [bool]$lleno; hover = $false; font = (F 10 'fuerte') }
+    $b.Add_Paint({ param($s, $e); $g = $e.Graphics; Suavizar $g; $st = $s.Tag; $r = RutaRedonda (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 9
+      if ($st.lleno) { $c = if ($st.hover) { Mezclar $st.color 16 } else { $st.color }; $g.FillPath((Pinc $c), $r); $tc = $Blanco }
+      else { $c = if ($st.hover) { $Hover } else { $Tarjeta }; $g.FillPath((Pinc $c), $r); $g.DrawPath((New-Object System.Drawing.Pen($(if ($st.hover) { $st.color } else { $Borde }), 1.4)), $r); $tc = if ($st.hover) { $Texto } else { $st.color } }
+      [System.Windows.Forms.TextRenderer]::DrawText($g, $st.t, $st.font, (New-Object System.Drawing.Rectangle(0, 0, $s.Width, $s.Height)), $tc, [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, SingleLine, EndEllipsis') })
+    $b.Add_MouseEnter({ $this.Tag.hover = $true; $this.Invalidate() }); $b.Add_MouseLeave({ $this.Tag.hover = $false; $this.Invalidate() })
+    $b.Add_Click($accion); $d.Controls.Add($b); $b }
+
+  & $lbl 'Online · Las Vegas RP' 24 20 492 30 (F 16 'titulo') $Texto | Out-Null
+  & $lbl 'Co-op free-roam (experimental) sobre LarpCity, con el mod GotTwoApples.' 24 56 492 20 (F 9.5) $Suave | Out-Null
+  & $lbl "Server: $ServerLasVegasRP" 24 82 492 20 (F 9.5 'fuerte') $Lila | Out-Null
+
+  $estadoLarp = if (Emu-Instalado 'larpcity') { "LarpCity instalado ($(Emu-Version 'larpcity'))" } else { 'LarpCity SIN instalar (instalalo o importalo primero)' }
+  $estadoOnline = if (Online-Instalado) { 'Modo online instalado' } else { 'Modo online sin instalar' }
+  $estadoJuego = if (Tiene-Juego) { 'Carpeta del juego lista' } else { 'Falta elegir la carpeta del juego' }
+  & $lbl "●  $estadoLarp`n●  $estadoOnline`n●  $estadoJuego" 24 112 492 60 (F 9.5) $Suave | Out-Null
+
+  $yb1 = 182
+  if (-not (Online-Instalado)) {
+    & $btnD 'Instalar online (baja el mod, ~22 MB)' 24 $yb1 492 42 $Violeta $true { $script:dlgOnline.Close(); Instalar-Online } | Out-Null
+  } else {
+    & $btnD "Unirse al server de Las Vegas RP  ($ServerLasVegasRP)" 24 $yb1 492 42 $Verde $true { $script:dlgOnline.Close(); Unirse-Online } | Out-Null
+    & $btnD 'Reinstalar / actualizar el online' 24 ($yb1 + 50) 240 36 $Suave $false { $script:dlgOnline.Close(); Instalar-Online } | Out-Null
+  }
+
+  # Guía
+  $yg = if (Online-Instalado) { 288 } else { 240 }
+  & $lbl 'Cómo unirte (una vez que abre el juego):' 24 $yg 492 20 (F 10.5 'fuerte') $Texto | Out-Null
+  $guia = "1)  Dejá que cargue el juego (la primera vez tarda: arma shaders).`n" +
+          "2)  Apretá  F7  (o mantené RB + D-pad izquierda con joystick).`n" +
+          "3)  Entrá a  Testing → Online (P2P Co-Op).`n" +
+          "4)  Elegí  Join Server...  — la IP $ServerLasVegasRP ya viene puesta.`n" +
+          "5)  Apretá  Enter  y listo, entrás al server.`n`n" +
+          "Tip: poné tu nombre con 'Set Your Name'. Para subirte al auto de un amigo, parate al lado y apretá F (Y en joystick)."
+  & $lbl $guia 24 ($yg + 26) 492 150 (F 9.5) $Suave | Out-Null
+
+  $cerrar = & $btnD 'Cerrar' (540 - 24 - 110) 440 110 34 $Suave $false { $script:dlgOnline.Close() }
+  $script:dlgOnline = $d
+  $d.KeyPreview = $true; $d.Add_KeyDown({ if ($_.KeyCode -eq 'Escape') { $script:dlgOnline.Close() } })
+  [void]$d.ShowDialog($f)
+}
+
 # ---------- vista: Instalar ----------
 $pasos = @(
   @{ id = 'emulador'; titulo = 'Emulador'; detalle = 'El paquete oficial (unos 125 MB), verificado antes de instalarlo · se elige en Inicio' },
@@ -705,6 +798,9 @@ Etiqueta "Las Vegas no trae el juego ni archivos del juego: necesitás tu propia
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.1.0'; fecha = '10/12/2026'; cambios = @(
+    'Modo Online (beta): desde "Online" en el menú lateral podés instalar el online y unirte al server de Las Vegas RP.',
+    'El botón "Unirse al server" deja la dirección pre-cargada y abre el juego; después solo hacés F7 → Online → Join → Enter (la guía está en la misma ventana).') }
   @{ v = 'v1.0.9'; fecha = '10/12/2026'; cambios = @(
     'Nuevo: "Importar un LarpCity ya instalado" (menú ⋯) — copia una instalación existente para usarla sin compilar, sin tocar la original, y ofrece traer tus partidas.',
     'Arreglado: buscar actualización de LarpCity ya no dice "sin internet" por error (usa git, sin el límite de la API de GitHub).') }
@@ -937,7 +1033,7 @@ function Ventana-Progreso($accion) {
   [void]$d.ShowDialog($f)
   Leer-Heap; Refrescar
   if ($script:prg.ok) {
-    $msg = switch ($accion) { 'reparar' { "$($e.nombre) reparado." } 'actualizar' { "$($e.nombre) actualizado a $(Emu-Version $script:sel)." } default { "$($e.nombre) $(Emu-Version $script:sel) instalado. Andá a Inicio y tocá Jugar." } }
+    $msg = switch ($accion) { 'reparar' { "$($e.nombre) reparado." } 'actualizar' { "$($e.nombre) actualizado a $(Emu-Version $script:sel)." } 'online' { 'Modo online instalado. Abrí "Online" y tocá "Unirse al server".' } default { "$($e.nombre) $(Emu-Version $script:sel) instalado. Andá a Inicio y tocá Jugar." } }
     Avisar $msg $Verde
   } else { Avisar 'No se pudo completar. Probá de nuevo, o usá Reparar desde el menú ⋯.' $Rosa }
 }
