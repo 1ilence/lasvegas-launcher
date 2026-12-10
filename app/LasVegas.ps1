@@ -267,15 +267,15 @@ function Bitmap-Ciudad($AnchoC, $AltoC) {
   $g2 = [System.Drawing.Graphics]::FromImage($out); $g2.InterpolationMode = 'HighQualityBicubic'; $g2.PixelOffsetMode = 'HighQuality'; $g2.CompositingQuality = 'HighQuality'
   $g2.DrawImage($big, 0, 0, $AnchoC, $AltoC); $g2.Dispose(); $big.Dispose(); $out
 }
-$CiudadBmp = Bitmap-Ciudad 792 120
+$CiudadBmp = Bitmap-Ciudad 1328 120
 
 # Cielo de fondo: estrellas fijas (la misma semilla siempre).
 $azar = New-Object System.Random 1607
-$Cielo = for ($k = 0; $k -lt 70; $k++) { @{ x = $azar.Next(0, 1060); y = $azar.Next(0, 700); t = 0.8 + $azar.NextDouble() * 1.6; a = $azar.Next(40, 140) } }
+$Cielo = for ($k = 0; $k -lt 70; $k++) { @{ x = $azar.Next(0, 1596); y = $azar.Next(0, 700); t = 0.8 + $azar.NextDouble() * 1.6; a = $azar.Next(40, 140) } }
 $CieloPortada = for ($k = 0; $k -lt 90; $k++) { @{ x = $azar.NextDouble(); y = $azar.NextDouble() * 0.8; t = 0.7 + $azar.NextDouble() * 1.8; a = $azar.Next(70, 230) } }
 
 # ---------- ventana ----------
-$AnchoV = 1060; $AltoV = 700; $LAT = 220; $X0 = 244; $ANCHO = 792
+$AnchoV = 1596; $AltoV = 700; $LAT = 220; $X0 = 244; $ANCHO = 1328
 $f = New-Object System.Windows.Forms.Form
 $f.Text = 'Las Vegas'
 $f.AutoScaleMode = 'None'
@@ -806,6 +806,10 @@ Etiqueta "Las Vegas no trae el juego ni archivos del juego: necesitás tu propia
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.1.3'; fecha = '10/12/2026'; cambios = @(
+    'Nuevos emuladores: MiniXS (gasta menos RAM y memoria de video) y VODKA (afinado para más FPS). Se instalan, se actualizan y se juegan desde Las Vegas como los demás.',
+    'La ventana es más ancha para que entren las 5 tarjetas de emuladores.',
+    'LarpCity: el aviso de actualización ahora dice "Hay actualización" (antes se cortaba en la tarjeta).') }
   @{ v = 'v1.1.2'; fecha = '10/12/2026'; cambios = @(
     'LarpCity ahora se actualiza desde su repo nuevo (git.larpcity.xyz) siguiendo los commits de la rama principal: al actualizar ves la lista de cambios nuevos y la versión queda como "v1.3.0 +N".',
     'Arreglados los caracteres raros (Â·) en la lista de cambios.',
@@ -1393,7 +1397,7 @@ function Buscar-En-Segundo-Plano {
   foreach ($id in $Emuladores.Keys) {
     if (-not (Emu-Instalado $id)) { continue }
     # LarpCity se compila: su versión se sigue por tags (no publica releases). Los otros, por releases.
-    $url = if ($id -eq 'larpcity') { "$ApiLarp/branches/$RamaLarp" } elseif ((Emu $id).compila) { "https://api.github.com/repos/$((Emu $id).repo)/tags?per_page=50" } else { "https://api.github.com/repos/$((Emu $id).repo)/releases?per_page=15" }
+    $url = if ($id -eq 'larpcity') { "$ApiLarp/branches/$RamaLarp" } elseif ((Emu $id).compila) { "https://api.github.com/repos/$((Emu $id).repo)/tags?per_page=50" } else { "https://api.github.com/repos/$((Emu $id).repo)/releases?per_page=50" }
     $script:pedidos["emu-$id"] = Pedido-Web $url
   }
   $script:pedidos.sil = Pedido-Web "https://api.github.com/repos/$RepoLanzador/releases/latest"
@@ -1555,7 +1559,7 @@ function Refrescar {
   # Inicio: botón principal y estado del emulador.
   if (-not $inst) { Poner $hBtn 'Instalar' $Violeta; $hLbl.Text = $(if ((Sel).compila) { 'Sin instalar · tocá Instalar (se compila del código)' } else { 'Sin instalar · tocá Instalar (unos 125 MB)' }); $hLbl.ForeColor = $Lila }
   elseif (-not $ok) { Poner $hBtn 'Elegir juego' $Violeta; $hLbl.Text = 'Falta elegir la carpeta de tu copia del juego'; $hLbl.ForeColor = $Naranja }
-  else { Poner $hBtn '▶  Jugar' $Violeta; $hLbl.Text = $(if ($nuevaE) { "Nueva versión: $($script:emuNueva[$em.id].tag) · tocá ⟳ para actualizar" } else { "Listo para jugar · $($em.nombre) $ver" }); $hLbl.ForeColor = $(if ($nuevaE) { $Naranja } else { $Verde }) }
+  else { Poner $hBtn '▶  Jugar' $Violeta; $hLbl.Text = $(if ($nuevaE) { $(if ($script:emuNueva[$em.id].tag -eq 'Actualización') { 'Hay una actualización · tocá ⟳ para actualizar' } else { "Nueva versión: $($script:emuNueva[$em.id].tag) · tocá ⟳ para actualizar" }) } else { "Listo para jugar · $($em.nombre) $ver" }); $hLbl.ForeColor = $(if ($nuevaE) { $Naranja } else { $Verde }) }
 
   if ($nuevaE) { Poner $hAct $IcBuscar $Violeta $false 'lleno'; $tip.SetToolTip($hAct, "Nueva versión: $($script:emuNueva[$em.id].tag)") } else { Poner $hAct $IcBuscar $Blanco $false 'vidrio'; $tip.SetToolTip($hAct, 'Buscar actualización del emulador') }
   $nuevaS = Hay-Sil-Nueva
@@ -1565,7 +1569,7 @@ function Refrescar {
   # tarjetas de los emuladores
   foreach ($id in $tarjetasEmu.Keys) {
     $c = $tarjetasEmu[$id]
-    $c.Tag.estado = if (-not (Emu-Instalado $id)) { '○  Sin instalar' } elseif (Hay-Emu-Nueva $id) { "●  $($script:emuNueva[$id].tag) disponible" } else { "●  Instalado · $(Emu-Version $id)" }
+    $c.Tag.estado = if (-not (Emu-Instalado $id)) { '○  Sin instalar' } elseif (Hay-Emu-Nueva $id) { $(if ((Emu $id).compila) { '●  Hay actualización' } else { "●  $($script:emuNueva[$id].tag) disponible" }) } else { "●  Instalado · $(Emu-Version $id)" }
     $c.Tag.color = if (-not (Emu-Instalado $id)) { $Tenue } elseif (Hay-Emu-Nueva $id) { $Naranja } else { $Verde }
     $c.Invalidate()
   }

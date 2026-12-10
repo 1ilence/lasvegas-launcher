@@ -15,7 +15,7 @@
 #   -Accion lanzador    baja la versión nueva de Las Vegas y la pone en lugar de esta (datos y emuladores no se tocan)
 # Todo lo que se baja se verifica con su huella SHA256 publicada en GitHub antes de usarlo.
 param([ValidateSet('instalar', 'reparar', 'actualizar', 'lanzador', 'online')][string]$Accion = 'instalar',
-  [ValidateSet('larpcity', 'larpamd', 'bogdy')][string]$Emu = 'larpcity', [int]$Esperar = 0)
+  [ValidateSet('larpcity', 'larpamd', 'bogdy', 'minixs', 'vodka')][string]$Emu = 'larpcity', [int]$Esperar = 0)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'emulador.ps1')
 $Host.UI.RawUI.WindowTitle = 'Las Vegas · instalación'
@@ -168,8 +168,12 @@ try {
   # El options.ini de larp-amd viene en el paquete: el que ya tenés queda (Las Vegas le escribe tus opciones al abrir).
   $guardado = $null; $oi = Join-Path $e.dir 'options.ini'
   if ($Emu -eq 'larpamd' -and (Test-Path $oi)) { $guardado = [IO.File]::ReadAllBytes($oi) }
-  Poner-Encima $zip $e.zip $e.dir
+  # MiniXS publica el exe solo (no un zip): se copia tal cual.
+  if ($zip -match '\.exe$') { New-Item -ItemType Directory -Force $e.dir | Out-Null; Copy-Item -LiteralPath $zip (Join-Path $e.dir $e.exe) -Force }
+  else { Poner-Encima $zip $e.zip $e.dir }
   if ($guardado) { [IO.File]::WriteAllBytes($oi, $guardado) }
+  # MiniXS y VODKA no traen el runtime de Direct3D 12: el mismo que usa LarpCity (Agility), al lado de su exe.
+  if (-not (Test-Path (Join-Path $e.dir $e.dll))) { [void](Bajar-Agility (Split-Path (Join-Path $e.dir $e.exe))) }
   Remove-Item -LiteralPath (Split-Path $zip) -Recurse -Force -ErrorAction SilentlyContinue
   Paso "Bajando la lista de opciones del $($e.menu) de esta versión…"
   Emu-Bajar-Fuente $Emu $rel.tag

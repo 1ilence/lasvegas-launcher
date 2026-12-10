@@ -43,6 +43,19 @@ $Emuladores = [ordered]@{
     tarjeta = 'Para AMD Radeon RX 6000 o más nueva'
     fuente = 'crates/bogdy-game/src/settings.rs'
     teclas = @(@('F1', 'Menú de opciones'), @('F2', 'Bogdy Menu'), @('Alt + Intro', 'Pantalla completa')) }
+  # MiniXS y VODKA: derivados de LarpCity que publican el exe listo. Se abren igual que LarpCity (run ... --execute).
+  minixs = @{ id = 'minixs'; nombre = 'MiniXS'; repo = 'Androtim/MiniXS'; carpeta = 'minixs'; zip = ''
+    exe = 'MiniXS.exe'; dll = 'D3D12\D3D12Core.dll'; proceso = 'MiniXS'; menu = 'F10'; placas = @('nvidia', 'amd'); tags = @('NVIDIA', 'AMD', 'Windows')
+    para = 'NVIDIA y AMD'; detalle = 'Variante de larp que usa la menor RAM y memoria de video  ·  NVIDIA y AMD  ·  no trae el juego'
+    tarjeta = 'Variante que gasta menos RAM y memoria de video'
+    fuente = 'crates/larp-game/src/settings.rs'
+    teclas = @(@('F10', 'Menú de opciones'), @('F3', 'Panel de rendimiento'), @('Alt + Intro', 'Pantalla completa')) }
+  vodka = @{ id = 'vodka'; nombre = 'VODKA'; repo = 'skuza-oss/vodka'; carpeta = 'vodka'; zip = ''
+    exe = 'vodka.exe'; dll = 'D3D12\D3D12Core.dll'; proceso = 'vodka'; menu = 'F10'; placas = @('nvidia', 'amd'); tags = @('NVIDIA', 'AMD', 'Windows')
+    para = 'NVIDIA y AMD'; detalle = 'Variante de larp afinada para más FPS  ·  NVIDIA y AMD  ·  no trae el juego'
+    tarjeta = 'Variante afinada para más FPS'
+    fuente = 'crates/larp-game/src/settings.rs'
+    teclas = @(@('F10', 'Menú de opciones'), @('F9', 'Panel de rendimiento'), @('F7', 'Primera persona'), @('F8', 'Centrado del auto'), @('Alt + Intro', 'Pantalla completa')) }
 }
 foreach ($e in $Emuladores.Values) {
   $e.dir = Join-Path $EmuDir $e.carpeta
@@ -119,13 +132,16 @@ function Emu-Paquete($id, $rel, $tipo = 'FULL') {
     }
     'larpamd' { $todos | Where-Object { $_.name -match '^larp-amd.*\.zip$' } | Select-Object -First 1 }
     'bogdy'   { $todos | Where-Object { $_.name -match '^victory-bogdy-.*windows-x64.*\.zip$' } | Select-Object -First 1 }
+    'minixs'  { $todos | Where-Object { $_.name -eq 'MiniXS.exe' } | Select-Object -First 1 }
+    'vodka'   { $todos | Where-Object { $_.name -eq 'vodka-win64.zip' } | Select-Object -First 1 }
   }
 }
 # La última versión publicada del emulador (no las de prueba, y en VIctory Bogdy no las de su propio launcher):
 # tag, fecha, notas y archivos.
 function Emu-Ultima($id) {
   $e = Emu $id
-  $rels = @(Invoke-RestMethod "https://api.github.com/repos/$($e.repo)/releases?per_page=15" -TimeoutSec 15 -Headers $CabeceraWeb | ForEach-Object { $_ })
+  # 50: MiniXS publica muchas versiones de prueba seguidas y la estable puede quedar más abajo.
+  $rels = @(Invoke-RestMethod "https://api.github.com/repos/$($e.repo)/releases?per_page=50" -TimeoutSec 15 -Headers $CabeceraWeb | ForEach-Object { $_ })
   foreach ($r in $rels) {
     if ($r.prerelease -or $r.draft) { continue }
     $rel = @{ tag = [string]$r.tag_name; nombre = [string]$r.name; fecha = [datetime]$r.published_at; notas = [string]$r.body; web = [string]$r.html_url; archivos = @($r.assets) }
@@ -353,6 +369,7 @@ function Valores-Arranque($id) { $el = Leer-Arranque $id; $val = @{}; foreach ($
 #   LarpCity:      larp.exe run <juego> --execute ..., con las variables LARP_ (igual al lanzador clásico)
 #   larp-amd:      su bin\launch.ps1 (lee game-dir.txt y options.ini, que se escriben antes)
 #   VIctory Bogdy: su scripts\PLAY_AMD.ps1, con las carpetas de partidas, caché y registros dentro de Las Vegas
+#   MiniXS, VODKA: su exe run <juego> --execute ..., igual que LarpCity (son derivados con la misma línea de órdenes)
 # Devuelve: tipo 'exe' (exe, argumentos, ajustes) o 'ps1' (script y sus parámetros).
 function Comando-Emu($id, $carpetaJuego, $exeJuego) {
   $e = Emu $id; $val = Valores-Arranque $id
@@ -382,8 +399,10 @@ function Comando-Emu($id, $carpetaJuego, $exeJuego) {
     }
     default {
       # LarpCity compilado: el binario está en src\target\release y sus shaders de reemplazo en src\target\shader-replace.
-      $rel = if ($e.compila) { Larp-Rel $e } else { Join-Path $e.dir 'bin' }
+      # MiniXS y VODKA: su exe (MiniXS.exe / vodka.exe) en la raíz de su carpeta, con los mismos argumentos que larp.
+      $rel = if ($e.compila) { Larp-Rel $e } else { Split-Path (Join-Path $e.dir $e.exe) }
       if (-not $rel) { $rel = Join-Path $e.dir 'bin' }
+      $exeEmu = if ($e.compila) { Join-Path $rel 'larp.exe' } else { Join-Path $e.dir $e.exe }
       # LARP_GAME_DIR: la carpeta del juego (igual que el lanzador clásico). larp v1.3 la necesita.
       # Las carpetas de caché y datos las crea larp si faltan; las carpetas de entrada (DLSS/FSR/shaders)
       # solo se pasan si existen: si no, larp puede cortar con "el nombre de directorio no es correcto".
@@ -413,7 +432,7 @@ function Comando-Emu($id, $carpetaJuego, $exeJuego) {
       if ($val.ds_triggers) { $a['LARP_DS_TRIGGERS'] = $val.ds_triggers }
       if ($val.mods -eq '0') { $a['LARP_NO_MODS'] = '1' }
       $argumentos = @('run', ('"' + $exeJuego + '"'), '--execute') + $antes
-      return @{ tipo = 'exe'; exe = (Join-Path $rel 'larp.exe'); argumentos = $argumentos; ajustes = $a; wd = $rel }
+      return @{ tipo = 'exe'; exe = $exeEmu; argumentos = $argumentos; ajustes = $a; wd = $rel }
     }
   }
 }
