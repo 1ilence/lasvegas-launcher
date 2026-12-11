@@ -467,5 +467,10 @@
   "Ventana Online renovada: sin la IP, con un solo botón para instalar el online y una guía más clara.": "Redesigned Online window: no IP, a single button to install online and a clearer guide.",
   "⋯ → Precargar shaders en LarpCity, MiniXS y VIctory Bogdy: arma los pipelines que usaron tus partidas antes de jugar.": "⋯ → Preload shaders in LarpCity, MiniXS and VIctory Bogdy: builds the pipelines your sessions used before you play.",
   "VODKA arranca como su launcher oficial: Series S, 8 hilos de dibujo y una opción para armar los pipelines solo cuando aparecen.": "VODKA starts like its official launcher: Series S, 8 render threads, and an option to build pipelines only as they show up.",
-  "VODKA se instala con la misma configuración gráfica de ilen que LarpCity.": "VODKA installs with the same ilen graphics settings as LarpCity."
+  "VODKA se instala con la misma configuración gráfica de ilen que LarpCity.": "VODKA installs with the same ilen graphics settings as LarpCity.",
+  "¿Usabas otro launcher o un emulador instalado aparte? Tocá \"Elegir carpeta…\" y elegí su carpeta: se buscan sus partidas solas.": "Used another launcher or a separately installed emulator? Click \"Choose folder…\" and pick its folder: its saves are found automatically.",
+  "Elegir carpeta…": "Choose folder…",
+  "VODKA ahora tiene el botón \"Configuración de ilen\" en sus Opciones: pone la misma configuración gráfica que LarpCity con un toque.": "VODKA now has the \"ilen settings\" button in its Options: applies the same graphics settings as LarpCity with one click.",
+  "Transferir partidas: botón \"Elegir carpeta…\" para traer partidas de otro launcher o de un emulador instalado aparte.": "Transfer saves: \"Choose folder…\" button to bring saves from another launcher or a separately installed emulator.",
+  "VODKA en placas NVIDIA RTX 50 con driver 616 a 620: se saltea un shader de sombras que hace que el driver se quede sin memoria y el juego se cierre.": "VODKA on NVIDIA RTX 50 cards with driver 616 to 620: skips a shadow shader that makes the driver run out of memory and close the game."
 }

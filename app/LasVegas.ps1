@@ -896,6 +896,10 @@ Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu pro
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.3.0'; fecha = '11/12/2026'; cambios = @(
+    (T 'VODKA ahora tiene el botón "Configuración de ilen" en sus Opciones: pone la misma configuración gráfica que LarpCity con un toque.'),
+    (T 'Transferir partidas: botón "Elegir carpeta…" para traer partidas de otro launcher o de un emulador instalado aparte.'),
+    (T 'VODKA en placas NVIDIA RTX 50 con driver 616 a 620: se saltea un shader de sombras que hace que el driver se quede sin memoria y el juego se cierre.')) }
   @{ v = 'v1.2.0'; fecha = '11/12/2026'; cambios = @(
     (T 'Versión nueva: el botón "Buscar actualización" brilla con contorno y partículas (ya no aparece otro botón aparte).'),
     (T 'Ventana Online renovada: sin la IP, con un solo botón para instalar el online y una guía más clara.'),
@@ -995,11 +999,11 @@ function Ventana-Changelog {
 }
 # Pone la configuración gráfica de ilen (la de su emulador oficial de larp) en el emulador larp elegido.
 # Copia el archivo empaquetado; nunca toca el original. Guarda el settings.ini anterior por las dudas.
-function Poner-Config-Ilen {
-  $src = Join-Path $App 'config-ilen.ini'
+function Poner-Config-Ilen($id = 'larpcity') {
+  # LarpCity: la de su emulador oficial. VODKA: los mismos valores con las claves de VODKA.
+  $src = Join-Path $App $(if ($id -eq 'vodka') { 'config-vodka.ini' } else { 'config-ilen.ini' })
   if (-not (Test-Path $src)) { Avisar (T 'No encontré la configuración de ilen.') $Rosa; return $false }
-  # Solo LarpCity: la config es la de su emulador oficial y sus opciones.
-  $em = Emu 'larpcity'
+  $em = Emu $id
   $dst = $em.ini
   New-Item -ItemType Directory -Force (Split-Path $dst) | Out-Null
   if (Test-Path $dst) { Copy-Item $dst (Join-Path (Split-Path $dst) 'settings.antes-de-ilen.ini') -Force }
@@ -1426,13 +1430,13 @@ function Ventana-Opciones {
   $def    = & $botonLindo $d (T 'Por defecto') 240 $yb 140 38 $Suave $false
   $cancel = & $botonLindo $d (T 'Cancelar') ($W - 280) $yb 120 38 $Suave $false
   $ok     = & $botonLindo $d (T 'Guardar') ($W - 150) $yb 130 38 $Verde $true
-  # Solo en LarpCity: poner la configuración gráfica de ilen (su settings.ini) con un toque.
-  if ($id -eq 'larpcity') {
+  # En LarpCity y VODKA: poner la configuración gráfica de ilen (su settings.ini) con un toque.
+  if ($id -in @('larpcity', 'vodka')) {
     $ilen = & $botonLindo $d (T 'Configuración de ilen') 388 $yb 144 38 $Lila $true
     # Aplica y la ventana queda abierta: las opciones del F10 pasan a mostrar tu config (así "Guardar" no la pisa
     # con los valores de antes) y el botón avisa que quedó aplicada.
     $ilen.Add_Click({
-      if (-not (Poner-Config-Ilen)) { return }
+      if (-not (Poner-Config-Ilen $script:op.id)) { return }
       $el = Leer-F10 $script:op.id; $v = @{}
       foreach ($o in $script:op.f10) { $x = $el[$o.id]; $v[$o.id] = if ($null -ne $x -and @($o.v.Keys) -contains $x) { $x } else { 'default' } }
       & $script:opPoner $script:op.cbsF $v
@@ -1505,7 +1509,7 @@ function Ventana-Transferir($origen) {
   $d.AutoScaleMode = 'None'; $d.BackColor = $Fondo; $d.ForeColor = $Texto; $d.Font = F 9.5
   try { $d.Icon = $f.Icon } catch {}
   $d.Add_HandleCreated({ $v = 1; [Win.Api]::DwmSetWindowAttribute($this.Handle, 20, [ref]$v, 4) | Out-Null })
-  $W = 600; $H = 360
+  $W = 600; $H = 370
   $lbl = { param($t, $x, $yy, $w, $h, $font, $color)
     $l = New-Object System.Windows.Forms.Label; $l.Text = $t; $l.Location = New-Object System.Drawing.Point($x, $yy); $l.Size = New-Object System.Drawing.Size($w, $h)
     $l.Font = $font; $l.ForeColor = $color; $l.BackColor = $Fondo; $l.UseMnemonic = $false; $d.Controls.Add($l); $l }
@@ -1515,26 +1519,32 @@ function Ventana-Transferir($origen) {
   $nombreCon = { param($id) $n = Cuenta-Partidas (Carpeta-Partidas $id); "$((Emu $id).nombre)  ·  $(if ($n) { ((T "{0} archivos de partidas") -f $n) } else { (T 'sin partidas') })" }
   & $lbl (T 'Desde') 24 100 200 20 (F 9 'fuerte') $Tenue | Out-Null
   $cbDe = New-Object System.Windows.Forms.ComboBox; $cbDe.DropDownStyle = 'DropDownList'; $cbDe.FlatStyle = 'Flat'
-  $cbDe.Location = New-Object System.Drawing.Point(24, 122); $cbDe.Size = New-Object System.Drawing.Size(($W - 48), 28); $cbDe.BackColor = $Tarjeta; $cbDe.ForeColor = $Texto; $cbDe.Font = F 10
+  $cbDe.Location = New-Object System.Drawing.Point(24, 122); $cbDe.Size = New-Object System.Drawing.Size(($W - 228), 28); $cbDe.BackColor = $Tarjeta; $cbDe.ForeColor = $Texto; $cbDe.Font = F 10
   foreach ($id in $ids) { [void]$cbDe.Items.Add((& $nombreCon $id)) }
   [void]$cbDe.Items.Add((T 'Otra carpeta (de otro emulador o instalación)…'))
   $d.Controls.Add($cbDe)
-  & $lbl (T 'Hacia') 24 166 200 20 (F 9 'fuerte') $Tenue | Out-Null
+  # Botón a la vista para traer partidas de un emulador o launcher que no es Las Vegas (larp, VODKA, VIctory… instalados aparte).
+  $btElegir = New-Object System.Windows.Forms.Button; $btElegir.Text = (T 'Elegir carpeta…')
+  $btElegir.Location = New-Object System.Drawing.Point(($W - 196), 121); $btElegir.Size = New-Object System.Drawing.Size(172, 30)
+  $btElegir.FlatStyle = 'Flat'; $btElegir.FlatAppearance.BorderColor = $Borde; $btElegir.BackColor = $Tarjeta; $btElegir.ForeColor = $Texto; $btElegir.Font = F 9.5 'fuerte'; $btElegir.Cursor = 'Hand'
+  $d.Controls.Add($btElegir)
+  & $lbl (T '¿Usabas otro launcher o un emulador instalado aparte? Tocá "Elegir carpeta…" y elegí su carpeta: se buscan sus partidas solas.') 24 152 ($W - 48) 18 (F 8.5) $Tenue | Out-Null
+  & $lbl (T 'Hacia') 24 178 200 20 (F 9 'fuerte') $Tenue | Out-Null
   $cbA = New-Object System.Windows.Forms.ComboBox; $cbA.DropDownStyle = 'DropDownList'; $cbA.FlatStyle = 'Flat'
-  $cbA.Location = New-Object System.Drawing.Point(24, 188); $cbA.Size = New-Object System.Drawing.Size(($W - 48), 28); $cbA.BackColor = $Tarjeta; $cbA.ForeColor = $Texto; $cbA.Font = F 10
+  $cbA.Location = New-Object System.Drawing.Point(24, 200); $cbA.Size = New-Object System.Drawing.Size(($W - 48), 28); $cbA.BackColor = $Tarjeta; $cbA.ForeColor = $Texto; $cbA.Font = F 10
   foreach ($id in $ids) { [void]$cbA.Items.Add((& $nombreCon $id)) }
   $d.Controls.Add($cbA)
   $iO = [Math]::Max(0, [array]::IndexOf($ids, $origen)); $cbDe.SelectedIndex = $iO
   $cbA.SelectedIndex = $(if ($iO -eq 0) { 1 } else { 0 })
-  $lblInfo = & $lbl '' 24 232 ($W - 48) 40 (F 9) $Tenue
+  $lblInfo = & $lbl '' 24 240 ($W - 48) 40 (F 9) $Tenue
   $script:tr = @{ dlg = $d; de = $cbDe; a = $cbA; ids = $ids; info = $lblInfo; otra = $null }
-  $cbDe.Add_SelectionChangeCommitted({
-    if ($script:tr.de.SelectedIndex -ne $script:tr.ids.Count) { $script:tr.otra = $null; $script:tr.info.Text = ''; return }
+  $script:tr.elegir = {
+    $script:tr.de.SelectedIndex = $script:tr.ids.Count
     try {
       $fb = New-Object System.Windows.Forms.FolderBrowserDialog
       $fb.Description = (T 'Elegí la carpeta del otro emulador (o su carpeta data, o la de saves)')
       # Un larp / LarpCity instalado aparte guarda las partidas en AppData: si existe, se abre ahí.
-      if (Test-Path -LiteralPath $DatosLarpAparte) { $fb.SelectedPath = $DatosLarpAparte }
+      $fb.SelectedPath = $(if (Test-Path -LiteralPath $DatosLarpAparte) { $DatosLarpAparte } else { $env:LOCALAPPDATA })
       if ($fb.ShowDialog($script:tr.dlg) -ne 'OK') { $script:tr.de.SelectedIndex = 0; return }
       $script:tr.info.Text = (T 'Buscando partidas…'); $script:tr.info.ForeColor = $Tenue; $script:tr.dlg.Cursor = 'WaitCursor'; $script:tr.info.Refresh()
       $sv = Buscar-Saves $fb.SelectedPath
@@ -1545,7 +1555,12 @@ function Ventana-Transferir($origen) {
       $script:tr.dlg.Cursor = 'Default'; $script:tr.otra = $null
       $script:tr.info.Text = ((T "No pude leer esa carpeta: {0}") -f $($_.Exception.Message)); $script:tr.info.ForeColor = $Naranja
     }
+  }
+  $cbDe.Add_SelectionChangeCommitted({
+    if ($script:tr.de.SelectedIndex -ne $script:tr.ids.Count) { $script:tr.otra = $null; $script:tr.info.Text = ''; return }
+    & $script:tr.elegir
   })
+  $btElegir.Add_Click({ & $script:tr.elegir })
   $yb = $H - 52
   $boton = { param($t, $x, $w, $color)
     $b = New-Object System.Windows.Forms.Button; $b.Text = $t; $b.Location = New-Object System.Drawing.Point($x, $yb); $b.Size = New-Object System.Drawing.Size($w, 36)

@@ -488,6 +488,17 @@ function Comando-Emu($id, $carpetaJuego, $exeJuego) {
       if ($val.console) { $antes += @('--console', $val.console) }
       elseif ($id -eq 'vodka') { $antes += @('--console', 'series-s') }   # lo que pone su launcher oficial si no elegís
       if ($id -eq 'vodka') { $a['LARP_SUBRENDER_WORKERS'] = '8' }          # ídem: su launcher siempre lo pasa (8 por defecto)
+      # VODKA en NVIDIA RTX 50 con driver 616-620: el compilador de NVIDIA se queda sin memoria (decenas de GB) armando el
+      # shader de sombras 191ecaed66eea3b1 de shader-replace, y el juego se traba al entrar al mundo. LarpCity lo resuelve
+      # (su error #249: usa una variante -Od o, si no la tiene, no reemplaza ese shader); VODKA no. Se hace lo mismo que
+      # LarpCity sin la variante: se le pasa una copia de shader-replace sin ese shader, y VODKA usa su traducción.
+      if ($id -eq 'vodka' -and (Driver-Blackwell-Sombra)) {
+        $orig = Join-Path $e.dir 'shader-replace'; $copia = Join-Path $e.dir 'shader-replace-lasvegas'
+        if (Test-Path $orig) {
+          & robocopy $orig $copia /MIR /XF '191ecaed66eea3b1.*' /NJH /NJS /NFL /NDL /NP | Out-Null
+          if (Test-Path $copia) { $a['LARP_SHADER_REPLACE'] = $copia }
+        }
+      }
       if ($val.stream_budget) { $antes += @('--stream-budget', $val.stream_budget) }
       if ($val.card_budget) { $antes += @('--card-budget', $val.card_budget) }
       if ($val.preload_threads) { $a['LARP_PRELOAD_THREADS'] = $val.preload_threads }
@@ -518,6 +529,20 @@ function Ventana-Propia($id) {
     'bogdy'   { [bool]($f['display_mode'] -and $f['display_mode'] -ne 'default') }
     default   { [bool](Valores-Arranque $id).display_mode }
   }
+}
+
+# Placa NVIDIA RTX 50 (Blackwell) con driver 616.xx a 620.xx: los que se quedan sin memoria compilando el shader de
+# sombras 191ecaed66eea3b1 (el rango es el de LarpCity, su error #249). El driver 32.0.16.1692 de Windows es el 616.92.
+function Driver-Blackwell-Sombra {
+  if ($null -ne $script:blackwellSombra) { return $script:blackwellSombra }
+  $script:blackwellSombra = $false
+  try {
+    foreach ($v in (Get-CimInstance Win32_VideoController -ErrorAction Stop | Where-Object { $_.Name -match 'NVIDIA.*RTX\s*50\d\d' })) {
+      $p = ([string]$v.DriverVersion).Split('.')
+      if ($p.Count -eq 4) { $n = [int]($p[2].Substring($p[2].Length - 1) + $p[3].PadLeft(4, '0')); if ($n -ge 61600 -and $n -lt 62100) { $script:blackwellSombra = $true } }
+    }
+  } catch {}
+  $script:blackwellSombra
 }
 
 # ---------- recomendado ----------
