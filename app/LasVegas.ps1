@@ -656,6 +656,7 @@ function Menu-Emulador($btn) {
   Item-Menu (T 'Abrir la carpeta del emulador') { Abrir-Carpeta (Sel).dir }
   Item-Menu ((T "Página oficial de {0}") -f $((Sel).nombre)) { Start-Process (Sel).web }
   if ((Sel).compila) { Item-Menu (T 'Importar un LarpCity ya instalado…') { Importar-Emulador } }
+  if ($script:sel -eq 'vodka' -and (Emu-Instalado $script:sel)) { Item-Menu (T 'Precargar shaders (antes de jugar)') { Precargar-Shaders } }
   if (Emu-Instalado $script:sel) { Menu-Versiones }
   if (Emu-Instalado $script:sel) { [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator)); Item-Menu (T 'Reparar instalación (bajar de nuevo)') { Correr-Instalador 'reparar' } }
   $menu.Show($btn, (Punto 0 ($btn.Height + 4)))
@@ -853,6 +854,9 @@ Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu pro
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.1.8'; fecha = '11/12/2026'; cambios = @(
+    (T 'VODKA: nuevo ⋯ → Precargar shaders, arma los shaders del juego antes de jugar (con 2 hilos).'),
+    (T 'VODKA corre con tope de memoria: si al armar shaders pide memoria sin parar, se cierra VODKA y no se cuelga la PC.')) }
   @{ v = 'v1.1.7'; fecha = '11/12/2026'; cambios = @(
     (T 'La ventana vuelve a su ancho de antes: las 5 tarjetas de emuladores van en 2 filas y las teclas al lado.'),
     (T 'Transferir partidas: elegir la carpeta de un larp ya no traba el launcher, y si existe se abre directo donde larp guarda las partidas.')) }
@@ -1205,6 +1209,12 @@ function Cambiar-Debug {
   Avisar $(if ($cfg.debug) { (T 'Debug prendido · se ve la consola al jugar') } else { (T 'Debug apagado') })
 }
 
+# ⋯ → Precargar shaders (solo VODKA, el único que trae "prepare-shaders").
+function Precargar-Shaders {
+  if (-not (Tiene-Juego)) { Elegir-Juego; return }
+  $r = [System.Windows.Forms.MessageBox]::Show((T "Arma los shaders del juego antes de jugar, así no los arma mientras jugás.`n`nTarda bastante y usa 2 hilos para no llenar la memoria. Si se corta, volvé a correrla: sigue desde donde quedó.`n`n¿Empiezo?"), 'Las Vegas', 'YesNo')
+  if ($r -eq 'Yes') { Abrir-Emulador -Precarga }
+}
 # Jugar: instala, pide la carpeta del juego o abre el emulador, según haga falta.
 function Accion-Principal {
   if (-not (Emu-Instalado $script:sel)) { Instalar-Elegido; return }
@@ -1217,10 +1227,15 @@ function Accion-Principal {
 }
 # Abre el emulador elegido como su paquete oficial (ver Comando-Emu en emulador.ps1), con sus opciones de arranque.
 # Lo que muestra se guarda siempre en su carpeta logs (lasvegas-*.log, los últimos 15). Con Debug se ve la consola.
-function Abrir-Emulador {
+# Con -Precarga (solo VODKA): en vez de jugar corre su "prepare-shaders --pipelines" con 2 hilos y deja armada la caché de shaders.
+# VODKA va siempre con tope de memoria (tope-memoria.ps1): si al armar shaders pide memoria sin parar, se cierra él y no la PC.
+function Abrir-Emulador([switch]$Precarga) {
   $em = Sel
   if (Get-Process -Name $em.proceso -ErrorAction SilentlyContinue) { Mensaje ((T "{0} ya está abierto.") -f $($em.nombre)); return }
   $cm = Comando-Emu $em.id $cfg.juego (Exe-Del-Juego)
+  if ($Precarga) { $cm.argumentos = @('prepare-shaders', '--pipelines', '--jobs', '2') }
+  $conTope = ($em.id -eq 'vodka')
+  $verConsola = $cfg.debug -or $Precarga
   $dl = $em.logs; New-Item -ItemType Directory -Force $dl | Out-Null
   Get-ChildItem $dl -Filter 'lasvegas-*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -Skip 14 | Remove-Item -Force -ErrorAction SilentlyContinue
   $log = Join-Path $dl ('lasvegas-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
@@ -1230,6 +1245,7 @@ function Abrir-Emulador {
   $lineas += "Set-Location $(& $q $(if ($cm.wd) { $cm.wd } else { $em.dir }))"
   $lineas += "Write-Host 'Las Vegas · $($em.nombre) $(Emu-Version $em.id) · registro: $($log -replace "'", "''")' -ForegroundColor Magenta"
   if ($cm.tipo -eq 'exe') {
+    if ($conTope) { $lineas += ". $(& $q (Join-Path $App 'tope-memoria.ps1'))"; $lineas += "Poner-Tope | $guardar" }
     $lineas += 'Get-ChildItem env:LARP_* | ForEach-Object { Remove-Item "env:$($_.Name)" }'
     foreach ($n in $cm.ajustes.Keys) { $lineas += "Set-Item 'Env:$n' $(& $q $cm.ajustes[$n])" }
     # Se abre directo (sin cmd /c): cmd cortaba las rutas con símbolos como & ( ) ! % y el emulador salía con código 1.
@@ -1243,14 +1259,16 @@ function Abrir-Emulador {
     $lineas += '$c = $LASTEXITCODE'
   }
   $lineas += "Add-Content -LiteralPath $(& $q $log) -Value ('--- terminó con código {0} (0x{0:X8})' -f `$c) -Encoding UTF8"
-  if ($cfg.debug) { $lineas += "Write-Host ''; Write-Host ('Terminó con código {0} (0x{0:X8}). El registro quedó guardado.' -f `$c) -ForegroundColor Yellow; Read-Host 'Enter para cerrar'" }
+  if ($Precarga) { $lineas += "Write-Host ''; Write-Host $(& $q (T 'Precarga terminada. Si se cortó antes de tiempo, volvé a correrla: sigue desde donde quedó.')) -ForegroundColor Yellow; Read-Host $(& $q (T 'Enter para cerrar'))" }
+  elseif ($cfg.debug) { $lineas += "Write-Host ''; Write-Host ('Terminó con código {0} (0x{0:X8}). El registro quedó guardado.' -f `$c) -ForegroundColor Yellow; Read-Host 'Enter para cerrar'" }
   $tmp = Join-Path $Datos 'tmp'; New-Item -ItemType Directory -Force $tmp | Out-Null
   $ps = Join-Path $tmp 'abrir.ps1'
   [IO.File]::WriteAllText($ps, ($lineas -join "`r`n"), (New-Object System.Text.UTF8Encoding $true))
   $antes = @(Get-Process -Name $em.proceso -ErrorAction SilentlyContinue | ForEach-Object Id)
-  Start-Process powershell -WindowStyle $(if ($cfg.debug) { 'Normal' } else { 'Hidden' }) -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $ps + '"'))
+  Start-Process powershell -WindowStyle $(if ($verConsola) { 'Normal' } else { 'Hidden' }) -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $ps + '"'))
   $proc = $null
   for ($k = 0; $k -lt 150 -and -not $proc; $k++) { Start-Sleep -Milliseconds 100; [System.Windows.Forms.Application]::DoEvents(); $proc = Get-Process -Name $em.proceso -ErrorAction SilentlyContinue | Where-Object { $_.Id -notin $antes } | Select-Object -First 1 }
+  if ($Precarga) { if ($proc) { Avisar ((T "{0}: precargando shaders (mirá la consola)") -f $($em.nombre)) } else { Avisar ((T "{0} no arrancó: mirá el registro (menú ⋯ → Ver registros)") -f $($em.nombre)) $Naranja }; return }
   if ($proc -and $cfg.pantallaCompleta -and -not (Ventana-Propia $em.id)) {
     Start-Process powershell -WindowStyle Hidden -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $App 'pantalla-completa.ps1') + '"'), '-Id', $proc.Id)
   }
