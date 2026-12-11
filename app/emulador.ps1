@@ -101,8 +101,12 @@ function Emu($id) { $Emuladores[$id] }
 # ---------- la PC ----------
 # La placa de video real (la de más memoria, sin monitores virtuales ni el adaptador básico de Windows).
 $PlacaVideo = try {
+  $vram = @{}
+  Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0*' -ErrorAction SilentlyContinue |
+    ForEach-Object { $m = $_.'HardwareInformation.qwMemorySize'; if ($m -and $_.DriverDesc) { $vram[$_.DriverDesc] = [uint64]$m } }
+
   (Get-CimInstance Win32_VideoController -ErrorAction Stop | Where-Object { $_.Name -match 'NVIDIA|AMD|Radeon|Intel.*Arc' -and $_.Name -notmatch 'Virtual|Basic|Remote|Parsec|Indirect|Mirror' } |
-    Sort-Object { [uint64]$_.AdapterRAM } -Descending | Select-Object -First 1).Name
+    Sort-Object { if ($vram.ContainsKey($_.Name)) { $vram[$_.Name] } else { [uint64]$_.AdapterRAM } } -Descending | Select-Object -First 1).Name
 } catch { $null }
 $Marca = if ($PlacaVideo -match 'AMD|Radeon') { 'amd' } elseif ($PlacaVideo -match 'NVIDIA') { 'nvidia' } elseif ($PlacaVideo -match 'Intel') { 'intel' } else { '' }
 # Memoria de video (GB) y frecuencia del monitor, para lo recomendado.
