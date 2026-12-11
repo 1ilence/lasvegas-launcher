@@ -668,7 +668,7 @@ function Menu-Versiones {
   $dd = $sub.DropDown; $dd.BackColor = $menu.BackColor; $dd.ForeColor = $Texto; $dd.Font = $menu.Font
   try { $dd.Renderer = $menu.Renderer } catch {}
   try { $dd.ShowImageMargin = $false; $dd.ShowCheckMargin = $true } catch {}
-  $it = $sub.DropDownItems.Add('Siempre la última'); $it.ForeColor = $Texto; $it.Checked = -not $elegida
+  $it = $sub.DropDownItems.Add((T 'Siempre la última')); $it.ForeColor = $Texto; $it.Checked = -not $elegida
   $it.Add_Click({ Elegir-Version '' }) | Out-Null
   [void]$sub.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator))
   if (-not $script:listaVersiones.ContainsKey($id)) {
@@ -851,6 +851,8 @@ Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu pro
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.1.6'; fecha = '10/12/2026'; cambios = @(
+    (T 'Inglés: traducidos los textos que faltaban (modo de ventana, menú de versiones y la guía de Online).')) }
   @{ v = 'v1.1.5'; fecha = '10/12/2026'; cambios = @(
     (T 'Las Vegas ahora está en inglés (por defecto) y en español: el idioma se elige en Ajustes y queda guardado.'),
     (T 'Arreglado: el juego no arrancaba (código 1) si la carpeta del juego tenía espacios o símbolos como & ( ) !.')) }

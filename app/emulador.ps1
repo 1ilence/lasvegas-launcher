@@ -29,10 +29,11 @@ if ($Idioma -eq 'en') {
     Add-Type -AssemblyName System.Web.Extensions
     $js = New-Object System.Web.Script.Serialization.JavaScriptSerializer; $js.MaxJsonLength = 16MB
     $d = $js.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'idioma-en.json'), [Text.Encoding]::UTF8))
-    foreach ($k in $d.Keys) { $TextosEn[[string]$k] = [string]$d[$k] }
+    foreach ($k in $d.Keys) { $TextosEn[([string]$k).Replace("`r`n", "`n")] = [string]$d[$k] }
   } catch {}
 }
-function T([string]$s) { $r = $null; if ($TextosEn.TryGetValue($s, [ref]$r)) { $r } else { $s } }
+# Los saltos de línea se comparan como `n: el archivo puede llegar con CRLF o LF según cómo se bajó.
+function T([string]$s) { $r = $null; if ($TextosEn.TryGetValue($s.Replace("`r`n", "`n"), [ref]$r)) { $r } else { $s } }
 . (Join-Path $PSScriptRoot 'compilar.ps1')   # LarpCity se compila del código (larpcity/larp): toolchain y build
 # Los textos en español de las opciones (los de LarpCity: los otros dos son variantes y usan las mismas claves).
 $EsJsonUrl = 'https://git.larpcity.xyz/larpcity/larp/raw/branch/main/locales/es.json'
@@ -364,9 +365,9 @@ function Opciones-Arranque($id) {
       @{ id = 'pipeline_wait'; t = (T 'Espera por shaders nuevos'); def = '0'
          n = (T 'Cuántos ms por cuadro espera un shader nuevo mientras jugás. 8 saca tirones al manejar, pero algunos efectos pueden tardar en aparecer.')
          v = [ordered]@{ '0' = (T 'Sin límite (espera lo necesario)'); '4' = '4 ms'; '8' = (T '8 ms (menos tirones)') } }
-      @{ id = 'display_mode'; t = 'Modo de ventana'; def = ''
+      @{ id = 'display_mode'; t = (T 'Modo de ventana'); def = ''
          n = (T 'Ventana, pantalla completa sin bordes o pantalla completa exclusiva. Alt+Intro lo cambia mientras jugás.')
-         v = [ordered]@{ '' = (T 'El del F10 (si no, ventana)'); 'windowed' = (T 'Ventana'); 'borderless' = 'Pantalla completa sin bordes'; 'fullscreen' = (T 'Pantalla completa exclusiva') } }
+         v = [ordered]@{ '' = (T 'El del F10 (si no, ventana)'); 'windowed' = (T 'Ventana'); 'borderless' = (T 'Pantalla completa sin bordes'); 'fullscreen' = (T 'Pantalla completa exclusiva') } }
       @{ id = 'refresh'; t = (T 'Hz en pantalla completa exclusiva'); def = ''
          n = (T 'La frecuencia del monitor con "Pantalla completa exclusiva". En los otros modos queda la del escritorio.')
          v = [ordered]@{ '' = (T 'La del escritorio'); '60' = '60 Hz'; '120' = '120 Hz'; '144' = '144 Hz'; '165' = '165 Hz'; '240' = '240 Hz' } }

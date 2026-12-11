@@ -6,7 +6,7 @@ P: Which one do I choose?
 R: On Home, click the emulator's card: the cover switches to it, and Play, Options and Install apply to that one. LarpCity runs on NVIDIA and AMD; larp-amd is tuned for AMD Radeon and also runs on NVIDIA; VIctory Bogdy is for AMD Radeon RX 6000 or newer. You can have all three installed: each one keeps its saves separately.
 
 P: Does it include the game?
-R: No. Neither Las Vegas nor the emulators include the game or any game files: you need your own copy. Any "GTA 6 PC" download (ZIP, torrent, repack, launcher, patch sent privately) is a scam or has viruses.
+R: No. Neither Las Vegas nor the emulators include the game or any game files: you need your own copy. Any download that claims to include the game (ZIP, torrent, repack, launcher, patch sent privately) is a scam or has viruses.
 
 P: Where does it download the emulators from? Is it safe?
 R: From each one's official GitHub page (github.com/larpcity/larp, github.com/iceboerg00/larp-amd and github.com/ByBogdy/victory-bogdy), the latest published version. Before installing, it compares the file's SHA256 fingerprint with the one GitHub publishes: if it doesn't match, it isn't used.

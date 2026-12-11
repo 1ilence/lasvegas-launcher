@@ -422,5 +422,9 @@
  "EMULADOR": "EMULATOR",
  "TRANSFERIR PARTIDAS": "TRANSFER SAVES",
  "Las Vegas ahora está en inglés (por defecto) y en español: el idioma se elige en Ajustes y queda guardado.": "Las Vegas is now in English (default) and Spanish: choose the language in Settings and it's remembered.",
- "Arreglado: el juego no arrancaba (código 1) si la carpeta del juego tenía espacios o símbolos como & ( ) !.": "Fixed: the game didn't start (code 1) if the game folder had spaces or symbols like & ( ) !."
+ "Arreglado: el juego no arrancaba (código 1) si la carpeta del juego tenía espacios o símbolos como & ( ) !.": "Fixed: the game didn't start (code 1) if the game folder had spaces or symbols like & ( ) !.",
+ "Modo de ventana": "Window mode",
+ "Pantalla completa sin bordes": "Borderless fullscreen",
+ "Siempre la última": "Always the latest",
+ "Inglés: traducidos los textos que faltaban (modo de ventana, menú de versiones y la guía de Online).": "English: translated the missing texts (window mode, versions menu and the Online guide)."
 }

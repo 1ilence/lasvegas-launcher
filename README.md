@@ -2,7 +2,7 @@
 
 **El lanzador de 1lence.** Instala y abre los emuladores de Xbox Series para jugar en PC, con las opciones correctas para tu placa: [LarpCity](https://github.com/larpcity/larp) (el que recomienda él), [larp-amd](https://github.com/iceboerg00/larp-amd) y [VIctory Bogdy](https://github.com/ByBogdy/victory-bogdy), los 3 primeros de PortWatch. Más adelante: el online, **Las Vegas RP**.
 
-> ⚠️ Las Vegas **no incluye ningún juego ni archivos de juegos**: necesitás tu propia copia. Cualquier "GTA 6 PC" para bajar (ZIP, torrent, repack, parche por privado) es trampa o trae virus.
+> ⚠️ Las Vegas **no incluye ningún juego ni archivos de juegos**: necesitás tu propia copia. Cualquier descarga que diga traer el juego (ZIP, torrent, repack, parche por privado) es trampa o trae virus.
 
 ## Descargar
 
