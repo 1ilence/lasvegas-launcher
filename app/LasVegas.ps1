@@ -938,6 +938,8 @@ Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu pro
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.3.2'; fecha = '11/12/2026'; cambios = @(
+    (T 'Con la escala de Windows en 125% o 150% (o en 1440p con DSR), la ventana ya no queda más grande que su contenido: mantiene su tamaño y se abre centrada.')) }
   @{ v = 'v1.3.1'; fecha = '11/12/2026'; cambios = @(
     (T 'VODKA: nuevo ⋯ → Importar la caché de un VODKA ya instalado. Trae los shaders y pipelines que ya armó tu VODKA (si es la misma versión) y no se arman de nuevo.')) }
   @{ v = 'v1.3.0'; fecha = '11/12/2026'; cambios = @(
@@ -1868,10 +1870,17 @@ $timerSil.Add_Tick({ if (-not $script:pedidos.sil -and -not $script:pedidos.sil2
 $timerEstado = New-Object System.Windows.Forms.Timer; $timerEstado.Interval = 4000
 $timerEstado.Add_Tick({ if ($f.ContainsFocus) { Refrescar } })
 $f.Add_Activated({ Refrescar })
+# Con escala de Windows (125%, 150%) o al pasar a otro monitor, Windows agranda la ventana pero el contenido está
+# en píxeles fijos y quedaba chiquito en un rincón: la ventana vuelve siempre a su tamaño.
+$f.Add_Resize({ if ($f.WindowState -eq 'Normal' -and ($f.ClientSize.Width -ne $AnchoV -or $f.ClientSize.Height -ne $AltoV)) { $f.ClientSize = Tam $AnchoV $AltoV } })
 $f.Add_Shown({
   # El .cmd abre PowerShell oculto, así que la ventana no recibe foco sola: la traigo al frente.
   $f.WindowState = 'Normal'
   [Win.Api]::ShowWindow($f.Handle, 9) | Out-Null   # SW_RESTORE
+  # Tamaño fijo y centrada en su monitor (con escala de Windows, el ajuste de tamaño la corría de lugar).
+  $f.ClientSize = Tam $AnchoV $AltoV
+  $ar = [System.Windows.Forms.Screen]::FromPoint([System.Windows.Forms.Cursor]::Position).WorkingArea
+  $f.Location = Punto ($ar.X + [int](($ar.Width - $f.Width) / 2)) ($ar.Y + [int](($ar.Height - $f.Height) / 2))
   $f.TopMost = $true; $f.TopMost = $false
   $f.Activate(); $f.BringToFront()
   [Win.Api]::SetForegroundWindow($f.Handle) | Out-Null
