@@ -44,8 +44,14 @@ $EsJsonUrl = 'https://git.larpcity.xyz/larpcity/larp/raw/branch/main/locales/es.
 # carpeta: dentro de emulador\ · zip: carpeta raíz dentro del zip ('' = sin carpeta) · exe y dll: para saber si está
 # instalado · proceso: nombre del proceso del juego · menu: la tecla de opciones del juego · placas: para qué placas es.
 $Emuladores = [ordered]@{
+  # precarga (⋯ → Precargar shaders, como el launcher viejo), lo que trae cada uno:
+  #   'preload'         LarpCity y MiniXS: LARP_PRELOAD=1 abre el juego, arma los shaders y pipelines que usaron las partidas
+  #                     anteriores, los guarda y se cierra solo (hace falta haber jugado una vez).
+  #   'prepare-shaders' VODKA: "vodka.exe prepare-shaders --pipelines", sin abrir el juego.
+  #   'prepare-ps1'     VIctory Bogdy: su scripts\PREPARE_AMD.ps1, sin abrir el juego (hace falta haber jugado una vez).
+  #   larp-amd no trae precarga: arma todo en el primer arranque.
   larpcity = @{ id = 'larpcity'; nombre = 'LarpCity'; repo = 'larpcity/larp'; web = 'https://git.larpcity.xyz/larpcity/larp'; carpeta = 'larpcity'; zip = 'Larp'; compila = $true
-    exe = 'src\target\release\larp.exe'; dll = 'src\target\release\D3D12\D3D12Core.dll'; proceso = 'larp'; menu = 'F10'; placas = @('nvidia', 'amd'); recomendado = $true; tags = @('NVIDIA', 'AMD', 'Windows')
+    precarga = 'preload'; exe = 'src\target\release\larp.exe'; dll = 'src\target\release\D3D12\D3D12Core.dll'; proceso = 'larp'; menu = 'F10'; placas = @('nvidia', 'amd'); recomendado = $true; tags = @('NVIDIA', 'AMD', 'Windows')
     para = (T 'NVIDIA y AMD'); detalle = (T 'Xbox Series en tu PC  ·  NVIDIA y AMD  ·  no trae el juego')
     tarjeta = (T 'El recomendado: el más completo y probado')
     fuente = 'crates/larp-game/src/settings.rs'
@@ -57,7 +63,7 @@ $Emuladores = [ordered]@{
     fuente = 'crates/larp-game/src/settings.rs'
     teclas = @(@('F10', (T 'Menú de opciones')), @('F9', (T 'Panel de rendimiento')), @((T 'Alt + Intro'), (T 'Pantalla completa'))) }
   bogdy = @{ id = 'bogdy'; nombre = 'VIctory Bogdy'; repo = 'ByBogdy/victory-bogdy'; carpeta = 'victory-bogdy'; zip = ''
-    exe = 'victory-amd.exe'; dll = 'D3D12\D3D12Core.dll'; proceso = 'victory-amd'; menu = 'F1'; placas = @('amd'); tags = @('AMD RX 6000+', 'Windows')
+    precarga = 'prepare-ps1'; exe = 'victory-amd.exe'; dll = 'D3D12\D3D12Core.dll'; proceso = 'victory-amd'; menu = 'F1'; placas = @('amd'); tags = @('AMD RX 6000+', 'Windows')
     para = (T 'AMD Radeon RX 6000 o más nueva'); detalle = (T 'Hecho para AMD Ryzen y Radeon (RX 6000 o más nueva)  ·  no trae el juego')
     tarjeta = (T 'Para AMD Radeon RX 6000 o más nueva')
     fuente = 'crates/bogdy-game/src/settings.rs'
@@ -65,7 +71,7 @@ $Emuladores = [ordered]@{
   # MiniXS y VODKA: derivados de LarpCity que publican el exe listo. Se abren igual que LarpCity (run ... --execute).
   minixs = @{ id = 'minixs'; nombre = 'MiniXS'; repo = 'Androtim/MiniXS'; carpeta = 'minixs'; zip = ''
     teclaPanel = 'F3'; sinArranque = @('refresh')   # su código no tiene LARP_DISPLAY_REFRESH
-    exe = 'MiniXS.exe'; dll = 'D3D12\D3D12Core.dll'; proceso = 'MiniXS'; menu = 'F10'; placas = @('nvidia', 'amd'); tags = @('NVIDIA', 'AMD', 'Windows')
+    precarga = 'preload'; exe = 'MiniXS.exe'; dll = 'D3D12\D3D12Core.dll'; proceso = 'MiniXS'; menu = 'F10'; placas = @('nvidia', 'amd'); tags = @('NVIDIA', 'AMD', 'Windows')
     para = (T 'NVIDIA y AMD'); detalle = (T 'Variante de larp que usa la menor RAM y memoria de video  ·  NVIDIA y AMD  ·  no trae el juego')
     tarjeta = (T 'Variante que gasta menos RAM y memoria de video')
     fuente = 'crates/larp-game/src/settings.rs'
@@ -396,10 +402,18 @@ function Opciones-Arranque($id) {
          v = [ordered]@{ '' = (T 'Lo del F10'); '1' = (T 'Sí'); '0' = (T 'No') } }
       @{ id = 'mods'; t = (T 'Mods (carpeta mods)'); def = '1'
          n = (T 'Carga los .dll y .asi de la carpeta mods del emulador. Si algo se cierra raro, probá sin mods.')
-         v = [ordered]@{ '1' = (T 'Cargar'); '0' = (T 'No cargar') } } ) | ForEach-Object {
+         v = [ordered]@{ '1' = (T 'Cargar'); '0' = (T 'No cargar') } }
+      # Solo VODKA (LARP_LAZY_PIPELINES). "Todos antes de jugar" arma en el menú los ~80.000 pipelines de su lista (cache\pipelines),
+      # como su launcher oficial, pero con 32 GB de RAM llena la memoria y se cierra (su error #244). Por eso va "Solo los que usa".
+      @{ id = 'pipelines_lazy'; solo = 'vodka'; t = (T 'Pipelines del juego'); def = '1'
+         n = (T 'Todos antes de jugar: mientras está el menú arma todos los pipelines que el juego usó en partidas anteriores (unos 80.000). Con 32 GB de RAM o menos se queda sin memoria y se cierra. Solo los que usa: no precarga nada, los arma cuando aparecen y quedan guardados.')
+         v = [ordered]@{ '0' = (T 'Todos antes de jugar'); '1' = (T 'Solo los que usa') } } ) | ForEach-Object {
+        if ($_.solo -and $_.solo -ne $id) { return }
         # MiniXS y VODKA usan esta misma lista (son derivados de LarpCity), sin las que su código no tiene.
         if (@((Emu $id).sinArranque) -contains $_.id) { return }
         if ($_.id -eq 'perf_overlay' -and (Emu $id).teclaPanel) { $_ = $_.Clone(); $_.t = ((T "Panel de rendimiento ({0})") -f $((Emu $id).teclaPanel)) }
+        # VODKA: como su launcher oficial, sin elegir va en Series S (con Series X se queda sin RAM armando pipelines en 32 GB).
+        if ($_.id -eq 'console' -and $id -eq 'vodka') { $_ = $_.Clone(); $_.v = [ordered]@{ '' = (T 'Series S (la de su launcher)'); 'series-x' = (T 'Series X'); 'series-s' = (T 'Series S, más liviana') } }
         $_ } }
   }
 }
@@ -472,6 +486,8 @@ function Comando-Emu($id, $carpetaJuego, $exeJuego) {
       if ($e.compila -and (Larp-Compilado $e)) { $sr = Join-Path $e.src 'target\shader-replace'; if (Test-Path $sr) { $a['LARP_SHADER_REPLACE'] = $sr } }
       $antes = @()
       if ($val.console) { $antes += @('--console', $val.console) }
+      elseif ($id -eq 'vodka') { $antes += @('--console', 'series-s') }   # lo que pone su launcher oficial si no elegís
+      if ($id -eq 'vodka') { $a['LARP_SUBRENDER_WORKERS'] = '8' }          # ídem: su launcher siempre lo pasa (8 por defecto)
       if ($val.stream_budget) { $antes += @('--stream-budget', $val.stream_budget) }
       if ($val.card_budget) { $antes += @('--card-budget', $val.card_budget) }
       if ($val.preload_threads) { $a['LARP_PRELOAD_THREADS'] = $val.preload_threads }
@@ -488,6 +504,7 @@ function Comando-Emu($id, $carpetaJuego, $exeJuego) {
       if ($val.prompts) { $a['LARP_PROMPTS'] = $(if ($val.prompts -eq 'teclas') { 'keys' } else { $val.prompts }) }
       if ($val.ds_triggers) { $a['LARP_DS_TRIGGERS'] = $val.ds_triggers }
       if ($val.mods -eq '0') { $a['LARP_NO_MODS'] = '1' }
+      if ($val.pipelines_lazy -eq '1') { $a['LARP_LAZY_PIPELINES'] = '1' }
       $argumentos = @('run', ('"' + $exeJuego + '"'), '--execute') + $antes
       return @{ tipo = 'exe'; exe = $exeEmu; argumentos = $argumentos; ajustes = $a; wd = $rel }
     }

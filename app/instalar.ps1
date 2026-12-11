@@ -189,6 +189,12 @@ try {
   Emu-Bajar-Fuente $Emu $rel.tag
   Set-Content $e.version "$($rel.tag)|$(if ($Marca) { $Marca } else { 'nvidia' })|$tipo|$((Get-Date).ToString('yyyy-MM-dd HH:mm'))" -Encoding UTF8
   if (-not (Emu-Instalado $Emu)) { throw ((T "el paquete se descomprimió pero falta {0} o D3D12Core.dll") -f $($e.exe)) }
+  # VODKA: la misma configuración gráfica de ilen que LarpCity (sus valores, con las claves de VODKA) si todavía no hay settings.ini.
+  $cfgVodka = Join-Path $App 'config-vodka.ini'
+  if ($Emu -eq 'vodka' -and (Test-Path $cfgVodka) -and -not (Test-Path $e.ini)) {
+    New-Item -ItemType Directory -Force (Split-Path $e.ini) | Out-Null; Copy-Item $cfgVodka $e.ini -Force
+    Write-Host (T '  • Configuración de ilen puesta por defecto.')
+  }
   Bien "$($e.nombre) $($rel.tag) listo en la carpeta emulador\$($e.carpeta)."
   if ($rel.notas -match '(?i)cache[^\n]{0,40}\bFULL\b|translates every shader|shaders? (again|de nuevo)') { Write-Host (T '  ! Esta versión vuelve a armar los shaders: el primer arranque tarda. Dejalo terminar.') -ForegroundColor Yellow }
   Fin $true (T 'Listo. Volvé a Las Vegas para jugar.')} catch {

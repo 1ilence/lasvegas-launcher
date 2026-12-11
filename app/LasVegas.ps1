@@ -397,7 +397,17 @@ function Boton($t, $x, $y, $w, $h, $color, $accion, $vista, $estilo = 'lleno', $
   $b.Tag = @{ texto = $t; color = $color; estilo = $estilo; fondo = $fondo; hover = $false; abajo = $false; apagado = $false; font = $(if ($font) { $font } else { F 10.5 'fuerte' }) }
   $b.Add_Paint({
     param($s, $e); $g = $e.Graphics; Suavizar $g; $st = $s.Tag
-    $r = Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1); $p = RutaRedonda $r 10
+    # margen: lugar alrededor del botón para el brillo (se pinta con el mismo degradé de la barra lateral, sin que se note el panel).
+    $m = [float]$(if ($st.margen) { $st.margen } else { 0 })
+    if ($m) { $g.FillRectangle((New-Object System.Drawing.Drawing2D.LinearGradientBrush((Rect (-$s.Left) (-$s.Top) $LAT $AltoV), (C 20 14 42), $Lateral, 90.0)), 0, 0, $s.Width, $s.Height) }
+    $r = Rect (0.5 + $m) (0.5 + $m) ($s.Width - 1 - 2 * $m) ($s.Height - 1 - 2 * $m); $p = RutaRedonda $r 10
+    # brillo: contorno que late y partículas que salen del borde (versión nueva del launcher).
+    if ($st.brillo) {
+      $lat = [Math]::Abs(20 - $st.fase) / 20.0
+      for ($k = [int]$m; $k -ge 1; $k--) { $g.DrawPath((New-Object System.Drawing.Pen((C 200 160 255 ([int]((45 + 75 * $lat) / $k))), (2 * $k))), $p) }
+      $g.DrawPath((New-Object System.Drawing.Pen((C 245 235 255 ([int](185 + 70 * $lat))), 2)), $p)
+      foreach ($q in $st.parts) { $g.FillEllipse((Pinc (C 250 240 255 ([int]([Math]::Min(255, 60 + $q.vida * 14))))), [float]$q.x, [float]$q.y, [float]$q.t, [float]$q.t) }
+    }
     $gdi = $true
     if ($st.apagado) {
       $c = if ($st.estilo -eq 'vidrio') { C 255 255 255 40 } else { C 30 25 52 }
@@ -580,7 +590,6 @@ function Boton-Red($id, $x) {
 }
 $xr = 20; foreach ($id in $Redes.Keys) { Boton-Red $id $xr; $xr += 46 }
 # Aviso de versión nueva de Las Vegas (aparece solo si hay).
-$btnNuevaSil = Boton (T 'Nueva versión de Las Vegas') 14 470 192 34 $Violeta { Ventana-Lanzador } $null 'lleno' $Lateral (F 9 'fuerte'); $btnNuevaSil.Visible = $false
 # Estado rápido abajo de la barra.
 Etiqueta (T 'JUEGO') 24 534 180 16 (F 7.5 'fuerte') $Tenue $null $Lateral | Out-Null
 $lblJuegoLat = Boton (T 'Elegir carpeta') 22 550 184 32 $Lila { Elegir-Juego } $null 'fantasma' $Lateral (F 9 'fuerte')
@@ -657,7 +666,7 @@ function Menu-Emulador($btn) {
   Item-Menu (T 'Abrir la carpeta del emulador') { Abrir-Carpeta (Sel).dir }
   Item-Menu ((T "Página oficial de {0}") -f $((Sel).nombre)) { Start-Process (Sel).web }
   if ((Sel).compila) { Item-Menu (T 'Importar un LarpCity ya instalado…') { Importar-Emulador } }
-  if ($script:sel -eq 'vodka' -and (Emu-Instalado $script:sel)) { Item-Menu (T 'Precargar shaders (antes de jugar)') { Precargar-Shaders } }
+  if ((Sel).precarga -and (Emu-Instalado $script:sel)) { Item-Menu (T 'Precargar shaders (antes de jugar)') { Precargar-Shaders } }
   if (Emu-Instalado $script:sel) { Menu-Versiones }
   if (Emu-Instalado $script:sel) { [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator)); Item-Menu (T 'Reparar instalación (bajar de nuevo)') { Correr-Instalador 'reparar' } }
   $menu.Show($btn, (Punto 0 ($btn.Height + 4)))
@@ -773,67 +782,99 @@ function Unirse-Online {
   if (-not (Online-Instalado)) { Mensaje (T 'Primero instalá el modo online (botón "Instalar online").'); return }
   if (-not (Tiene-Juego)) { Elegir-Juego; return }
   Preconfig-Online
-  Avisar ((T "Abriendo el juego para unirte a {0}… cuando cargue: F7 → Online → Join Server → Enter.") -f $ServerLasVegasRP) $Lila
+  Avisar (T "Abriendo el juego para unirte al server… cuando cargue: F7 → Online → Join Server → Enter.") $Lila
   Abrir-Emulador
 }
 function Ventana-Online {
   $d = New-Object System.Windows.Forms.Form
   $d.Text = (T 'Online · Las Vegas RP'); $d.StartPosition = 'CenterScreen'; $d.FormBorderStyle = 'FixedDialog'
-  $d.MaximizeBox = $false; $d.MinimizeBox = $false; $d.ShowInTaskbar = $false; $d.ClientSize = New-Object System.Drawing.Size(540, 486)
+  $d.MaximizeBox = $false; $d.MinimizeBox = $false; $d.ShowInTaskbar = $false; $d.AutoScaleMode = 'None'
   $d.BackColor = $Fondo; $d.ForeColor = $Texto; $d.Font = F 9.5
+  try { $d.Icon = $f.Icon } catch {}
   $d.Add_HandleCreated({ $v = 1; [Win.Api]::DwmSetWindowAttribute($this.Handle, 20, [ref]$v, 4) | Out-Null })
-  $lbl = { param($t, $x, $yy, $w, $h, $font, $color)
+  $W = 560; $AW = $W - 48
+  $lbl = { param($t, $x, $yy, $w, $h, $font, $color, $padre = $d, $fondo = $Fondo)
     $l = New-Object System.Windows.Forms.Label; $l.Text = $t; $l.Location = New-Object System.Drawing.Point([int]$x, [int]$yy); $l.Size = New-Object System.Drawing.Size([int]$w, [int]$h)
-    $l.Font = $font; $l.ForeColor = $color; $l.BackColor = $Fondo; $l.UseMnemonic = $false; $d.Controls.Add($l); $l }
+    $l.Font = $font; $l.ForeColor = $color; $l.BackColor = $fondo; $l.UseMnemonic = $false; $padre.Controls.Add($l); $l }
   $btnD = { param($t, $x, $yy, $w, $h, $color, $lleno, $accion)
-    $b = New-Object System.Windows.Forms.Panel; $b.Location = New-Object System.Drawing.Point([int]$x, [int]$yy); $b.Size = New-Object System.Drawing.Size([int]$w, [int]$h); $b.BackColor = $Fondo; $b.Cursor = 'Hand'
-    $b.Tag = @{ t = $t; color = $color; lleno = [bool]$lleno; hover = $false; font = (F 10 'fuerte') }
-    $b.Add_Paint({ param($s, $e); $g = $e.Graphics; Suavizar $g; $st = $s.Tag; $r = RutaRedonda (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 9
+    $b = New-Object System.Windows.Forms.Panel; $b.Location = New-Object System.Drawing.Point([int]$x, [int]$yy); $b.Size = New-Object System.Drawing.Size([int]$w, [int]$h); $b.BackColor = $Fondo; $b.Cursor = 'Hand'; DobleBuffer $b
+    $b.Tag = @{ t = $t; color = $color; lleno = [bool]$lleno; hover = $false; font = (F 10.5 'fuerte') }
+    $b.Add_Paint({ param($s, $e); $g = $e.Graphics; Suavizar $g; $st = $s.Tag; $r = RutaRedonda (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 10
       if ($st.lleno) { $c = if ($st.hover) { Mezclar $st.color 16 } else { $st.color }; $g.FillPath((Pinc $c), $r); $tc = $Blanco }
-      else { $c = if ($st.hover) { $Hover } else { $Tarjeta }; $g.FillPath((Pinc $c), $r); $g.DrawPath((New-Object System.Drawing.Pen($(if ($st.hover) { $st.color } else { $Borde }), 1.4)), $r); $tc = if ($st.hover) { $Texto } else { $st.color } }
-      [System.Windows.Forms.TextRenderer]::DrawText($g, $st.t, $st.font, (New-Object System.Drawing.Rectangle(0, 0, $s.Width, $s.Height)), $tc, [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, SingleLine, EndEllipsis') })
+      else { $c = if ($st.hover) { $Hover } else { $Tarjeta }; $g.FillPath((Pinc $c), $r); $g.DrawPath((New-Object System.Drawing.Pen($(if ($st.hover) { $Violeta } else { Mezclar $Borde 22 }), 1.4)), $r); $tc = if ($st.hover) { $Texto } else { $st.color } }
+      [System.Windows.Forms.TextRenderer]::DrawText($g, $st.t, $st.font, (New-Object System.Drawing.Rectangle(0, 0, $s.Width, $s.Height)), $tc, $c, [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, SingleLine, EndEllipsis') })
     $b.Add_MouseEnter({ $this.Tag.hover = $true; $this.Invalidate() }); $b.Add_MouseLeave({ $this.Tag.hover = $false; $this.Invalidate() })
     $b.Add_Click($accion); $d.Controls.Add($b); $b }
+  # Tarjeta: panel redondeado con borde, como las del inicio.
+  $caja = { param($x, $yy, $w, $h)
+    $c = New-Object System.Windows.Forms.Panel; $c.Location = New-Object System.Drawing.Point([int]$x, [int]$yy); $c.Size = New-Object System.Drawing.Size([int]$w, [int]$h); $c.BackColor = $Fondo; DobleBuffer $c
+    $c.Add_Paint({ param($s, $e); $g = $e.Graphics; Suavizar $g; $r = RutaRedonda (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 12; $g.FillPath((Pinc $Tarjeta), $r); $g.DrawPath((New-Object System.Drawing.Pen($Borde, 1)), $r) })
+    $d.Controls.Add($c); $c }
+  # Círculo con una marca (✓, ! o un número) adentro.
+  $circuloOn = { param($padre, $x, $yy, $tam, $texto, $color)
+    $m = New-Object System.Windows.Forms.Panel; $m.Location = New-Object System.Drawing.Point([int]$x, [int]$yy); $m.Size = New-Object System.Drawing.Size([int]$tam, [int]$tam); $m.BackColor = $Tarjeta; DobleBuffer $m
+    $m.Tag = @{ t = $texto; color = $color }
+    $m.Add_Paint({ param($s, $e); $g = $e.Graphics; Suavizar $g; $st = $s.Tag
+      $g.FillEllipse((Pinc $st.color), 0.5, 0.5, ($s.Width - 1.5), ($s.Height - 1.5))
+      [System.Windows.Forms.TextRenderer]::DrawText($g, $st.t, (F 8.5 'fuerte'), (New-Object System.Drawing.Rectangle(0, 0, $s.Width, $s.Height)), $Blanco, $st.color, [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, SingleLine, NoPadding') })
+    $padre.Controls.Add($m); $m }
 
-  & $lbl (T 'Online · Las Vegas RP') 24 20 492 30 (F 16 'titulo') $Texto | Out-Null
-  & $lbl (T 'Co-op free-roam (experimental) sobre LarpCity, con el mod GotTwoApples.') 24 56 492 20 (F 9.5) $Suave | Out-Null
-  & $lbl "Server: $ServerLasVegasRP" 24 82 492 20 (F 9.5 'fuerte') $Lila | Out-Null
+  # Encabezado: título, etiqueta BETA y descripción.
+  $tit = & $lbl (T 'Online · Las Vegas RP') 24 20 ($AW - 70) 32 (F 16 'titulo') $Texto
+  $anchoTit = [System.Windows.Forms.TextRenderer]::MeasureText((T 'Online · Las Vegas RP'), $tit.Font).Width
+  $beta = New-Object System.Windows.Forms.Panel; $beta.Location = New-Object System.Drawing.Point([int](24 + $anchoTit + 6), 28); $beta.Size = New-Object System.Drawing.Size(46, 20); $beta.BackColor = $Fondo; DobleBuffer $beta
+  $beta.Add_Paint({ param($s, $e); $g = $e.Graphics; Suavizar $g; $r = RutaRedonda (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 9; $g.FillPath((Pinc (C 54 40 92)), $r)
+    [System.Windows.Forms.TextRenderer]::DrawText($g, 'BETA', (F 7.5 'fuerte'), (New-Object System.Drawing.Rectangle(0, 0, $s.Width, $s.Height)), $Lila, (C 54 40 92), [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, SingleLine, NoPadding') })
+  $d.Controls.Add($beta); $tit.Width = $anchoTit + 4
+  & $lbl (T 'Co-op free-roam (experimental) sobre LarpCity, con el mod GotTwoApples.') 24 58 $AW 20 (F 9.5) $Suave | Out-Null
 
-  $estadoLarp = if (Emu-Instalado 'larpcity') { ((T "LarpCity instalado ({0})") -f $(Emu-Version 'larpcity')) } else { (T 'LarpCity SIN instalar (instalalo o importalo primero)') }
-  $estadoOnline = if (Online-Instalado) { (T 'Modo online instalado') } else { (T 'Modo online sin instalar') }
-  $estadoJuego = if (Tiene-Juego) { (T 'Carpeta del juego lista') } else { (T 'Falta elegir la carpeta del juego') }
-  & $lbl "●  $estadoLarp`n●  $estadoOnline`n●  $estadoJuego" 24 112 492 60 (F 9.5) $Suave | Out-Null
-
-  $yb1 = 182
-  if (-not (Online-Instalado)) {
-    & $btnD (T 'Instalar online (baja el mod, ~22 MB)') 24 $yb1 492 42 $Violeta $true { $script:dlgOnline.Close(); Instalar-Online } | Out-Null
-  } else {
-    & $btnD ((T "Unirse al server de Las Vegas RP  ({0})") -f $ServerLasVegasRP) 24 $yb1 492 42 $Verde $true { $script:dlgOnline.Close(); Unirse-Online } | Out-Null
-    & $btnD (T 'Reinstalar / actualizar el online') 24 ($yb1 + 50) 240 36 $Suave $false { $script:dlgOnline.Close(); Instalar-Online } | Out-Null
+  # Lo que hace falta: LarpCity, el online y la carpeta del juego (verde si está, rosa si falta).
+  $okLarp = Emu-Instalado 'larpcity'; $okOnline = Online-Instalado; $okJuego = Tiene-Juego
+  $filasOn = @(
+    @($okLarp, $(if ($okLarp) { ((T "LarpCity instalado ({0})") -f $(Emu-Version 'larpcity')) } else { (T 'LarpCity SIN instalar (instalalo o importalo primero)') })),
+    @($okOnline, $(if ($okOnline) { (T 'Modo online instalado') } else { (T 'Modo online sin instalar') })),
+    @($okJuego, $(if ($okJuego) { (T 'Carpeta del juego lista') } else { (T 'Falta elegir la carpeta del juego') })))
+  $ce = & $caja 24 92 $AW 112
+  for ($i = 0; $i -lt 3; $i++) {
+    $yy = 16 + $i * 30
+    & $circuloOn $ce 16 $yy 20 $(if ($filasOn[$i][0]) { '✓' } else { '!' }) $(if ($filasOn[$i][0]) { $Verde } else { $Rosa }) | Out-Null
+    & $lbl $filasOn[$i][1] 46 ($yy + 1) ($AW - 62) 20 (F 9.5) $(if ($filasOn[$i][0]) { $Texto } else { $Suave }) $ce $Tarjeta | Out-Null
   }
 
-  # Guía
-  $yg = if (Online-Instalado) { 288 } else { 240 }
-  & $lbl (T 'Cómo unirte (una vez que abre el juego):') 24 $yg 492 20 (F 10.5 'fuerte') $Texto | Out-Null
-  $guia = (T '1)  Dejá que cargue el juego (la primera vez tarda: arma shaders).
-') +
-          (T '2)  Apretá  F7  (o mantené RB + D-pad izquierda con joystick).
-') +
-          (T '3)  Entrá a  Testing → Online (P2P Co-Op).
-') +
-          ((T "4)  Elegí  Join Server...  — la IP {0} ya viene puesta.`n") -f $ServerLasVegasRP) +
-          (T '5)  Apretá  Enter  y listo, entrás al server.
+  # Botones: instalar el online o unirse al server.
+  $y = 220
+  if (-not $okOnline) {
+    & $btnD (T 'Instalar online') 24 $y $AW 46 $Violeta $true { $script:dlgOnline.Close(); Instalar-Online } | Out-Null
+    $y += 62
+  } else {
+    & $btnD (T 'Unirse al server de Las Vegas RP') 24 $y $AW 46 $Verde $true { $script:dlgOnline.Close(); Unirse-Online } | Out-Null
+    & $btnD (T 'Reinstalar / actualizar el online') 24 ($y + 54) $AW 36 $Suave $false { $script:dlgOnline.Close(); Instalar-Online } | Out-Null
+    $y += 106
+  }
 
-') +
-          (T 'Tip: poné tu nombre con ''Set Your Name''. Para subirte al auto de un amigo, parate al lado y apretá F (Y en joystick).')
-  & $lbl $guia 24 ($yg + 26) 492 150 (F 9.5) $Suave | Out-Null
+  # Guía paso a paso.
+  $guiaPasos = @(
+    (T 'Dejá que cargue el juego (la primera vez tarda: arma shaders).'),
+    (T 'Apretá F7 (o mantené RB + D-pad izquierda con joystick).'),
+    (T 'Entrá a Testing → Online (P2P Co-Op).'),
+    (T 'Elegí Join Server… (la dirección del server ya viene puesta).'),
+    (T 'Apretá Enter y listo, entrás al server.'))
+  $cg = & $caja 24 $y $AW 252
+  & $lbl (T 'Cómo unirte (una vez que abre el juego):') 16 14 ($AW - 32) 22 (F 10.5 'fuerte') $Texto $cg $Tarjeta | Out-Null
+  for ($i = 0; $i -lt $guiaPasos.Count; $i++) {
+    $yy = 48 + $i * 30
+    & $circuloOn $cg 16 $yy 22 ([string]($i + 1)) $Violeta | Out-Null
+    & $lbl $guiaPasos[$i] 48 ($yy + 2) ($AW - 64) 20 (F 9.5) $Suave $cg $Tarjeta | Out-Null
+  }
+  & $lbl (T 'Tip: poné tu nombre con ''Set Your Name''. Para subirte al auto de un amigo, parate al lado y apretá F (Y en joystick).') 16 204 ($AW - 32) 36 (F 8.5) $Tenue $cg $Tarjeta | Out-Null
+  $y += 252 + 16
 
-  $cerrar = & $btnD (T 'Cerrar') (540 - 24 - 110) 440 110 34 $Suave $false { $script:dlgOnline.Close() }
+  & $btnD (T 'Cerrar') ($W - 24 - 120) $y 120 34 $Suave $false { $script:dlgOnline.Close() } | Out-Null
+  $d.ClientSize = New-Object System.Drawing.Size($W, ($y + 34 + 20))
   $script:dlgOnline = $d
   $d.KeyPreview = $true; $d.Add_KeyDown({ if ($_.KeyCode -eq 'Escape') { $script:dlgOnline.Close() } })
   [void]$d.ShowDialog($f)
 }
-
 # ---------- vista: Instalar ----------
 $pasos = @(
   @{ id = 'emulador'; titulo = (T 'Emulador'); detalle = (T 'El paquete oficial (unos 125 MB), verificado antes de instalarlo · se elige en Inicio') },
@@ -855,6 +896,12 @@ Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu pro
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.2.0'; fecha = '11/12/2026'; cambios = @(
+    (T 'Versión nueva: el botón "Buscar actualización" brilla con contorno y partículas (ya no aparece otro botón aparte).'),
+    (T 'Ventana Online renovada: sin la IP, con un solo botón para instalar el online y una guía más clara.'),
+    (T '⋯ → Precargar shaders en LarpCity, MiniXS y VIctory Bogdy: arma los pipelines que usaron tus partidas antes de jugar.'),
+    (T 'VODKA arranca como su launcher oficial: Series S, 8 hilos de dibujo y una opción para armar los pipelines solo cuando aparecen.'),
+    (T 'VODKA se instala con la misma configuración gráfica de ilen que LarpCity.')) }
   @{ v = 'v1.1.9'; fecha = '11/12/2026'; cambios = @(
     (T 'Cuando hay una versión nueva de Las Vegas, el botón de la barra se ilumina y avisa. Con el launcher abierto se vuelve a buscar cada 30 minutos.'),
     (T 'Si GitHub no responde la consulta de versión (corta a las 60 por hora), la versión nueva se busca y se baja igual por otro camino.')) }
@@ -1003,7 +1050,9 @@ $lnkDiscord = Etiqueta (T 'Discord de la comunidad') ($X0 + 24) 640 200 20 (F 9 
 $lnkWeb = Etiqueta (T 'Página de Las Vegas') ($X0 + 230) 640 180 20 (F 9 'fuerte') $Lila 'ajustes'; $lnkWeb.Cursor = 'Hand'; $lnkWeb.Add_Click({ Start-Process $WebLasVegas })
 $lnkNovedades = Etiqueta (T 'Novedades') ($X0 + 420) 640 120 20 (F 9 'fuerte') $Lila 'ajustes'; $lnkNovedades.Cursor = 'Hand'; $lnkNovedades.Add_Click({ Ventana-Changelog })
 # "Buscar actualización" del launcher va en la barra lateral, arriba (siempre visible, sin tapar el hero). La versión se pinta en la cabecera.
-$btnSilAct = Boton (T 'Buscar actualización') 14 66 192 30 $Texto { Buscar-Lanzador $true } $null 'fantasma' $Lateral (F 9 'fuerte')
+# Con versión nueva el mismo botón brilla (contorno y partículas, en un margen de 5 px alrededor) y abre la actualización.
+$btnSilAct = Boton (T 'Buscar actualización') 9 61 202 40 $Texto { if ($this.Tag.brillo) { Ventana-Lanzador } else { Buscar-Lanzador $true } } $null 'fantasma' $Lateral (F 9 'fuerte')
+$btnSilAct.Tag.margen = 5; $btnSilAct.Tag.brillo = $false; $btnSilAct.Tag.fase = 0; $btnSilAct.Tag.parts = New-Object System.Collections.ArrayList
 
 # ---------- vista: Preguntas ----------
 $rtbFaq = New-Object System.Windows.Forms.RichTextBox
@@ -1213,10 +1262,14 @@ function Cambiar-Debug {
   Avisar $(if ($cfg.debug) { (T 'Debug prendido · se ve la consola al jugar') } else { (T 'Debug apagado') })
 }
 
-# ⋯ → Precargar shaders (solo VODKA, el único que trae "prepare-shaders").
+# ⋯ → Precargar shaders: en cada emulador que lo trae (ver "precarga" en emulador.ps1), como el launcher viejo.
 function Precargar-Shaders {
   if (-not (Tiene-Juego)) { Elegir-Juego; return }
-  $r = [System.Windows.Forms.MessageBox]::Show((T "Arma los shaders del juego antes de jugar, así no los arma mientras jugás.`n`nTarda bastante y usa 2 hilos para no llenar la memoria. Si se corta, volvé a correrla: sigue desde donde quedó.`n`n¿Empiezo?"), 'Las Vegas', 'YesNo')
+  $txt = switch ((Sel).precarga) {
+    'prepare-ps1' { (T "Arma, sin abrir el juego, los shaders y pipelines que el juego usó en partidas anteriores, así el próximo arranque no los arma.`n`nHace falta haber jugado al menos una vez.`n`n¿Empiezo?") }
+    default { (T "Arma los shaders y pipelines que el juego usó en partidas anteriores y los deja guardados, así el próximo arranque no los arma.`n`nSe abre el juego, arma todo y se cierra solo. Hace falta haber jugado al menos una vez.`n`n¿Empiezo?") }
+  }
+  $r = [System.Windows.Forms.MessageBox]::Show($txt, 'Las Vegas', 'YesNo')
   if ($r -eq 'Yes') { Abrir-Emulador -Precarga }
 }
 # Jugar: instala, pide la carpeta del juego o abre el emulador, según haga falta.
@@ -1231,13 +1284,20 @@ function Accion-Principal {
 }
 # Abre el emulador elegido como su paquete oficial (ver Comando-Emu en emulador.ps1), con sus opciones de arranque.
 # Lo que muestra se guarda siempre en su carpeta logs (lasvegas-*.log, los últimos 15). Con Debug se ve la consola.
-# Con -Precarga (solo VODKA): en vez de jugar corre su "prepare-shaders --pipelines" con 2 hilos y deja armada la caché de shaders.
-# VODKA va siempre con tope de memoria (tope-memoria.ps1): si al armar shaders pide memoria sin parar, se cierra él y no la PC.
+# Con -Precarga: en vez de jugar, la precarga del emulador con los mismos ajustes y la misma caché con que se juega:
+#   LarpCity y MiniXS: el mismo arranque con LARP_PRELOAD=1 (arma todo y se cierra solo).
+#   VIctory Bogdy: su scripts\PREPARE_AMD.ps1. VODKA no tiene: arma sus pipelines en el menú al abrir el juego.
+# VODKA va siempre con tope de memoria (tope-memoria.ps1): armando pipelines llena la RAM (su error #244) y sin tope cuelga la PC.
 function Abrir-Emulador([switch]$Precarga) {
   $em = Sel
   if (Get-Process -Name $em.proceso -ErrorAction SilentlyContinue) { Mensaje ((T "{0} ya está abierto.") -f $($em.nombre)); return }
   $cm = Comando-Emu $em.id $cfg.juego (Exe-Del-Juego)
-  if ($Precarga) { $cm.argumentos = @('prepare-shaders', '--pipelines', '--jobs', '2') }
+  if ($Precarga) {
+    switch ($em.precarga) {
+      'preload' { $cm.ajustes['LARP_PRELOAD'] = '1'; $cm.ajustes.Remove('LARP_LAZY_PIPELINES') }
+      'prepare-ps1' { $cm.script = Join-Path $em.dir 'scripts\PREPARE_AMD.ps1'; $cm.parametros = @('-CacheDirectory', (Join-Path $em.dir 'cache'), '-DataDirectory', $em.datos, '-LogDirectory', $em.logs) }
+    }
+  }
   $conTope = ($em.id -eq 'vodka')
   $verConsola = $cfg.debug -or $Precarga
   $dl = $em.logs; New-Item -ItemType Directory -Force $dl | Out-Null
@@ -1707,13 +1767,12 @@ function Refrescar {
 
   if ($nuevaE) { Poner $hAct $IcBuscar $Violeta $false 'lleno'; $tip.SetToolTip($hAct, ((T "Nueva versión: {0}") -f $($script:emuNueva[$em.id].tag))) } else { Poner $hAct $IcBuscar $Blanco $false 'vidrio'; $tip.SetToolTip($hAct, (T 'Buscar actualización del emulador')) }
   $nuevaS = Hay-Sil-Nueva
-  $btnNuevaSil.Visible = [bool]$nuevaS
+  $btnSilAct.Tag.brillo = [bool]$nuevaS
   if ($nuevaS) {
-    $btnNuevaSil.Tag.texto = ((T "Nueva versión · {0}") -f $($script:silNueva.tag)); $btnNuevaSil.Invalidate()
     if (-not $timerBrillo.Enabled) { $timerBrillo.Start() }
     if ($script:silAvisada -ne $script:silNueva.tag) { $script:silAvisada = $script:silNueva.tag; Avisar ((T "Hay una nueva versión de Las Vegas ({0}): tocá el botón que brilla para actualizar.") -f $($script:silNueva.tag)) $Violeta }
   }
-  if ($nuevaS) { Poner $btnSilAct (T 'Actualizar Las Vegas') $Violeta $false 'lleno' } else { Poner $btnSilAct (T 'Buscar actualización') $Texto $false 'fantasma' }
+  if ($nuevaS) { Poner $btnSilAct ((T "Nueva versión · {0}") -f $($script:silNueva.tag)) $Violeta $false 'lleno' } else { Poner $btnSilAct (T 'Buscar actualización') $Texto $false 'fantasma' }
   if ($hLbl.Text -ne $script:hLblAntes) { $script:hLblAntes = $hLbl.Text; $f.Invalidate((New-Object System.Drawing.Rectangle($X0, 200, $ANCHO, 40))) }
   # tarjetas de los emuladores
   foreach ($id in $tarjetasEmu.Keys) {
@@ -1724,13 +1783,25 @@ function Refrescar {
   }
   Refrescar-Pasos
 }
-# Versión nueva de Las Vegas: el botón de la barra late (se ilumina y se apaga) hasta que se actualice.
-$script:faseBrillo = 0; $script:silAvisada = $null
+# Versión nueva de Las Vegas: "Buscar actualización" brilla (contorno que late y partículas) hasta que se actualice.
+$script:silAvisada = $null; $script:azar = New-Object System.Random
 $timerBrillo = New-Object System.Windows.Forms.Timer; $timerBrillo.Interval = 50
 $timerBrillo.Add_Tick({
-  if (-not $btnNuevaSil.Visible) { $timerBrillo.Stop(); return }
-  $script:faseBrillo = ($script:faseBrillo + 1) % 40
-  $btnNuevaSil.Tag.color = Mezclar $Violeta ([Math]::Abs(20 - $script:faseBrillo) * 3 - 15); $btnNuevaSil.Invalidate()
+  $st = $btnSilAct.Tag
+  if (-not $st.brillo) { $st.parts.Clear(); $timerBrillo.Stop(); $btnSilAct.Invalidate(); return }
+  $st.fase = ($st.fase + 1) % 40
+  # Partículas: nacen en un punto del borde del botón, se alejan un poco y se apagan.
+  $w = $btnSilAct.Width; $h = $btnSilAct.Height; $m = $st.margen
+  for ($i = $st.parts.Count - 1; $i -ge 0; $i--) { $q = $st.parts[$i]; $q.x += $q.vx; $q.y += $q.vy; $q.vida--; if ($q.vida -le 0) { $st.parts.RemoveAt($i) } }
+  if ($st.parts.Count -lt 22) {
+    $az = $script:azar; $lado = $az.Next(4)
+    $x = switch ($lado) { 2 { $m } 3 { $w - $m } default { $m + $az.NextDouble() * ($w - 2 * $m) } }
+    $y = switch ($lado) { 0 { $m } 1 { $h - $m } default { $m + $az.NextDouble() * ($h - 2 * $m) } }
+    $vx = switch ($lado) { 2 { -0.3 - $az.NextDouble() * 0.3 } 3 { 0.3 + $az.NextDouble() * 0.3 } default { ($az.NextDouble() - 0.5) * 0.6 } }
+    $vy = switch ($lado) { 0 { -0.2 - $az.NextDouble() * 0.3 } 1 { 0.2 + $az.NextDouble() * 0.3 } default { ($az.NextDouble() - 0.5) * 0.4 } }
+    [void]$st.parts.Add(@{ x = $x; y = $y; vx = $vx; vy = $vy; t = 2 + $az.NextDouble() * 2; vida = 10 + $az.Next(14) })
+  }
+  $btnSilAct.Invalidate()
 })
 # Con el launcher abierto, vuelve a buscar versión nueva de Las Vegas cada 30 minutos (una sola consulta).
 $timerSil = New-Object System.Windows.Forms.Timer; $timerSil.Interval = 30 * 60 * 1000

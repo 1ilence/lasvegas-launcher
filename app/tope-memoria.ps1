@@ -1,7 +1,7 @@
 ﻿# Tope de memoria para el emulador: mete este proceso (y todo lo que abra después) en un Job de Windows
 # con un límite de memoria comprometida. Si el emulador se pasa (VODKA, al armar shaders, puede pedir
 # memoria sin parar), se cierra solo el emulador en vez de llenar la memoria y congelar toda la PC.
-# Tope: 3/4 de la RAM, y siempre 8 GB por debajo del límite de Windows (RAM + archivo de paginación). Mínimo 12 GB.
+# Tope: el límite de Windows (RAM + archivo de paginación) menos 8 GB, que quedan para que la PC no se congele.
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -17,9 +17,8 @@ public static class TopeMemoria {
   [DllImport("kernel32.dll")] public static extern bool GlobalMemoryStatusEx([In, Out] Estado e);
   public static ulong Calcular() {
     var e = new Estado(); if (!GlobalMemoryStatusEx(e)) return 0;
-    ulong gb = 1UL << 30, tope = e.Fisica / 4 * 3;
-    if (e.Comprometible > 8 * gb && tope > e.Comprometible - 8 * gb) tope = e.Comprometible - 8 * gb;
-    if (tope < 12 * gb) tope = 12 * gb;
+    ulong gb = 1UL << 30, tope = e.Comprometible > 20 * gb ? e.Comprometible - 8 * gb : 12 * gb;
+
     return tope;
   }
   public static bool Poner(ulong bytes) {
