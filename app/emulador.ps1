@@ -17,6 +17,8 @@ $App = $PSScriptRoot
 $Datos = Join-Path $Base 'datos'
 $EmuDir = Join-Path $Base 'emulador'
 $CabeceraWeb = @{ 'User-Agent' = 'LasVegas-Lanzador' }
+# GitHub pide TLS 1.2: en algunas PCs PowerShell 5.1 no lo usa solo y las consultas fallan sin avisar.
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
 # ---------- idioma ----------
 # Inglés por defecto; el elegido en Ajustes queda en datos\lasvegas.json (idioma = en | es). Los textos del código
 # están en español y T los pasa al inglés con app\idioma-en.json (si falta alguno, queda en español).

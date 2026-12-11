@@ -50,6 +50,7 @@ public class ColoresNoche : ProfessionalColorTable {
 
 $VersionLasVegas = try { (Get-Content (Join-Path $App 'version.txt') -TotalCount 1).Trim() } catch { '1.0.0' }
 $RepoLanzador = '1ilence/lasvegas-launcher'
+$UrlVersionSil = "https://raw.githubusercontent.com/$RepoLanzador/master/app/version.txt"
 $WebLasVegas = 'https://1ilence.github.io/server-rp'
 $DiscordLasVegas = 'https://discord.gg/GcxA5tbbwY'
 $ServerLasVegasRP = '181.99.6.69:7788'   # el server de co-op (modo online) de Las Vegas RP
@@ -854,6 +855,9 @@ Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu pro
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.1.9'; fecha = '11/12/2026'; cambios = @(
+    (T 'Cuando hay una versión nueva de Las Vegas, el botón de la barra se ilumina y avisa. Con el launcher abierto se vuelve a buscar cada 30 minutos.'),
+    (T 'Si GitHub no responde la consulta de versión (corta a las 60 por hora), la versión nueva se busca y se baja igual por otro camino.')) }
   @{ v = 'v1.1.8'; fecha = '11/12/2026'; cambios = @(
     (T 'VODKA: nuevo ⋯ → Precargar shaders, arma los shaders del juego antes de jugar (con 2 hilos).'),
     (T 'VODKA corre con tope de memoria: si al armar shaders pide memoria sin parar, se cierra VODKA y no se cuelga la PC.')) }
@@ -1537,7 +1541,9 @@ $timerWeb.Add_Tick({
   foreach ($k in @($script:pedidos.Keys)) {
     $pd = $script:pedidos[$k]; if (-not $pd.t.IsCompleted) { continue }
     $script:pedidos.Remove($k)
-    if ($pd.t.IsFaulted -or $pd.t.IsCanceled) { continue }
+    # Si la API de GitHub no responde (corta a las 60 consultas por hora por IP), la versión de Las Vegas se lee de version.txt.
+    if ($pd.t.IsFaulted -or $pd.t.IsCanceled) { if ($k -eq 'sil') { $script:pedidos.sil2 = Pedido-Web $UrlVersionSil }; continue }
+    if ($k -eq 'sil2') { $v = ([string]$pd.t.Result).Trim(); if ($v -match '^\d+\.\d+\.\d+$') { $script:silNueva = @{ tag = "v$v"; notas = ''; web = "https://github.com/$RepoLanzador/releases/latest" } }; Refrescar; continue }
     try { $r = $pd.t.Result | ConvertFrom-Json } catch { continue }
     if ($k -like 'emu-*') {
       $id = $k.Substring(4)
@@ -1604,7 +1610,13 @@ function Buscar-Lanzador($mostrar) {
   try {
     $r = Invoke-RestMethod "https://api.github.com/repos/$RepoLanzador/releases/latest" -TimeoutSec 10 -Headers $CabeceraWeb
     $script:silNueva = @{ tag = [string]$r.tag_name; notas = [string]$r.body; web = [string]$r.html_url }
-  } catch { if ($mostrar) { Avisar (T 'No pude buscar la versión de Las Vegas (¿sin internet?)') $Naranja }; return }
+  } catch {
+    try {
+      $v = ([string](Invoke-RestMethod $UrlVersionSil -TimeoutSec 10 -Headers $CabeceraWeb)).Trim()
+      if ($v -notmatch '^\d+\.\d+\.\d+$') { throw 'version.txt' }
+      $script:silNueva = @{ tag = "v$v"; notas = ''; web = "https://github.com/$RepoLanzador/releases/latest" }
+    } catch { if ($mostrar) { Avisar (T 'No pude buscar la versión de Las Vegas (¿sin internet?)') $Naranja }; return }
+  }
   Refrescar
   if ($mostrar) { Ventana-Lanzador }
 }
@@ -1696,7 +1708,12 @@ function Refrescar {
   if ($nuevaE) { Poner $hAct $IcBuscar $Violeta $false 'lleno'; $tip.SetToolTip($hAct, ((T "Nueva versión: {0}") -f $($script:emuNueva[$em.id].tag))) } else { Poner $hAct $IcBuscar $Blanco $false 'vidrio'; $tip.SetToolTip($hAct, (T 'Buscar actualización del emulador')) }
   $nuevaS = Hay-Sil-Nueva
   $btnNuevaSil.Visible = [bool]$nuevaS
-  if ($nuevaS) { Poner $btnNuevaSil ((T "Las Vegas {0} disponible") -f $($script:silNueva.tag)) $Violeta; Poner $btnSilAct (T 'Actualizar Las Vegas') $Violeta $false 'lleno' } else { Poner $btnSilAct (T 'Buscar actualización') $Texto $false 'fantasma' }
+  if ($nuevaS) {
+    $btnNuevaSil.Tag.texto = ((T "Nueva versión · {0}") -f $($script:silNueva.tag)); $btnNuevaSil.Invalidate()
+    if (-not $timerBrillo.Enabled) { $timerBrillo.Start() }
+    if ($script:silAvisada -ne $script:silNueva.tag) { $script:silAvisada = $script:silNueva.tag; Avisar ((T "Hay una nueva versión de Las Vegas ({0}): tocá el botón que brilla para actualizar.") -f $($script:silNueva.tag)) $Violeta }
+  }
+  if ($nuevaS) { Poner $btnSilAct (T 'Actualizar Las Vegas') $Violeta $false 'lleno' } else { Poner $btnSilAct (T 'Buscar actualización') $Texto $false 'fantasma' }
   if ($hLbl.Text -ne $script:hLblAntes) { $script:hLblAntes = $hLbl.Text; $f.Invalidate((New-Object System.Drawing.Rectangle($X0, 200, $ANCHO, 40))) }
   # tarjetas de los emuladores
   foreach ($id in $tarjetasEmu.Keys) {
@@ -1707,6 +1724,17 @@ function Refrescar {
   }
   Refrescar-Pasos
 }
+# Versión nueva de Las Vegas: el botón de la barra late (se ilumina y se apaga) hasta que se actualice.
+$script:faseBrillo = 0; $script:silAvisada = $null
+$timerBrillo = New-Object System.Windows.Forms.Timer; $timerBrillo.Interval = 50
+$timerBrillo.Add_Tick({
+  if (-not $btnNuevaSil.Visible) { $timerBrillo.Stop(); return }
+  $script:faseBrillo = ($script:faseBrillo + 1) % 40
+  $btnNuevaSil.Tag.color = Mezclar $Violeta ([Math]::Abs(20 - $script:faseBrillo) * 3 - 15); $btnNuevaSil.Invalidate()
+})
+# Con el launcher abierto, vuelve a buscar versión nueva de Las Vegas cada 30 minutos (una sola consulta).
+$timerSil = New-Object System.Windows.Forms.Timer; $timerSil.Interval = 30 * 60 * 1000
+$timerSil.Add_Tick({ if (-not $script:pedidos.sil -and -not $script:pedidos.sil2) { $script:pedidos.sil = Pedido-Web "https://api.github.com/repos/$RepoLanzador/releases/latest"; $timerWeb.Start() } })
 $timerEstado = New-Object System.Windows.Forms.Timer; $timerEstado.Interval = 4000
 $timerEstado.Add_Tick({ if ($f.ContainsFocus) { Refrescar } })
 $f.Add_Activated({ Refrescar })
@@ -1718,7 +1746,7 @@ $f.Add_Shown({
   $f.Activate(); $f.BringToFront()
   [Win.Api]::SetForegroundWindow($f.Handle) | Out-Null
   Mostrar $(if ((Emu-Instalado $script:sel) -and (Tiene-Juego)) { 'inicio' } else { 'instalar' })
-  $timerEstado.Start()
+  $timerEstado.Start(); $timerSil.Start()
   Buscar-En-Segundo-Plano
   Acceso-Directo
 })

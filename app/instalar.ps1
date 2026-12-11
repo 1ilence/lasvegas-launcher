@@ -87,12 +87,20 @@ try {
   if ($Accion -eq 'lanzador') {
     Titulo (T 'Actualizar Las Vegas')
     if ($Esperar) { Paso (T 'Esperando que se cierre Las Vegas…'); try { Wait-Process -Id $Esperar -Timeout 30 -ErrorAction SilentlyContinue } catch {} }
-    $r = Invoke-RestMethod "https://api.github.com/repos/$RepoLanzador/releases/latest" -TimeoutSec 15 -Headers $CabeceraWeb
-    $a = @($r.assets | Where-Object { $_.name -eq 'LasVegas.zip' })[0]
-    if (-not $a) { throw (T 'la versión publicada no trae LasVegas.zip') }
-    Paso ((T "Bajando Las Vegas {0}…") -f $($r.tag_name))
+    # La API de GitHub corta a las 60 consultas por hora por IP (muchas compañías comparten IP):
+    # si no responde, se baja igual el LasVegas.zip de la última versión por su enlace directo.
+    $r = $null; try { $r = Invoke-RestMethod "https://api.github.com/repos/$RepoLanzador/releases/latest" -TimeoutSec 15 -Headers $CabeceraWeb } catch {}
     $zip = Join-Path $env:TEMP 'LasVegas.zip'
-    Bajar $a.browser_download_url $zip $a.digest $a.size
+    if ($r) {
+      $a = @($r.assets | Where-Object { $_.name -eq 'LasVegas.zip' })[0]
+      if (-not $a) { throw (T 'la versión publicada no trae LasVegas.zip') }
+      Paso ((T "Bajando Las Vegas {0}…") -f $($r.tag_name))
+      Bajar $a.browser_download_url $zip $a.digest $a.size
+    } else {
+      $r = @{ tag_name = (T 'última versión') }
+      Paso ((T "Bajando Las Vegas {0}…") -f $($r.tag_name))
+      Bajar "https://github.com/$RepoLanzador/releases/latest/download/LasVegas.zip" $zip $null 0
+    }
     Paso (T 'Instalando (tus datos y los emuladores no se tocan)…')
     Poner-Encima $zip 'LasVegas' $Base @('datos', 'emulador')
     Remove-Item $zip -Force -ErrorAction SilentlyContinue

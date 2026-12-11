@@ -438,5 +438,10 @@
   "Enter para cerrar": "Press Enter to close",
   "{0}: precargando shaders (mirá la consola)": "{0}: preloading shaders (see the console)",
   "VODKA: nuevo ⋯ → Precargar shaders, arma los shaders del juego antes de jugar (con 2 hilos).": "VODKA: new ⋯ → Preload shaders, builds the game\u0027s shaders before you play (with 2 threads).",
-  "VODKA corre con tope de memoria: si al armar shaders pide memoria sin parar, se cierra VODKA y no se cuelga la PC.": "VODKA runs with a memory cap: if it keeps asking for memory while building shaders, VODKA closes instead of freezing the PC."
+  "VODKA corre con tope de memoria: si al armar shaders pide memoria sin parar, se cierra VODKA y no se cuelga la PC.": "VODKA runs with a memory cap: if it keeps asking for memory while building shaders, VODKA closes instead of freezing the PC.",
+  "Nueva versión · {0}": "New version · {0}",
+  "Hay una nueva versión de Las Vegas ({0}): tocá el botón que brilla para actualizar.": "A new version of Las Vegas is out ({0}): click the glowing button to update.",
+  "última versión": "latest version",
+  "Cuando hay una versión nueva de Las Vegas, el botón de la barra se ilumina y avisa. Con el launcher abierto se vuelve a buscar cada 30 minutos.": "When a new version of Las Vegas is out, the sidebar button glows and lets you know. While the launcher is open it checks again every 30 minutes.",
+  "Si GitHub no responde la consulta de versión (corta a las 60 por hora), la versión nueva se busca y se baja igual por otro camino.": "If GitHub doesn\u0027t answer the version check (it cuts off at 60 per hour), the new version is still found and downloaded another way."
 }
