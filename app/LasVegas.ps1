@@ -666,6 +666,7 @@ function Menu-Emulador($btn) {
   Item-Menu (T 'Abrir la carpeta del emulador') { Abrir-Carpeta (Sel).dir }
   Item-Menu ((T "Página oficial de {0}") -f $((Sel).nombre)) { Start-Process (Sel).web }
   if ((Sel).compila) { Item-Menu (T 'Importar un LarpCity ya instalado…') { Importar-Emulador } }
+  if ($script:sel -eq 'vodka' -and (Emu-Instalado 'vodka')) { Item-Menu (T 'Importar la caché de un VODKA ya instalado…') { Importar-Cache-Vodka } }
   if ((Sel).precarga -and (Emu-Instalado $script:sel)) { Item-Menu (T 'Precargar shaders (antes de jugar)') { Precargar-Shaders } }
   if (Emu-Instalado $script:sel) { Menu-Versiones }
   if (Emu-Instalado $script:sel) { [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator)); Item-Menu (T 'Reparar instalación (bajar de nuevo)') { Correr-Instalador 'reparar' } }
@@ -745,6 +746,47 @@ function Importar-Emulador {
   }
   Leer-Heap; Refrescar
   Avisar (T 'LarpCity importado: ya podés jugar sin compilar.') $Verde
+}
+# Trae los shaders y pipelines ya armados por el launcher oficial de VODKA (o un VODKA suelto), así no se arman de nuevo.
+# Ese launcher los guarda en <base>\cache: base = su carpeta si tiene launcher-config.json, si no F:\UserData\larp-launcher
+# o %APPDATA%\app.skuza.vodka; un VODKA suelto sin launcher usa %LOCALAPPDATA%\larp\cache. Si en launcher-config.json
+# eligieron otra carpeta (paths.cacheDir), se usa esa. Copia sin tocar la original; lo que ya tenga Las Vegas no se borra.
+function Es-Cache-Vodka($c) { $c -and (Test-Path -LiteralPath $c) -and ((Test-Path -LiteralPath (Join-Path $c 'shaders')) -or (Test-Path -LiteralPath (Join-Path $c 'pipelines'))) }
+function Buscar-Cache-Vodka($c) {
+  $json = Join-Path $c 'launcher-config.json'
+  if (Test-Path -LiteralPath $json) { try { $x = [string](Get-Content -LiteralPath $json -Raw | ConvertFrom-Json).paths.cacheDir; if (Es-Cache-Vodka $x) { return $x } } catch {} }
+  foreach ($x in @($c, (Join-Path $c 'cache'), (Join-Path $c 'larp-launcher\cache'))) { if (Es-Cache-Vodka $x) { return $x } }
+  $null
+}
+function Importar-Cache-Vodka {
+  $e = Emu 'vodka'
+  if (Get-Process -Name $e.proceso -ErrorAction SilentlyContinue) { Mensaje ((T "Cerrá el juego antes de importar: {0} está abierto.") -f $($e.nombre)); return }
+  $dst = Join-Path $e.dir 'cache'
+  $bases = @((Join-Path $env:APPDATA 'app.skuza.vodka'), 'F:\UserData\larp-launcher', (Join-Path $env:LOCALAPPDATA 'larp'))
+  $src = $null; foreach ($b in $bases) { if (Test-Path -LiteralPath $b) { $src = Buscar-Cache-Vodka $b; if ($src) { break } } }
+  if ($src) {
+    $r = [System.Windows.Forms.MessageBox]::Show(((T "Encontré la caché de VODKA en:`n{0}`n`n¿Copio esa? (No = elegir otra carpeta)") -f $src), 'Las Vegas', 'YesNoCancel')
+    if ($r -eq 'Cancel') { return }
+    if ($r -eq 'No') { $src = $null }
+  }
+  if (-not $src) {
+    $fb = New-Object System.Windows.Forms.FolderBrowserDialog
+    $fb.Description = (T 'Elegí la carpeta de tu VODKA ya instalado (la del vodka-launcher.exe o su carpeta cache).')
+    if ($fb.ShowDialog($f) -ne 'OK') { return }
+    $src = Buscar-Cache-Vodka $fb.SelectedPath
+    if (-not $src) { Mensaje (T 'No encontré una caché de VODKA ahí (una carpeta cache con shaders o pipelines). Elegí la carpeta del vodka-launcher.exe o su carpeta cache.'); return }
+  }
+  if ((Resolve-Path -LiteralPath $src).Path.TrimEnd('\') -eq [IO.Path]::GetFullPath($dst).TrimEnd('\')) { Mensaje (T 'Esa es la caché del propio launcher. Elegí tu otra instalación.'); return }
+  $f.Cursor = 'WaitCursor'; Avisar (T 'Copiando la caché de VODKA (sin tocar la original)… puede tardar unos minutos.')
+  try {
+    New-Item -ItemType Directory -Force $dst | Out-Null
+    $p = Start-Process robocopy -ArgumentList @("`"$src`"", "`"$dst`"", '/E', '/R:1', '/W:1', '/NJH', '/NJS', '/NFL', '/NDL', '/NP') -WindowStyle Hidden -PassThru; $null = $p.Handle
+    while (-not $p.HasExited) { Start-Sleep -Milliseconds 200; [System.Windows.Forms.Application]::DoEvents() }
+    $f.Cursor = 'Default'
+    if ($p.ExitCode -ge 8) { Mensaje ((T "No se pudo copiar toda la caché (robocopy {0}). Fijate que haya lugar en el disco.") -f $p.ExitCode); return }
+    $gb = [Math]::Round(((Get-ChildItem -LiteralPath $dst -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum / 1GB), 1)
+    Avisar ((T "Caché de VODKA importada ({0} GB): los shaders y pipelines que ya tenías no se arman de nuevo. Sirve si tu VODKA es la misma versión que el de Las Vegas: si es otra, se arman de nuevo solos.") -f $gb) $Verde
+  } catch { $f.Cursor = 'Default'; Mensaje ((T "No se pudo importar: {0}") -f $($_.Exception.Message)) }
 }
 
 # ---------- modo online (co-op con GotTwoApples) ----------
@@ -896,6 +938,8 @@ Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu pro
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.3.1'; fecha = '11/12/2026'; cambios = @(
+    (T 'VODKA: nuevo ⋯ → Importar la caché de un VODKA ya instalado. Trae los shaders y pipelines que ya armó tu VODKA (si es la misma versión) y no se arman de nuevo.')) }
   @{ v = 'v1.3.0'; fecha = '11/12/2026'; cambios = @(
     (T 'VODKA ahora tiene el botón "Configuración de ilen" en sus Opciones: pone la misma configuración gráfica que LarpCity con un toque.'),
     (T 'Transferir partidas: botón "Elegir carpeta…" para traer partidas de otro launcher o de un emulador instalado aparte.'),

@@ -472,5 +472,15 @@
   "Elegir carpeta…": "Choose folder…",
   "VODKA ahora tiene el botón \"Configuración de ilen\" en sus Opciones: pone la misma configuración gráfica que LarpCity con un toque.": "VODKA now has the \"ilen settings\" button in its Options: applies the same graphics settings as LarpCity with one click.",
   "Transferir partidas: botón \"Elegir carpeta…\" para traer partidas de otro launcher o de un emulador instalado aparte.": "Transfer saves: \"Choose folder…\" button to bring saves from another launcher or a separately installed emulator.",
-  "VODKA en placas NVIDIA RTX 50 con driver 616 a 620: se saltea un shader de sombras que hace que el driver se quede sin memoria y el juego se cierre.": "VODKA on NVIDIA RTX 50 cards with driver 616 to 620: skips a shadow shader that makes the driver run out of memory and close the game."
+  "VODKA en placas NVIDIA RTX 50 con driver 616 a 620: se saltea un shader de sombras que hace que el driver se quede sin memoria y el juego se cierre.": "VODKA on NVIDIA RTX 50 cards with driver 616 to 620: skips a shadow shader that makes the driver run out of memory and close the game.",
+  "Importar la caché de un VODKA ya instalado…": "Import the cache from an installed VODKA…",
+  "Cerrá el juego antes de importar: {0} está abierto.": "Close the game before importing: {0} is running.",
+  "Encontré la caché de VODKA en:\n{0}\n\n¿Copio esa? (No = elegir otra carpeta)": "Found the VODKA cache at:\n{0}\n\nCopy that one? (No = choose another folder)",
+  "Elegí la carpeta de tu VODKA ya instalado (la del vodka-launcher.exe o su carpeta cache).": "Choose the folder of your installed VODKA (the one with vodka-launcher.exe, or its cache folder).",
+  "No encontré una caché de VODKA ahí (una carpeta cache con shaders o pipelines). Elegí la carpeta del vodka-launcher.exe o su carpeta cache.": "Couldn't find a VODKA cache there (a cache folder with shaders or pipelines). Choose the folder with vodka-launcher.exe or its cache folder.",
+  "Esa es la caché del propio launcher. Elegí tu otra instalación.": "That's the launcher's own cache. Choose your other install.",
+  "Copiando la caché de VODKA (sin tocar la original)… puede tardar unos minutos.": "Copying the VODKA cache (the original is not touched)… this can take a few minutes.",
+  "No se pudo copiar toda la caché (robocopy {0}). Fijate que haya lugar en el disco.": "Couldn't copy the whole cache (robocopy {0}). Check there's enough disk space.",
+  "Caché de VODKA importada ({0} GB): los shaders y pipelines que ya tenías no se arman de nuevo. Sirve si tu VODKA es la misma versión que el de Las Vegas: si es otra, se arman de nuevo solos.": "VODKA cache imported ({0} GB): the shaders and pipelines you already had won't be built again. It works if your VODKA is the same version as the one in Las Vegas; if not, they're rebuilt automatically.",
+  "VODKA: nuevo ⋯ → Importar la caché de un VODKA ya instalado. Trae los shaders y pipelines que ya armó tu VODKA (si es la misma versión) y no se arman de nuevo.": "VODKA: new ⋯ → Import the cache from an installed VODKA. Brings over the shaders and pipelines your VODKA already built (same version) so they aren't built again."
 }
