@@ -426,5 +426,10 @@
  "Modo de ventana": "Window mode",
  "Pantalla completa sin bordes": "Borderless fullscreen",
  "Siempre la última": "Always the latest",
- "Inglés: traducidos los textos que faltaban (modo de ventana, menú de versiones y la guía de Online).": "English: translated the missing texts (window mode, versions menu and the Online guide)."
+ "Inglés: traducidos los textos que faltaban (modo de ventana, menú de versiones y la guía de Online).": "English: translated the missing texts (window mode, versions menu and the Online guide).",
+ "Buscando partidas…": "Looking for saves…",
+ "En esa carpeta no encontré partidas. Un larp / LarpCity instalado aparte las guarda en {0}": "I didn't find saves in that folder. A larp / LarpCity installed separately keeps them in {0}",
+ "No pude leer esa carpeta: {0}": "I couldn't read that folder: {0}",
+ "La ventana vuelve a su ancho de antes: las 5 tarjetas de emuladores van en 2 filas y las teclas al lado.": "The window is back to its original width: the 5 emulator cards go in 2 rows with the keys beside them.",
+ "Transferir partidas: elegir la carpeta de un larp ya no traba el launcher, y si existe se abre directo donde larp guarda las partidas.": "Transfer saves: picking a larp folder no longer freezes the launcher, and if it exists the picker opens right where larp keeps its saves."
 }

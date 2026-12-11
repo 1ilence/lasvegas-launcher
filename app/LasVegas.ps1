@@ -271,15 +271,15 @@ function Bitmap-Ciudad($AnchoC, $AltoC) {
   $g2 = [System.Drawing.Graphics]::FromImage($out); $g2.InterpolationMode = 'HighQualityBicubic'; $g2.PixelOffsetMode = 'HighQuality'; $g2.CompositingQuality = 'HighQuality'
   $g2.DrawImage($big, 0, 0, $AnchoC, $AltoC); $g2.Dispose(); $big.Dispose(); $out
 }
-$CiudadBmp = Bitmap-Ciudad 1328 120
+$CiudadBmp = Bitmap-Ciudad 792 120
 
 # Cielo de fondo: estrellas fijas (la misma semilla siempre).
 $azar = New-Object System.Random 1607
-$Cielo = for ($k = 0; $k -lt 70; $k++) { @{ x = $azar.Next(0, 1596); y = $azar.Next(0, 700); t = 0.8 + $azar.NextDouble() * 1.6; a = $azar.Next(40, 140) } }
+$Cielo = for ($k = 0; $k -lt 70; $k++) { @{ x = $azar.Next(0, 1060); y = $azar.Next(0, 700); t = 0.8 + $azar.NextDouble() * 1.6; a = $azar.Next(40, 140) } }
 $CieloPortada = for ($k = 0; $k -lt 90; $k++) { @{ x = $azar.NextDouble(); y = $azar.NextDouble() * 0.8; t = 0.7 + $azar.NextDouble() * 1.8; a = $azar.Next(70, 230) } }
 
 # ---------- ventana ----------
-$AnchoV = 1596; $AltoV = 700; $LAT = 220; $X0 = 244; $ANCHO = 1328
+$AnchoV = 1060; $AltoV = 700; $LAT = 220; $X0 = 244; $ANCHO = 792
 $f = New-Object System.Windows.Forms.Form
 $f.Text = 'Las Vegas'
 $f.AutoScaleMode = 'None'
@@ -297,7 +297,8 @@ $f.Add_MouseDown({ if ($_.Button -eq 'Left' -and ($_.Y -lt 44 -or ($_.X -lt $LAT
 
 $script:vista = 'inicio'
 $RectPortada = Rect $X0 52 $ANCHO 300
-$RectTeclas = Rect $X0 518 $ANCHO 158
+# Las 5 tarjetas van en 2 filas (3 + 2) y las teclas ocupan el lugar que queda al lado de las 2 de abajo.
+$RectTeclas = Rect ($X0 + 536) 516 256 138
 $tarjetas = @{
   inicio    = @($RectTeclas)
   instalar  = @((Rect $X0 96 $ANCHO 240))
@@ -358,16 +359,17 @@ $f.Add_Paint({
   }
   if ($script:vista -eq 'inicio') {
     $T = $RectTeclas
-    $g.DrawString((T 'TECLAS EN EL JUEGO'), (F 8 'fuerte'), (Pinc $Tenue), ($T.X + 24), ($T.Y + 18))
-    $g.DrawString((Sel).nombre.ToUpper(), (F 8 'fuerte'), (Pinc $Lila), ($T.X + 24 + $g.MeasureString((T 'TECLAS EN EL JUEGO  '), (F 8 'fuerte')).Width), ($T.Y + 18))
+    $g.DrawString((T 'TECLAS EN EL JUEGO'), (F 7.5 'fuerte'), (Pinc $Tenue), ($T.X + 14), ($T.Y + 12))
+    $g.DrawString((Sel).nombre.ToUpper(), (F 7.5 'fuerte'), (Pinc $Lila), ($T.X + 14 + $g.MeasureString((T 'TECLAS EN EL JUEGO  '), (F 7.5 'fuerte')).Width), ($T.Y + 12))
     $teclas = (Sel).teclas
+    $fk = F 8 'fuerte'
+    $anchoK = 34; foreach ($tk in $teclas) { $anchoK = [Math]::Max($anchoK, $g.MeasureString($tk[0], $fk).Width + 12) }
     for ($k = 0; $k -lt $teclas.Count; $k++) {
-      $x = $T.X + 24 + ($k % 3) * 252; $y = $T.Y + 48 + [Math]::Floor($k / 3) * 50
-      $fk = F 9 'fuerte'; $wk = [Math]::Max(40, $g.MeasureString($teclas[$k][0], $fk).Width + 18)
-      $kp = RutaRedonda (Rect $x $y $wk 30) 7
+      $x = $T.X + 14; $y = $T.Y + 34 + $k * 20
+      $kp = RutaRedonda (Rect $x $y $anchoK 17) 5
       $g.FillPath((Pinc $Hover), $kp); $g.DrawPath((New-Object System.Drawing.Pen($Borde, 1)), $kp)
-      $g.DrawString($teclas[$k][0], $fk, (Pinc $Lila), (Rect $x $y $wk 30), (Centrado))
-      $g.DrawString($teclas[$k][1], (F 9.5), (Pinc $Suave), ($x + $wk + 10), ($y + 6))
+      $g.DrawString($teclas[$k][0], $fk, (Pinc $Lila), (Rect $x $y $anchoK 17), (Centrado))
+      $g.DrawString($teclas[$k][1], (F 8.5), (Pinc $Suave), ($x + $anchoK + 8), ($y + 1))
     }
   }
   if ($script:vista -eq 'instalar') {
@@ -596,9 +598,9 @@ $hLbl  = [pscustomobject]@{ Text = ''; ForeColor = $Verde }
 $tip.SetToolTip($hGear, (T 'Todas las opciones del emulador: las del menú del juego y las de su arranque')); $tip.SetToolTip($hAct, (T 'Buscar actualización del emulador')); $tip.SetToolTip($hMas, (T 'Más opciones'))
 # Los emuladores: una tarjeta por cada uno. Tocar una la elige (la portada pasa a ser la suya).
 $tarjetasEmu = [ordered]@{}
-function Tarjeta-Emu($id, $x) {
+function Tarjeta-Emu($id, $x, $y) {
   $p = New-Object System.Windows.Forms.Panel
-  $p.Location = Punto $x 366; $p.Size = Tam 256 138; $p.BackColor = $Fondo; $p.Cursor = 'Hand'; DobleBuffer $p
+  $p.Location = Punto $x $y; $p.Size = Tam 256 138; $p.BackColor = $Fondo; $p.Cursor = 'Hand'; DobleBuffer $p
   $p.Tag = @{ id = $id; hover = $false; estado = ''; color = $Tenue }
   $p.Add_Paint({
     param($s, $e); $g = $e.Graphics; Suavizar $g; $st = $s.Tag; $em = Emu $st.id; $sel = $script:sel -eq $st.id
@@ -633,7 +635,7 @@ function Tarjeta-Emu($id, $x) {
   $bt = Boton $IcTransferir 214 100 30 30 $Suave ([scriptblock]::Create("Ventana-Transferir '$id'")) $null 'fantasma' $Nada (F 10.5 'icono') $p
   $tip.SetToolTip($bc, ((T "Partidas guardadas de {0}") -f $((Emu $id).nombre))); $tip.SetToolTip($bt, ((T "Transferir partidas de {0} a otro emulador") -f $((Emu $id).nombre)))
 }
-$xe = $X0; foreach ($id in $Emuladores.Keys) { Tarjeta-Emu $id $xe; $xe += 268 }
+$ie = 0; foreach ($id in $Emuladores.Keys) { Tarjeta-Emu $id ($X0 + ($ie % 3) * 268) (366 + [Math]::Floor($ie / 3) * 150); $ie++ }
 function Elegir-Emu($id) {
   if ($script:sel -eq $id) { return }
   $script:sel = $id; $cfg.emu = $id; Guardar-Config
@@ -851,6 +853,9 @@ Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu pro
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.1.7'; fecha = '11/12/2026'; cambios = @(
+    (T 'La ventana vuelve a su ancho de antes: las 5 tarjetas de emuladores van en 2 filas y las teclas al lado.'),
+    (T 'Transferir partidas: elegir la carpeta de un larp ya no traba el launcher, y si existe se abre directo donde larp guarda las partidas.')) }
   @{ v = 'v1.1.6'; fecha = '10/12/2026'; cambios = @(
     (T 'Inglés: traducidos los textos que faltaban (modo de ventana, menú de versiones y la guía de Online).')) }
   @{ v = 'v1.1.5'; fecha = '10/12/2026'; cambios = @(
@@ -1376,19 +1381,38 @@ function Ventana-Opciones {
 # ---------- partidas ----------
 # Las partidas son archivos del juego: los tres emuladores las guardan en data\7952987A\saves.
 function Carpeta-Partidas($id) { Join-Path (Emu $id).datos '7952987A\saves' }
-function Cuenta-Partidas($dir) { if (Test-Path $dir) { @(Get-ChildItem $dir -Recurse -File -Force -ErrorAction SilentlyContinue).Count } else { 0 } }
+function Cuenta-Partidas($dir) { if ($dir -and (Test-Path -LiteralPath $dir)) { @(Get-ChildItem -LiteralPath $dir -Recurse -File -Force -ErrorAction SilentlyContinue).Count } else { 0 } }
+# Donde guarda las partidas un larp / LarpCity instalado aparte (sin LARP_DATA_DIR): %LOCALAPPDATA%\larp\data.
+$DatosLarpAparte = Join-Path $env:LOCALAPPDATA 'larp\data'
 function Abrir-Partidas($id) {
   $d = Carpeta-Partidas $id
   if (-not (Test-Path $d)) { Avisar ((T "{0} todavía no tiene partidas guardadas: se crean al jugar.") -f $((Emu $id).nombre)) $Naranja; return }
   Start-Process explorer.exe $d
 }
 # Busca la carpeta saves dentro de lo que eligió la persona (la de saves, la de 7952987A, la de data o la del emulador).
+# No recorre todo: hasta 5 niveles, salteando carpetas pesadas (código, compilación, caché), así no se traba
+# si eligen la carpeta de un larp con su código y sus shaders.
 function Buscar-Saves($c) {
   foreach ($x in @($c, (Join-Path $c 'saves'), (Join-Path $c '7952987A\saves'), (Join-Path $c 'data\7952987A\saves'))) {
-    if ((Test-Path $x) -and (Cuenta-Partidas $x)) { return $x }
+    if ((Split-Path $x -Leaf) -eq 'saves' -and (Cuenta-Partidas $x)) { return $x }
   }
-  $hallado = Get-ChildItem $c -Directory -Recurse -Filter saves -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match '7952987A\\saves$' -and (Cuenta-Partidas $_.FullName) } | Select-Object -First 1
-  if ($hallado) { $hallado.FullName } else { $null }
+  $saltear = @('.git', 'src', 'target', 'cache', 'shaders', 'shader-replace', 'logs', 'node_modules', 'crates', 'apps', 'D3D12')
+  $nivel = @($c); $vistas = 0
+  for ($n = 0; $n -lt 5 -and $nivel.Count; $n++) {
+    $sig = @()
+    foreach ($dir in $nivel) {
+      $hijos = @(); try { $hijos = @([IO.Directory]::GetDirectories($dir)) } catch {}
+      foreach ($h in $hijos) {
+        $nom = Split-Path $h -Leaf
+        if ($nom -eq 'saves' -and (Split-Path (Split-Path $h) -Leaf) -eq '7952987A' -and (Cuenta-Partidas $h)) { return $h }
+        if ($saltear -notcontains $nom) { $sig += $h }
+      }
+      if ((++$vistas % 200) -eq 0) { [System.Windows.Forms.Application]::DoEvents() }
+      if ($vistas -gt 4000) { return $null }
+    }
+    $nivel = $sig
+  }
+  $null
 }
 # Copia las partidas de un emulador (o de otra carpeta) a otro. Las que ya tenía el destino se guardan antes
 # en saves-respaldo-<fecha>, al lado, por si hay que volver atrás. El origen no se toca.
@@ -1424,12 +1448,21 @@ function Ventana-Transferir($origen) {
   $script:tr = @{ dlg = $d; de = $cbDe; a = $cbA; ids = $ids; info = $lblInfo; otra = $null }
   $cbDe.Add_SelectionChangeCommitted({
     if ($script:tr.de.SelectedIndex -ne $script:tr.ids.Count) { $script:tr.otra = $null; $script:tr.info.Text = ''; return }
-    $fb = New-Object System.Windows.Forms.FolderBrowserDialog
-    $fb.Description = (T 'Elegí la carpeta del otro emulador (o su carpeta data, o la de saves)')
-    if ($fb.ShowDialog() -ne 'OK') { $script:tr.de.SelectedIndex = 0; return }
-    $sv = Buscar-Saves $fb.SelectedPath
-    if (-not $sv) { $script:tr.info.Text = 'En esa carpeta no encontré partidas (una carpeta 7952987A\saves con archivos).'; $script:tr.info.ForeColor = $Naranja; $script:tr.otra = $null; return }
-    $script:tr.otra = $sv; $script:tr.info.Text = ((T "Partidas encontradas: {0} ({1} archivos)") -f $sv, $(Cuenta-Partidas $sv)); $script:tr.info.ForeColor = $Verde
+    try {
+      $fb = New-Object System.Windows.Forms.FolderBrowserDialog
+      $fb.Description = (T 'Elegí la carpeta del otro emulador (o su carpeta data, o la de saves)')
+      # Un larp / LarpCity instalado aparte guarda las partidas en AppData: si existe, se abre ahí.
+      if (Test-Path -LiteralPath $DatosLarpAparte) { $fb.SelectedPath = $DatosLarpAparte }
+      if ($fb.ShowDialog($script:tr.dlg) -ne 'OK') { $script:tr.de.SelectedIndex = 0; return }
+      $script:tr.info.Text = (T 'Buscando partidas…'); $script:tr.info.ForeColor = $Tenue; $script:tr.dlg.Cursor = 'WaitCursor'; $script:tr.info.Refresh()
+      $sv = Buscar-Saves $fb.SelectedPath
+      $script:tr.dlg.Cursor = 'Default'
+      if (-not $sv) { $script:tr.info.Text = ((T "En esa carpeta no encontré partidas. Un larp / LarpCity instalado aparte las guarda en {0}") -f "$DatosLarpAparte\7952987A\saves"); $script:tr.info.ForeColor = $Naranja; $script:tr.otra = $null; return }
+      $script:tr.otra = $sv; $script:tr.info.Text = ((T "Partidas encontradas: {0} ({1} archivos)") -f $sv, $(Cuenta-Partidas $sv)); $script:tr.info.ForeColor = $Verde
+    } catch {
+      $script:tr.dlg.Cursor = 'Default'; $script:tr.otra = $null
+      $script:tr.info.Text = ((T "No pude leer esa carpeta: {0}") -f $($_.Exception.Message)); $script:tr.info.ForeColor = $Naranja
+    }
   })
   $yb = $H - 52
   $boton = { param($t, $x, $w, $color)
