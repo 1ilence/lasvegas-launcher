@@ -3,33 +3,53 @@
 #  Copyright (c) 2026 1lence. Todos los derechos reservados. Ver LICENCIA.txt.
 # ============================================================================================================
 #
-# Vista "Mods": instala y quita mods en el emulador elegido, y las copias automáticas de partidas.
+# Vista "Mods": instala y quita mods en cada emulador, y las copias automáticas de partidas.
 # Se carga desde LasVegas.ps1 (usa sus controles, colores y funciones).
 #
-# Cada mod se baja de la última versión de su repo en GitHub y, si el autor publica SHA256SUMS, se verifica.
-# Va todo en la carpeta del .exe del emulador (la misma que usan sus instaladores oficiales):
+# Cada emulador tiene sus propios mods: arriba se elige de cuál se ven (arranca en el elegido en Inicio).
+# Cada mod se baja de la última versión de su repo en GitHub y se verifica con la huella que publica GitHub
+# (o el SHA256SUMS del autor). Va todo en la carpeta del .exe del emulador (la misma que usan sus instaladores):
 #   VISE      xinput1_4.dll, vise_core.dll, vise.ini, profiles\, plugins\ (su menú, mouse y teclado, Luau, VFS).
-#   Plugins   NoCompileBar y ViceMon: un .asi en plugins\ (necesitan VISE).
+#   Plugins   NoCompileBar, ViceMon y Modmee: en plugins\ (necesitan VISE).
 #   Kerosene  xinput1_4.dll (su cargador, que arranca ViceHook) y mods\ (ViceHook.dll, Kerosene.asi, Kerosene\).
+#   Otros     SumoNoir Achievements y Protagonist Swap: un .dll en mods\ (el emulador los carga solo).
 # VISE y Kerosene usan el mismo archivo para arrancar (xinput1_4.dll): va uno u otro. El launcher guarda una copia
 # del cargador de cada uno en datos\mods\<emulador>\, así se puede pasar de uno al otro sin volver a bajar nada.
+# Los demás choques salen de los datos de cada mod (usa: lo que toca; tecla): si dos chocan, al prender uno se
+# apaga el otro (sus archivos quedan como .apagado, instalados).
 # Lo que se instala queda anotado (datos\mods\<emulador>\<mod>.json) y al quitarlo se borra solo eso.
 # Si ya había un xinput1_4.dll que no es de ningún mod, se guarda y vuelve cuando no queda ningún cargador.
 
 $ModsDir = Join-Path $Datos 'mods'
-$ModsEmus = @('larpcity', 'larpamd', 'vodka')
+$ModsEmus = @('vodka', 'larpcity', 'minixs', 'larpamd')   # el orden de Inicio
+$ConVise = @('vodka', 'larpcity', 'larpamd')
 $ModsCat = [ordered]@{
   vise = @{ id = 'vise'; nombre = 'VISE'; repo = 'letilav0/VISE'; asset = '^VISE-Runner-Bundle-.*-windows-x64\.zip$'; sumas = '^SHA256SUMS\.txt$'; cargador = $true
+    emus = $ConVise; usa = @('xinput1_4.dll'); tecla = 'F4'
     chip = (T 'LA BASE'); desc = (T 'Carga los otros mods (plugins y scripts) y trae su propio menú de trucos: tecla F4.') }
   nocompilebar = @{ id = 'nocompilebar'; nombre = 'NoCompileBar'; repo = 'zro-zro-zro-zro/NoCompileBar'; asset = '^NoCompileBar-.*\.zip$'; sumas = $null; necesita = 'vise'
-    chip = (T 'NECESITA VISE'); desc = (T 'Saca la barra de "Compilando pipelines" de arriba de la pantalla (las sigue armando igual).') }
+    emus = $ConVise; desc = (T 'Saca la barra de "Compilando pipelines" de arriba (las sigue armando igual).') }
   vicemon = @{ id = 'vicemon'; nombre = 'ViceMon'; repo = 'PEVsufferer/ViceMon'; asset = '^ViceMon-.*-win64\.zip$'; sumas = '^SHA256SUMS\.txt$'; necesita = 'vise'
-    chip = (T 'NECESITA VISE'); desc = (T 'Muestra los FPS, el tiempo de cada cuadro y la memoria de video, arriba a la izquierda.') }
+    emus = $ConVise; desc = (T 'Muestra los FPS, el tiempo de cada cuadro y la memoria de video, arriba a la izquierda.') }
   kerosene = @{ id = 'kerosene'; nombre = 'Kerosene'; repo = 'ACDevkit/Kerosene'; asset = '^Kerosene-.*-larp\.zip$'; sumas = 'SHA256SUMS\.txt$'; cargador = $true
-    chip = (T 'NO VA CON VISE'); desc = (T 'Menú de trucos completo (F4): modo dios, autos, ropa, clima, teletransporte y más.') }
+    emus = $ConVise; usa = @('xinput1_4.dll'); tecla = 'F4'
+    desc = (T 'Menú de trucos completo (F4): modo dios, autos, ropa, clima, teletransporte y más.') }
+  logros = @{ id = 'logros'; nombre = 'SumoNoir Achievements'; repo = 'Sumo1433/SumoNoir-Achievements'; asset = '^SumoNoir-Achievements-.*\.zip$'; sumas = $null
+    emus = @('vodka', 'larpcity', 'minixs', 'larpamd'); usa = @('mods\Achievements.dll'); tecla = 'F11'
+    desc = (T 'Logros como en la consola: aviso al ganar uno y lista con tu progreso y el 100% (F11).') }
+  modmee = @{ id = 'modmee'; nombre = 'Modmee Character Editor'; repo = 'Modmee/modmee-character-editor'; asset = '^ModmeeCharacterEditor-.*\.zip$'; sumas = $null; necesita = 'vise'
+    emus = $ConVise; usa = @('aspecto'); tecla = 'F5'
+    desc = (T 'Editor de personaje (F5): cara, cuerpo, pelo, ropa y looks guardados.') }
+  protagonist = @{ id = 'protagonist'; nombre = 'Protagonist Swap'; repo = 'Sweet-Victory/protagonist-swap-mod'; asset = '^ProtagonistSwapMod-.*\.zip$'; sumas = $null
+    emus = @('vodka'); usa = @('aspecto'); tecla = 'F5'
+    desc = (T 'Jugá con otro personaje de la historia en lugar de Lucia o Jason. Menú en F5. Alpha.') }
 }
 
 # ---------- dónde y qué hay ----------
+# El emulador que se está viendo en Mods (no cambia con cuál se juega).
+$script:modsEmu = $script:sel
+function ModsEm { Emu $script:modsEmu }
+function Mod-Disponible($emuId, $modId) { @($ModsCat[$modId].emus) -contains $emuId }
 # La carpeta del .exe del emulador (ahí van los mods), o $null si no está instalado o no lleva mods.
 function Mods-Carpeta($emuId) {
   if ($ModsEmus -notcontains $emuId -or -not (Emu-Instalado $emuId)) { return $null }
@@ -43,12 +63,21 @@ function Mod-Registro($emuId, $modId) {
   $null
 }
 function Huella($a) { if ($a -and (Test-Path -LiteralPath $a)) { (Get-FileHash -LiteralPath $a -Algorithm SHA256).Hash } else { $null } }
+# El primer archivo propio del mod (no el cargador): con él se sabe si está y si está apagado.
+function Mod-Primero($r) { @(@($r.archivos) | Where-Object { $_ -ne 'xinput1_4.dll' }) | Select-Object -First 1 }
 function Mod-Instalado($emuId, $modId) {
   $r = Mod-Registro $emuId $modId; $g = Mods-Carpeta $emuId
   if (-not $r -or -not $g) { return $false }
   # Si el emulador se reinstaló y se llevó los archivos, ya no cuenta como instalado.
-  foreach ($x in @($r.archivos)) { if ($x -ne 'xinput1_4.dll') { return (Test-Path -LiteralPath (Join-Path $g $x)) } }
-  $true
+  $x = Mod-Primero $r; if (-not $x) { return $true }
+  $a = Join-Path $g $x
+  (Test-Path -LiteralPath $a) -or (Test-Path -LiteralPath "$a.apagado")
+}
+function Mod-Apagado($emuId, $modId) {
+  $r = Mod-Registro $emuId $modId; $g = Mods-Carpeta $emuId
+  if (-not $r -or -not $g) { return $false }
+  $x = Mod-Primero $r; if (-not $x) { return $false }
+  Test-Path -LiteralPath (Join-Path $g "$x.apagado")
 }
 # El cargador que está puesto ahora: 'vise', 'kerosene' u $null.
 function Cargador-Activo($emuId) {
@@ -60,8 +89,57 @@ function Cargador-Activo($emuId) {
 function Mod-Activo($emuId, $modId) {
   if (-not (Mod-Instalado $emuId $modId)) { return $false }
   $m = $ModsCat[$modId]
-  $base = if ($m.cargador) { $modId } else { $m.necesita }
-  (Cargador-Activo $emuId) -eq $base
+  if ($m.cargador) { return (Cargador-Activo $emuId) -eq $modId }
+  if (Mod-Apagado $emuId $modId) { return $false }
+  if ($m.necesita) { return (Cargador-Activo $emuId) -eq $m.necesita }
+  $true
+}
+
+# ---------- choques ----------
+# Por qué dos mods no pueden ir juntos (o $null si pueden): lo que tocan los dos (usa) o la misma tecla.
+function Mods-Choque($a, $b) {
+  if ($a.id -eq $b.id) { return $null }
+  $comun = @(@($a.usa) | Where-Object { $_ -and @($b.usa) -contains $_ })
+  if ($comun -contains 'xinput1_4.dll') { return (T 'los dos arrancan con el mismo archivo') }
+  if ($comun -contains 'aspecto') { return (T 'los dos cambian el aspecto del personaje') }
+  if ($comun.Count) { return (T 'usan el mismo archivo') }
+  # VISE y Kerosene usan F4 pero nunca van juntos (los separa el cargador).
+  if ($a.tecla -and $a.tecla -eq $b.tecla -and -not ($a.cargador -or $b.cargador)) { return ((T 'los dos usan la tecla {0}') -f $a.tecla) }
+  $null
+}
+# Las etiquetas de la tarjeta, sacadas de los datos: la base, qué necesita, con qué no va y si su tecla ya la usa el emulador.
+function Mod-Chips($emuId, $m) {
+  $l = @()
+  if ($m.chip) { $l += $m.chip }
+  if ($m.necesita) { $l += ((T 'NECESITA {0}') -f $ModsCat[$m.necesita].nombre.ToUpper()) }
+  foreach ($o in $ModsCat.Values) { if ((Mod-Disponible $emuId $o.id) -and (Mods-Choque $m $o)) { $l += ((T 'NO VA CON {0}') -f $o.nombre.ToUpper()) } }
+  foreach ($tk in @((Emu $emuId).teclas)) { if ($m.tecla -and $tk[0] -eq $m.tecla) { $l += ((T '{0} YA LA USA {1}') -f $m.tecla, (Emu $emuId).nombre.ToUpper()) } }
+  $l -join '   ·   '
+}
+# Apaga o prende un mod que no es cargador: sus archivos pasan a .apagado (siguen instalados) y vuelven.
+function Mod-Apagar-Archivos($emuId, $modId) {
+  $g = Mods-Carpeta $emuId; $r = Mod-Registro $emuId $modId
+  foreach ($x in @(@($r.archivos) | Where-Object { $_ -ne 'xinput1_4.dll' })) { $a = Join-Path $g $x; if (Test-Path -LiteralPath $a) { Move-Item -LiteralPath $a "$a.apagado" -Force } }
+}
+function Mod-Prender-Archivos($emuId, $modId) {
+  $g = Mods-Carpeta $emuId; $r = Mod-Registro $emuId $modId
+  foreach ($x in @(@($r.archivos) | Where-Object { $_ -ne 'xinput1_4.dll' })) { $a = Join-Path $g $x; if (Test-Path -LiteralPath "$a.apagado") { Move-Item -LiteralPath "$a.apagado" $a -Force } }
+}
+# Antes de instalar o prender un mod: si alguno prendido choca con él, pregunta y lo apaga.
+# (VISE y Kerosene entre ellos no: eso lo maneja el cargador.)
+function Mods-Despejar($emuId, $modId) {
+  $m = $ModsCat[$modId]
+  $otros = @(foreach ($o in $ModsCat.Values) {
+    if ($m.cargador -and $o.cargador) { continue }
+    $mot = Mods-Choque $m $o
+    if ($mot -and (Mod-Disponible $emuId $o.id) -and (Mod-Activo $emuId $o.id)) { @{ m = $o; mot = $mot } }
+  })
+  foreach ($x in $otros) {
+    $r = [System.Windows.Forms.MessageBox]::Show(((T "{0} y {1} no pueden ir juntos: {2}.`n`n¿Apago {1}? Queda instalado y lo podés volver a prender cuando quieras.") -f $m.nombre, $x.m.nombre, $x.mot), 'Las Vegas', 'YesNo')
+    if ($r -ne 'Yes') { return $false }
+  }
+  foreach ($x in $otros) { Mod-Apagar-Archivos $emuId $x.m.id }
+  $true
 }
 
 # ---------- bajar ----------
@@ -84,17 +162,19 @@ function Bajar-Mod($m) {
   $zip = Join-Path $baj $as.name
   $wc2 = Mods-Web; $t2 = $wc2.DownloadFileTaskAsync($as.browser_download_url, $zip)
   Mods-Esperar $t2 ((T "Bajando {0} {1} ({2} MB)…") -f $m.nombre, $j.tag_name, ([Math]::Round($as.size / 1MB, 1)))
-  if ($m.sumas) {
+  $esperada = $null
+  # La huella que guarda GitHub del archivo subido por el autor; si no está, la de su SHA256SUMS.
+  if ([string]$as.digest -match '^sha256:([0-9a-fA-F]{64})$') { $esperada = $Matches[1].ToUpper() }
+  elseif ($m.sumas) {
     $sa = @($j.assets | Where-Object { $_.name -match $m.sumas }) | Select-Object -First 1
     if ($sa) {
       $wc3 = Mods-Web; $t3 = $wc3.DownloadStringTaskAsync($sa.browser_download_url)
       Mods-Esperar $t3 (T 'Verificando el archivo…')
       $linea = @($t3.Result -split "`n" | Where-Object { $_ -match [regex]::Escape($as.name) }) | Select-Object -First 1
-      if ($linea -match '^\s*([0-9a-fA-F]{64})') {
-        if ((Huella $zip) -ne $Matches[1].ToUpper()) { Remove-Item $zip -Force -ErrorAction SilentlyContinue; throw ((T "El archivo de {0} no coincide con el que publicó su autor: no lo instalo.") -f $m.nombre) }
-      }
+      if ($linea -match '^\s*([0-9a-fA-F]{64})') { $esperada = $Matches[1].ToUpper() }
     }
   }
+  if ($esperada -and (Huella $zip) -ne $esperada) { Remove-Item $zip -Force -ErrorAction SilentlyContinue; throw ((T "El archivo de {0} no coincide con el que publicó su autor: no lo instalo.") -f $m.nombre) }
   $dir = Join-Path $baj ($m.id + '-' + (Get-Date -Format 'yyyyMMddHHmmss'))
   Add-Type -AssemblyName System.IO.Compression.FileSystem
   [IO.Compression.ZipFile]::ExtractToDirectory($zip, $dir)
@@ -109,6 +189,7 @@ function Mod-Copiar($desde, $g, $rel, $lista, [switch]$siNoHay) {
   if ($siNoHay -and (Test-Path -LiteralPath $dst)) { return }
   New-Item -ItemType Directory -Force (Split-Path $dst) | Out-Null
   Copy-Item -LiteralPath $desde $dst -Force
+  Remove-Item -LiteralPath "$dst.apagado" -Force -ErrorAction SilentlyContinue
   [void]$lista.Add($rel)
 }
 function Mod-Copiar-Carpeta($desde, $g, $relBase, $lista) {
@@ -125,22 +206,23 @@ function Poner-Cargador($emuId, $modId) {
   if ((Test-Path $dst) -and -not (Cargador-Activo $emuId) -and -not (Test-Path (Join-Path $dd 'xinput-original.dll'))) { Copy-Item $dst (Join-Path $dd 'xinput-original.dll') -Force }
   Copy-Item (Join-Path $dd "xinput-$modId.dll") $dst -Force
 }
-function Instalar-Mod($modId, [switch]$SinPreguntar) {
-  $em = Sel; $m = $ModsCat[$modId]; $g = Mods-Carpeta $em.id
-  if (-not $g) { return $false }
+function Pregunta-Cargador($emuId, $base) {
+  $otro = if ($base -eq 'vise') { 'kerosene' } else { 'vise' }
+  if ((Cargador-Activo $emuId) -ne $otro) { return $true }
+  $r = [System.Windows.Forms.MessageBox]::Show(((T "{0} y {1} no pueden ir juntos: los dos arrancan con el mismo archivo.`n`n¿Desactivo {1}? Queda instalado y lo podés volver a activar cuando quieras.") -f $ModsCat[$base].nombre, $ModsCat[$otro].nombre), 'Las Vegas', 'YesNo')
+  $r -eq 'Yes'
+}
+function Instalar-Mod($modId) {
+  $em = ModsEm; $m = $ModsCat[$modId]; $g = Mods-Carpeta $em.id
+  if (-not $g -or -not (Mod-Disponible $em.id $modId)) { return $false }
   if (Get-Process -Name $em.proceso -ErrorAction SilentlyContinue) { Mensaje ((T "Cerrá el juego antes de instalar mods: {0} está abierto.") -f $($em.nombre)); return $false }
   # Plugins: primero VISE (y que sea el cargador puesto).
   if ($m.necesita) {
     if (-not (Mod-Instalado $em.id $m.necesita)) { if (-not (Instalar-Mod $m.necesita)) { return $false } }
     elseif ((Cargador-Activo $em.id) -ne $m.necesita) { if (-not (Activar-Mod $m.necesita)) { return $false } }
   }
-  if ($m.cargador) {
-    $otro = if ($modId -eq 'vise') { 'kerosene' } else { 'vise' }
-    if ((Cargador-Activo $em.id) -eq $otro -and -not $SinPreguntar) {
-      $r = [System.Windows.Forms.MessageBox]::Show(((T "{0} y {1} no pueden ir juntos: los dos arrancan con el mismo archivo.`n`n¿Desactivo {1}? Queda instalado y lo podés volver a activar cuando quieras.") -f $m.nombre, $ModsCat[$otro].nombre), 'Las Vegas', 'YesNo')
-      if ($r -ne 'Yes') { return $false }
-    }
-  }
+  if ($m.cargador -and -not (Pregunta-Cargador $em.id $modId)) { return $false }
+  if (-not (Mods-Despejar $em.id $modId)) { return $false }
   try {
     $b = Bajar-Mod $m
     $lblModsInfo.Text = ((T "Instalando {0}…") -f $m.nombre)
@@ -167,7 +249,18 @@ function Instalar-Mod($modId, [switch]$SinPreguntar) {
         if (Test-Path (Join-Path $b.dir 'sdl3\SDL3.dll')) { Mod-Copiar (Join-Path $b.dir 'sdl3\SDL3.dll') $g 'SDL3.dll' $lista -siNoHay }
         [void]$lista.Add('xinput1_4.dll')
       }
+      # Todo (nombres, descripciones e íconos) va dentro del .dll.
+      'logros' { Mod-Copiar (Join-Path $b.dir 'mods\Achievements.dll') $g 'mods\Achievements.dll' $lista }
+      # Solo la carpeta plugins del zip (assets y source no hacen falta para jugar).
+      'modmee' {
+        if (-not (Test-Path (Join-Path $b.dir 'plugins\modmee.asi'))) { throw 'Modmee: falta plugins\modmee.asi' }
+        Mod-Copiar (Join-Path $b.dir 'plugins\modmee.asi') $g 'plugins\modmee.asi' $lista
+        foreach ($a in Get-ChildItem -LiteralPath (Join-Path $b.dir 'plugins') -File | Where-Object { $_.Name -ne 'modmee.asi' }) { Mod-Copiar $a.FullName $g "plugins\$($a.Name)" $lista }
+        Mod-Copiar-Carpeta (Join-Path $b.dir 'plugins\modmee_core') $g 'plugins\modmee_core' $lista
+      }
+      'protagonist' { Mod-Copiar (Join-Path $b.dir 'for-VODKA\protagonist-swap.dll') $g 'mods\protagonist-swap.dll' $lista }
     }
+    if (-not $lista.Count) { throw ((T "No encontré el archivo de {0} en su página de GitHub.") -f $m.nombre) }
     if ($m.cargador) { Poner-Cargador $em.id $modId }
     @{ id = $modId; version = $b.version; fecha = (Get-Date -Format 's'); archivos = @($lista) } | ConvertTo-Json | Set-Content (Join-Path $dd "$modId.json") -Encoding UTF8
     Remove-Item -LiteralPath $b.dir -Recurse -Force -ErrorAction SilentlyContinue
@@ -180,23 +273,21 @@ function Instalar-Mod($modId, [switch]$SinPreguntar) {
   Refrescar-Mods
   $ok
 }
-# Vuelve a poner el cargador de un mod instalado (el otro queda instalado pero apagado).
+# Prende un mod instalado: pone su cargador (el otro queda instalado pero apagado) y saca el .apagado de sus archivos.
 function Activar-Mod($modId) {
-  $em = Sel; $m = $ModsCat[$modId]
+  $em = ModsEm; $m = $ModsCat[$modId]
   $base = if ($m.cargador) { $modId } else { $m.necesita }
   if (Get-Process -Name $em.proceso -ErrorAction SilentlyContinue) { Mensaje ((T "Cerrá el juego antes de cambiar los mods: {0} está abierto.") -f $($em.nombre)); return $false }
-  $otro = if ($base -eq 'vise') { 'kerosene' } else { 'vise' }
-  if ((Cargador-Activo $em.id) -eq $otro) {
-    $r = [System.Windows.Forms.MessageBox]::Show(((T "{0} y {1} no pueden ir juntos: los dos arrancan con el mismo archivo.`n`n¿Desactivo {1}? Queda instalado y lo podés volver a activar cuando quieras.") -f $ModsCat[$base].nombre, $ModsCat[$otro].nombre), 'Las Vegas', 'YesNo')
-    if ($r -ne 'Yes') { return $false }
-  }
-  Poner-Cargador $em.id $base
-  Avisar ((T "{0} activado.") -f $ModsCat[$base].nombre) $Verde
+  if ($base -and (Cargador-Activo $em.id) -ne $base -and -not (Pregunta-Cargador $em.id $base)) { return $false }
+  if (-not (Mods-Despejar $em.id $modId)) { return $false }
+  if ($base -and (Cargador-Activo $em.id) -ne $base) { Poner-Cargador $em.id $base }
+  if (-not $m.cargador) { Mod-Prender-Archivos $em.id $modId }
+  Avisar ((T "{0} activado.") -f $m.nombre) $Verde
   Refrescar-Mods
   $true
 }
 function Quitar-Mod($modId) {
-  $em = Sel; $m = $ModsCat[$modId]; $g = Mods-Carpeta $em.id; $dd = Mods-Datos $em.id
+  $em = ModsEm; $m = $ModsCat[$modId]; $g = Mods-Carpeta $em.id; $dd = Mods-Datos $em.id
   if (Get-Process -Name $em.proceso -ErrorAction SilentlyContinue) { Mensaje ((T "Cerrá el juego antes de quitar mods: {0} está abierto.") -f $($em.nombre)); return }
   # Sin VISE no andan sus plugins: se quitan con él.
   $deps = @($ModsCat.Values | Where-Object { $_.necesita -eq $modId -and (Mod-Instalado $em.id $_.id) })
@@ -219,14 +310,15 @@ function Quitar-Mod($modId) {
   Avisar ((T "{0} quitado de {1}.") -f $m.nombre, $($em.nombre)) $Verde
   Refrescar-Mods
 }
-# Borra lo que anotó la instalación (el xinput1_4.dll solo si es el de este mod) y las carpetas que quedaron vacías.
+# Borra lo que anotó la instalación (también si está .apagado; el xinput1_4.dll solo si es el de este mod)
+# y las carpetas que quedaron vacías.
 function Quitar-Archivos($emuId, $modId) {
   $g = Mods-Carpeta $emuId; $r = Mod-Registro $emuId $modId; $dd = Mods-Datos $emuId
   if ($r -and $g) {
     foreach ($x in @($r.archivos)) {
       $a = Join-Path $g $x
       if ($x -eq 'xinput1_4.dll') { if ((Huella $a) -eq (Huella (Join-Path $dd "xinput-$modId.dll"))) { Remove-Item -LiteralPath $a -Force -ErrorAction SilentlyContinue } }
-      else { Remove-Item -LiteralPath $a -Force -ErrorAction SilentlyContinue }
+      else { Remove-Item -LiteralPath $a -Force -ErrorAction SilentlyContinue; Remove-Item -LiteralPath "$a.apagado" -Force -ErrorAction SilentlyContinue }
     }
     foreach ($x in @($r.archivos | ForEach-Object { Split-Path $_ } | Where-Object { $_ } | Sort-Object { $_.Length } -Descending -Unique)) {
       $c = Join-Path $g $x
@@ -236,8 +328,8 @@ function Quitar-Archivos($emuId, $modId) {
   Remove-Item (Join-Path $dd "$modId.json") -Force -ErrorAction SilentlyContinue
 }
 function Accion-Mod($modId) {
-  $em = Sel
-  if (-not (Mods-Carpeta $em.id)) { return }
+  $em = ModsEm
+  if (-not (Mods-Carpeta $em.id) -or -not (Mod-Disponible $em.id $modId)) { return }
   if (-not (Mod-Instalado $em.id $modId)) { [void](Instalar-Mod $modId) }
   elseif (-not (Mod-Activo $em.id $modId)) { [void](Activar-Mod $modId) }
   else {
@@ -281,7 +373,7 @@ function Nombre-Copia($dir) {
   $dir.Name
 }
 function Ventana-Restaurar {
-  $em = Sel; $lista = @(Copias-De $em.id)
+  $em = ModsEm; $lista = @(Copias-De $em.id)
   if (-not $lista.Count) { Avisar ((T "Todavía no hay copias de {0}: se hace una cada vez que tocás Jugar.") -f $($em.nombre)) $Naranja; return }
   $d = New-Object System.Windows.Forms.Form
   $d.Text = (T 'Restaurar una copia')
@@ -316,53 +408,136 @@ function Ventana-Restaurar {
 }
 
 # ---------- la vista ----------
-$lblModsInfo = Etiqueta '' $X0 98 $ANCHO 20 (F 9) $Tenue 'mods' $Fondo
+# Cuántos mods tiene instalados cada emulador (para el selector de arriba y la etiqueta de su tarjeta en Inicio).
+$script:cuentaMods = @{}; $script:modsHay = @{}
+function Contar-Mods {
+  foreach ($id in $ModsEmus) {
+    $n = 0; $script:modsHay[$id] = [bool](Mods-Carpeta $id)
+    if ($script:modsHay[$id]) { foreach ($m in $ModsCat.Values) { if ((Mod-Disponible $id $m.id) -and (Mod-Instalado $id $m.id)) { $n++ } } }
+    $script:cuentaMods[$id] = $n
+  }
+  foreach ($c in $tarjetasEmu.Values) { $c.Invalidate() }
+  $selMods.Invalidate()
+}
+# Selector de emulador: una cápsula con un segmento por emulador y cuántos mods tiene.
+$selMods = New-Object System.Windows.Forms.Panel
+$selMods.Location = Punto $X0 96; $selMods.Size = Tam $ANCHO 44; $selMods.BackColor = $Fondo; $selMods.Cursor = 'Hand'; DobleBuffer $selMods
+$selMods.Tag = @{ hover = -1 }
+$selMods.Add_Paint({
+  param($s, $e); $g = $e.Graphics; Suavizar $g
+  $r = RutaRedonda (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 9
+  $g.FillPath((Pinc $Tarjeta), $r); $g.DrawPath((New-Object System.Drawing.Pen($Borde, 1)), $r)
+  $w = ($s.Width - 8) / $ModsEmus.Count
+  $fn = F 10 'fuerte'; $fc = F 8 'fuerte'
+  for ($k = 0; $k -lt $ModsEmus.Count; $k++) {
+    $id = $ModsEmus[$k]; $x = 4 + $k * $w; $act = $script:modsEmu -eq $id; $hay = [bool]$script:modsHay[$id]
+    $rr = Rect $x 4 $w ($s.Height - 8)
+    if ($act) { $g.FillPath((New-Object System.Drawing.Drawing2D.LinearGradientBrush($rr, (C 150 92 255), (C 112 64 214), 90.0)), (RutaRedonda $rr 7)) }
+    elseif ($s.Tag.hover -eq $k) { $g.FillPath((Pinc $Hover), (RutaRedonda $rr 7)) }
+    $nom = (Emu $id).nombre; $n = [int]$script:cuentaMods[$id]
+    $extra = if ($n) { [string]$n } elseif (-not $hay) { (T 'sin instalar') } else { '' }
+    $wn = [System.Windows.Forms.TextRenderer]::MeasureText($nom, $fn).Width
+    $we = if ($extra) { [System.Windows.Forms.TextRenderer]::MeasureText($extra, $fc).Width + $(if ($n) { 8 } else { 0 }) } else { 0 }
+    $x0 = [int]($x + ($w - $wn - $(if ($extra) { $we + 6 } else { 0 })) / 2); $ym = [int]($s.Height / 2)
+    $cn = if ($act) { $Blanco } elseif ($hay) { $Texto } else { $Tenue }
+    [System.Windows.Forms.TextRenderer]::DrawText($g, $nom, $fn, (New-Object System.Drawing.Rectangle($x0, 0, ($wn + 2), $s.Height)), $cn, [System.Windows.Forms.TextFormatFlags]'Left, VerticalCenter, NoPadding, SingleLine')
+    if ($n) {
+      # la cantidad de mods en una pastilla
+      $pr = Rect ($x0 + $wn + 6) ($ym - 9) ([Math]::Max(18, $we)) 18
+      $g.FillPath((Pinc $(if ($act) { C 255 255 255 60 } else { C 150 92 255 80 })), (RutaRedonda $pr 9))
+      [System.Windows.Forms.TextRenderer]::DrawText($g, $extra, $fc, (New-Object System.Drawing.Rectangle([int]$pr.X, [int]$pr.Y, [int]$pr.Width, 18)), $Blanco, [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, NoPadding, SingleLine')
+    } elseif ($extra) {
+      [System.Windows.Forms.TextRenderer]::DrawText($g, $extra, $fc, (New-Object System.Drawing.Rectangle(($x0 + $wn + 6), 0, ($we + 2), $s.Height)), $(if ($act) { C 235 225 255 } else { $Tenue }), [System.Windows.Forms.TextFormatFlags]'Left, VerticalCenter, NoPadding, SingleLine')
+    }
+  }
+})
+$selMods.Add_MouseMove({ $k = [Math]::Min($ModsEmus.Count - 1, [Math]::Max(0, [int][Math]::Floor(($_.X - 4) / (($this.Width - 8) / $ModsEmus.Count))))
+  if ($this.Tag.hover -ne $k) { $this.Tag.hover = $k; $this.Invalidate() } })
+$selMods.Add_MouseLeave({ $this.Tag.hover = -1; $this.Invalidate() })
+$selMods.Add_MouseClick({ $k = [Math]::Min($ModsEmus.Count - 1, [Math]::Max(0, [int][Math]::Floor(($_.X - 4) / (($this.Width - 8) / $ModsEmus.Count))))
+  if ($script:modsEmu -ne $ModsEmus[$k]) { $script:modsEmu = $ModsEmus[$k]; $panelMods.AutoScrollPosition = Punto 0 0; Refrescar-Mods } })
+Agregar $selMods 'mods' | Out-Null
+$tip.SetToolTip($selMods, (T 'Cada emulador tiene sus propios mods. Elegir uno acá no cambia con cuál jugás.'))
+
+$lblModsInfo = Etiqueta '' $X0 148 $ANCHO 20 (F 9) $Tenue 'mods' $Fondo
+# Las tarjetas van en un panel con barra para bajar (los mods de un emulador pueden ser muchos).
+$panelMods = New-Object System.Windows.Forms.Panel
+$panelMods.Location = Punto $X0 176; $panelMods.Size = Tam $ANCHO ($AltoV - 176 - 8); $panelMods.AutoScroll = $true; $panelMods.BackColor = $Fondo
+$panelMods.Add_HandleCreated({ [Win.Api]::SetWindowTheme($this.Handle, 'DarkMode_Explorer', $null) | Out-Null })
+Agregar $panelMods 'mods' | Out-Null
+$AnchoTM = $ANCHO - 18   # lugar para la barra
+function Tarjeta-Mods($alto) {
+  $p = New-Object System.Windows.Forms.Panel
+  $p.Size = Tam $AnchoTM $alto; $p.BackColor = $Fondo; DobleBuffer $p
+  $p.Add_Paint({ param($s, $e); $g = $e.Graphics; Suavizar $g; $r = RutaRedonda (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 14
+    $g.FillPath((Pinc $Tarjeta), $r); $g.DrawPath((New-Object System.Drawing.Pen($Borde, 1)), $r) })
+  $panelMods.Controls.Add($p); $p
+}
+$xdM = $AnchoTM - 24
 $tarjetasMods = [ordered]@{}
-$yM = 128
 foreach ($m in $ModsCat.Values) {
   $c = @{}
-  $c.nombre = Etiqueta $m.nombre ($X0 + 24) ($yM + 14) 300 24 (F 11.5 'fuerte') $Texto 'mods'
+  $c.panel = Tarjeta-Mods 92
+  $c.nombre = Etiqueta $m.nombre 24 14 300 24 (F 11.5 'fuerte') $Texto $null $Tarjeta $c.panel
   $c.nombre.AutoSize = $true
-  $c.chip = Etiqueta $m.chip ($X0 + 24) ($yM + 19) 200 16 (F 7.5 'fuerte') $Lila 'mods'
-  $c.desc = Etiqueta $m.desc ($X0 + 24) ($yM + 42) 490 18 (F 9) $Suave 'mods'
-  $c.estado = Etiqueta '' ($X0 + 24) ($yM + 64) 490 18 (F 9 'fuerte') $Tenue 'mods'
-  $c.boton = Boton (T 'Instalar') ($xd - 130) ($yM + 27) 130 38 $Violeta ([scriptblock]::Create("if (-not `$this.Tag.apagado) { Accion-Mod '$($m.id)' }")) 'mods'
-  $c.web = Boton (T 'Página') ($xd - 230) ($yM + 27) 90 38 $Texto ([scriptblock]::Create("Start-Process 'https://github.com/$($m.repo)'")) 'mods' 'fantasma'
+  $c.chip = Etiqueta '' 24 19 200 16 (F 7.5 'fuerte') $Lila $null $Tarjeta $c.panel
+  $c.chip.AutoSize = $true
+  $c.desc = Etiqueta $m.desc 24 42 ($xdM - 250) 18 (F 9) $Suave $null $Tarjeta $c.panel
+  $c.estado = Etiqueta '' 24 64 ($xdM - 250) 18 (F 9 'fuerte') $Tenue $null $Tarjeta $c.panel
+  $c.boton = Boton (T 'Instalar') ($xdM - 130) 27 130 38 $Violeta ([scriptblock]::Create("if (-not `$this.Tag.apagado) { Accion-Mod '$($m.id)' }")) $null 'lleno' $Tarjeta $null $c.panel
+  $c.web = Boton (T 'Página') ($xdM - 230) 27 90 38 $Texto ([scriptblock]::Create("Start-Process 'https://github.com/$($m.repo)'")) $null 'fantasma' $Tarjeta $null $c.panel
   $tip.SetToolTip($c.web, "github.com/$($m.repo)")
   $tarjetasMods[$m.id] = $c
-  $yM += 102
 }
 # Copias automáticas
-$yC = $yM
-Etiqueta (T 'Copias automáticas de partidas') ($X0 + 24) ($yC + 16) 420 24 (F 11.5 'fuerte') $Texto 'mods' | Out-Null
-$lblCopiasDesc = Etiqueta '' ($X0 + 24) ($yC + 44) 600 18 (F 9) $Suave 'mods'
-$lblCopias = Etiqueta '' ($X0 + 24) ($yC + 66) 600 18 (F 9 'fuerte') $Tenue 'mods'
-$swCopias = Interruptor ($xd - 46) ($yC + 18) $cfg.copias { Cambiar-Copias } 'mods'
-Boton (T 'Restaurar una copia…') ($X0 + 24) ($yC + 92) 190 34 $Texto { Ventana-Restaurar } 'mods' 'fantasma' | Out-Null
-Boton (T 'Abrir carpeta de copias') ($X0 + 224) ($yC + 92) 190 34 $Texto { Abrir-Carpeta (Join-Path $CopiasDir (Sel).id) } 'mods' 'fantasma' | Out-Null
+$copiasP = Tarjeta-Mods 140
+Etiqueta (T 'Copias automáticas de partidas') 24 16 420 24 (F 11.5 'fuerte') $Texto $null $Tarjeta $copiasP | Out-Null
+$lblCopiasDesc = Etiqueta '' 24 44 600 18 (F 9) $Suave $null $Tarjeta $copiasP
+$lblCopias = Etiqueta '' 24 66 600 18 (F 9 'fuerte') $Tenue $null $Tarjeta $copiasP
+$swCopias = Interruptor ($xdM - 46) 18 $cfg.copias { Cambiar-Copias } $null $copiasP
+Boton (T 'Restaurar una copia…') 24 92 190 34 $Texto { Ventana-Restaurar } $null 'fantasma' $Tarjeta $null $copiasP | Out-Null
+Boton (T 'Abrir carpeta de copias') 224 92 190 34 $Texto { Abrir-Carpeta (Join-Path $CopiasDir (ModsEm).id) } $null 'fantasma' $Tarjeta $null $copiasP | Out-Null
 $tarjetas.mods = @()
-foreach ($k in 0..($ModsCat.Count - 1)) { $tarjetas.mods += (Rect $X0 (128 + $k * 102) $ANCHO 92) }
-$tarjetas.mods += (Rect $X0 $yC $ANCHO 140)
 
 function Refrescar-Mods {
-  $em = Sel; $g = Mods-Carpeta $em.id
-  $lblModsInfo.Text = if ($ModsEmus -notcontains $em.id) { ((T "Los mods están para LarpCity, larp-amd y VODKA: {0} todavía no tiene. Elegí otro emulador en Inicio.") -f $($em.nombre)) }
-    elseif (-not $g) { ((T "Instalá {0} primero (pestaña Instalar) y después volvé acá.") -f $($em.nombre)) }
+  $em = ModsEm; $g = Mods-Carpeta $em.id
+  $lblModsInfo.Text = if (-not $g) { ((T "Instalá {0} primero (pestaña Instalar) y después volvé acá.") -f $($em.nombre)) }
     else { ((T "Para {0} · cada mod se baja de su página oficial en GitHub · cerrá el juego antes de instalar o quitar.") -f $($em.nombre)) }
   $lblModsInfo.ForeColor = if ($g) { $Tenue } else { $Naranja }
-  $activo = if ($g) { Cargador-Activo $em.id } else { $null }
+  Contar-Mods
+  # Primero los mods de este emulador, después las copias y al final (apagados) los que no tiene.
+  $panelMods.SuspendLayout()
+  $oy = $panelMods.AutoScrollPosition.Y; $y = 0
+  $si = @($ModsCat.Keys | Where-Object { Mod-Disponible $em.id $_ }); $no = @($ModsCat.Keys | Where-Object { -not (Mod-Disponible $em.id $_) })
+  foreach ($id in $si) { $tarjetasMods[$id].panel.Location = Punto 0 ($y + $oy); $y += 102 }
+  $copiasP.Location = Punto 0 ($y + $oy); $y += 150
+  foreach ($id in $no) { $tarjetasMods[$id].panel.Location = Punto 0 ($y + $oy); $y += 102 }
+  $panelMods.ResumeLayout()
   foreach ($id in $tarjetasMods.Keys) {
     $c = $tarjetasMods[$id]; $m = $ModsCat[$id]
+    if (-not (Mod-Disponible $em.id $id)) {
+      $c.nombre.ForeColor = $Tenue; $c.desc.ForeColor = $Tenue; $c.chip.ForeColor = $Tenue
+      $c.chip.Text = if (@($m.emus).Count -eq 1) { ((T 'SOLO PARA {0}') -f (Emu $m.emus[0]).nombre.ToUpper()) } else { ((T 'NO DISPONIBLE PARA {0}') -f $em.nombre.ToUpper()) }
+      $c.chip.Left = $c.nombre.Right + 10
+      $c.estado.Text = (T '○  No disponible para este emulador'); $c.estado.ForeColor = $Tenue; Poner $c.boton (T 'Instalar') $Violeta $true 'lleno'
+      continue
+    }
+    $c.nombre.ForeColor = $Texto; $c.desc.ForeColor = $Suave; $c.chip.ForeColor = $Lila
+    $c.chip.Text = Mod-Chips $em.id $m
     $c.chip.Left = $c.nombre.Right + 10
-    if (-not $g) { $c.estado.Text = (T '○  No disponible para este emulador'); $c.estado.ForeColor = $Tenue; Poner $c.boton (T 'Instalar') $Violeta $true 'lleno'; continue }
+    if (-not $g) { $c.estado.Text = ((T "○  Instalá {0} primero") -f $em.nombre); $c.estado.ForeColor = $Tenue; Poner $c.boton (T 'Instalar') $Violeta $true 'lleno'; continue }
     $r = Mod-Registro $em.id $id
     if (-not (Mod-Instalado $em.id $id)) {
       $c.estado.Text = (T '○  Sin instalar'); $c.estado.ForeColor = $Tenue
       Poner $c.boton (T 'Instalar') $Violeta $false 'lleno'
     } elseif (-not (Mod-Activo $em.id $id)) {
-      $base = if ($m.cargador) { $id } else { $m.necesita }
-      $otro = if ($base -eq 'vise') { 'Kerosene' } else { 'VISE' }
-      $c.estado.Text = ((T "●  Instalado {0} · apagado: está activo {1}") -f $r.version, $otro); $c.estado.ForeColor = $Naranja
+      if (Mod-Apagado $em.id $id) { $c.estado.Text = ((T "●  Instalado {0} · apagado") -f $r.version) }
+      else {
+        $base = if ($m.cargador) { $id } else { $m.necesita }
+        $otro = if ($base -eq 'vise') { 'Kerosene' } else { 'VISE' }
+        $c.estado.Text = ((T "●  Instalado {0} · apagado: está activo {1}") -f $r.version, $otro)
+      }
+      $c.estado.ForeColor = $Naranja
       Poner $c.boton (T 'Activar') $Violeta $false 'lleno'
     } else {
       $c.estado.Text = ((T "●  Instalado · {0}") -f $r.version); $c.estado.ForeColor = $Verde
@@ -374,3 +549,4 @@ function Refrescar-Mods {
   $lblCopias.Text = if (-not $cfg.copias) { (T '○  Apagadas') } elseif ($cs.Count) { ((T "●  Última copia: {0}  ·  {1} guardadas") -f (Nombre-Copia $cs[0]), $cs.Count) } else { (T '●  Prendidas · la primera copia se hace al tocar Jugar') }
   $lblCopias.ForeColor = if ($cfg.copias) { $Verde } else { $Tenue }
 }
+Contar-Mods

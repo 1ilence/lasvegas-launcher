@@ -475,7 +475,7 @@ function Circulo($n, $x, $y, $vista) {
   })
   Agregar $p $vista
 }
-function Interruptor($x, $y, $prendido, $accion, $vista) {
+function Interruptor($x, $y, $prendido, $accion, $vista, $padre = $null) {
   $p = New-Object System.Windows.Forms.Panel
   $p.Location = Punto $x $y; $p.Size = Tam 46 26; $p.BackColor = $Tarjeta; $p.Cursor = 'Hand'; DobleBuffer $p
   $p.Tag = @{ on = [bool]$prendido }
@@ -485,7 +485,7 @@ function Interruptor($x, $y, $prendido, $accion, $vista) {
     $g.FillEllipse([System.Drawing.Brushes]::White, (Rect $(if ($s.Tag.on) { 23 } else { 3 }) 3 20 20))
   })
   $p.Add_Click($accion)
-  Agregar $p $vista
+  Agregar $p $vista $padre
 }
 
 # Barra de arriba: aviso, minimizar y cerrar.
@@ -652,6 +652,16 @@ function Tarjeta-Emu($id, $x, $y) {
     if ($sel) { $g.DrawImage($LunaBmp, [float]($s.Width - 40), 14, 22, 22) }
     $g.DrawString($em.nombre, (F 13 'titulo'), (Pinc $Texto), 14, 12)
     if ($em.recomendado) { $wn = $g.MeasureString($em.nombre, (F 13 'titulo')).Width; Destello $g (14 + $wn + 6) 25 6 $Estrella }
+    # etiqueta de mods: solo en los emuladores que tienen alguno instalado
+    $nm = [int]$script:cuentaMods[$st.id]
+    if ($nm) {
+      $xm = 14 + $g.MeasureString($em.nombre, (F 13 'titulo')).Width + $(if ($em.recomendado) { 18 } else { 6 })
+      $tm = '✦ ' + $(if ($nm -eq 1) { (T '1 MOD') } else { ((T '{0} MODS') -f $nm) }); $fm = F 7.5 'fuerte'
+      $wm = [System.Windows.Forms.TextRenderer]::MeasureText($tm, $fm).Width + 12
+      $cp = RutaRedonda (Rect $xm 16 $wm 20) 10
+      $g.FillPath((Pinc (C 150 92 255 70)), $cp); $g.DrawPath((New-Object System.Drawing.Pen((C 201 160 255 170), 1)), $cp)
+      [System.Windows.Forms.TextRenderer]::DrawText($g, $tm, $fm, (New-Object System.Drawing.Rectangle([int]$xm, 16, [int]$wm, 20)), $Lila, [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, NoPadding, SingleLine')
+    }
     # etiquetas: placa y sistema (en el color de cada marca)
     $xt = 16; $ft = F 8 'fuerte'
     foreach ($tg in $em.tags) {
@@ -1033,6 +1043,11 @@ Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu pro
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.4.5'; fecha = '12/12/2026'; cambios = @(
+    (T 'Mods por emulador: arriba elegís de qué emulador ves los mods, con cuántos tiene cada uno. Cada tarjeta de Inicio muestra una etiqueta con sus mods.'),
+    (T 'Mods nuevos: SumoNoir Achievements (logros), Modmee Character Editor (editor de personaje) y Protagonist Swap (solo VODKA).'),
+    (T 'Los mods que no pueden ir juntos se avisan solos en cada tarjeta, y al prender uno se apaga el otro (queda instalado).'),
+    (T 'Precargar shaders: rayo más grande y el botón más alto, con el contenido centrado.')) }
   @{ v = 'v1.4.4'; fecha = '12/12/2026'; cambios = @(
     (T 'Precargar shaders a la vista: un botón al lado de "Listo para jugar" (en VODKA, LarpCity y MiniXS). Después de instalar o actualizar el emulador late y dice "recomendado".'),
     (T 'En Opciones, el botón Configuración de ilen ahora está destacado en dorado.')) }
@@ -1256,7 +1271,7 @@ function Mostrar($v) {
   $f.Invalidate(); Refrescar
   if ($v -in 'ajustes', 'instalar') { Leer-Heap }
   if ($v -eq 'preguntas') { Cargar-Faq }
-  if ($v -eq 'mods') { Refrescar-Mods }
+  if ($v -eq 'mods') { $script:modsEmu = $script:sel; $panelMods.AutoScrollPosition = Punto 0 0; Refrescar-Mods }
 }
 
 # Memoria de shaders de NVIDIA: "larp.exe nv-profile" la lee sin permisos; "--mb N" la pone como administrador.
