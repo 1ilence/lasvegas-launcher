@@ -105,7 +105,8 @@ try {
     Poner-Encima $zip 'LasVegas' $Base @('datos', 'emulador')
     Remove-Item $zip -Force -ErrorAction SilentlyContinue
     Bien ((T "Las Vegas {0} instalado.") -f $($r.tag_name))
-    Start-Process (Join-Path $Base 'Las Vegas.cmd')
+    # se vuelve a abrir oculto, sin la ventana negra del .cmd
+    Start-Process powershell -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + (Join-Path $Base 'app\LasVegas.ps1') + '"')) -WindowStyle Hidden
     exit 0
   }
 

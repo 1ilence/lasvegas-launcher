@@ -1200,6 +1200,9 @@ Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu pro
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.4.9'; fecha = '12/12/2026'; cambios = @(
+    (T 'El acceso directo Las Vegas (la luna) abre el launcher sin la ventana negra de consola.'),
+    (T 'Después de actualizarse, Las Vegas se vuelve a abrir sin la ventana negra.')) }
   @{ v = 'v1.4.8'; fecha = '12/12/2026'; cambios = @(
     (T 'El botón Configuración de ilen ahora también pone la consola en Series S (antes quedaba la que tenías).'),
     (T 'El texto del botón de Patreon queda centrado justo al medio.')) }
@@ -2264,14 +2267,20 @@ function Ventana-Novedad($titulo, $tuya, $nueva, $hay, $nota, $accion) {
 }
 
 # Acceso directo "Las Vegas" con la luna, en la carpeta de Las Vegas (un .cmd no puede tener icono propio).
-# Se crea al abrir, y se rehace si la carpeta se movió.
+# Se crea al abrir, y se rehace si la carpeta se movió o si es el de antes.
+# Abre PowerShell con "conhost --headless" (Windows 10 2004 o más nuevo): sin ninguna ventana negra ni parpadeo.
+# En Windows más viejos sigue abriendo el .cmd (minimizado).
 function Acceso-Directo {
   try {
     $lnk = Join-Path $Base 'Las Vegas.lnk'; $cmd = Join-Path $Base 'Las Vegas.cmd'; $ico = Join-Path $App 'lasvegas.ico'
+    $conhost = Join-Path $env:WINDIR 'System32\conhost.exe'
+    $sinVentana = ([Environment]::OSVersion.Version.Build -ge 19041) -and (Test-Path $conhost)
+    $destino = if ($sinVentana) { $conhost } else { $cmd }
+    $argsLnk = if ($sinVentana) { '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + (Join-Path $App 'LasVegas.ps1') + '"' } else { '' }
     $sh = New-Object -ComObject WScript.Shell
-    if ((Test-Path $lnk) -and $sh.CreateShortcut($lnk).TargetPath -eq $cmd) { return }
+    if (Test-Path $lnk) { $v = $sh.CreateShortcut($lnk); if ($v.TargetPath -eq $destino -and $v.Arguments -eq $argsLnk) { return } }
     $s = $sh.CreateShortcut($lnk)
-    $s.TargetPath = $cmd; $s.WorkingDirectory = $Base; $s.IconLocation = "$ico,0"; $s.WindowStyle = 7
+    $s.TargetPath = $destino; $s.Arguments = $argsLnk; $s.WorkingDirectory = $Base; $s.IconLocation = "$ico,0"; $s.WindowStyle = 7
     $s.Description = (T 'Las Vegas · el lanzador de 1lence'); $s.Save()
   } catch {}
 }
