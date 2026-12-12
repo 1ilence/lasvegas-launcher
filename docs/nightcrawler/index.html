@@ -43,8 +43,8 @@
     .barra { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; padding: 14px max(22px, calc((100% - var(--ancho)) / 2)); background: rgba(10,8,22,.72); backdrop-filter: blur(14px); border-bottom: 1px solid rgba(58,48,104,.5); }
     .marca { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; letter-spacing: .01em; color: var(--texto); }
     .marca b { color: var(--violeta2); }
-    .patreon { margin-left: 16px; display: inline-flex; align-items: center; gap: 7px; padding: 8px 15px; border-radius: 10px; background: #ff424d; color: #110c24;
-      font-size: 13.5px; font-weight: 700; text-decoration: none; white-space: nowrap; box-shadow: 0 6px 18px rgba(255,66,77,.35); transition: transform .15s, box-shadow .15s, filter .15s; }
+    .patreon { margin-left: 16px; display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px; border-radius: 10px; background: rgba(255,66,77,.08); border: 1px solid rgba(255,66,77,.35); color: var(--suave);
+      font-size: 13.5px; font-weight: 600; text-decoration: none; white-space: nowrap; transition: transform .15s, background .15s, border-color .15s, color .15s; }
     .discord { margin-left: 16px; display: inline-flex; align-items: center; gap: 8px; padding: 8px 15px; border-radius: 10px; background: #5865f2; color: #fff;
       font-size: 13.5px; font-weight: 700; text-decoration: none; white-space: nowrap; box-shadow: 0 6px 18px rgba(88,101,242,.4); transition: transform .15s, box-shadow .15s, filter .15s; }
     .discord svg { width: 18px; height: 18px; fill: currentColor; transition: transform .2s; }
@@ -52,8 +52,8 @@
     .discord:hover svg { transform: rotate(-10deg) scale(1.15); }
     .discord + .patreon { margin-left: 10px; }
     .en-vivo[hidden] + .discord { margin-left: auto; }
-    .patreon:hover { transform: translateY(-2px); filter: brightness(1.06); box-shadow: 0 10px 26px rgba(255,66,77,.55); }
-    .patreon b { font-size: 14px; transition: transform .2s; }
+    .patreon:hover { transform: translateY(-1px); background: rgba(255,66,77,.16); border-color: rgba(255,66,77,.6); color: var(--texto); }
+    .patreon b { font-size: 13px; color: #ff5a63; transition: transform .2s; }
     .patreon:hover b { transform: scale(1.25); }
     @media (max-width: 600px) { .patreon, .discord { margin-left: 8px; padding: 8px 10px; } .discord + .patreon { margin-left: 8px; } .patreon span, .discord span { display: none; } .en-vivo { font-size: 12px; } }
     .en-vivo { margin-left: auto; display: inline-flex; align-items: center; gap: 9px; color: var(--suave); font-size: 13.5px; }
