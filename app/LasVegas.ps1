@@ -2118,6 +2118,9 @@ function Refrescar {
   $hPre.Visible = ($script:vista -eq 'inicio') -and $inst -and $ok -and [bool](Sel).precarga -and -not $nuevaE
   if ($hPre.Visible -and $pend -and -not $timerPre.Enabled) { $timerPre.Start() }
   if ($hLbl.Text -ne $script:hLblAntes) { $script:hLblAntes = $hLbl.Text; $f.Invalidate((New-Object System.Drawing.Rectangle($X0, 200, $ANCHO, 40))) }
+  # la portada (nombre y etiqueta de versión) se pinta en el formulario: se vuelve a pintar entera si cambió la versión
+  $claveP = "$($script:sel)|$(Emu-Version $script:sel)|$nuevaE|$inst"
+  if ($claveP -ne $script:portadaAntes) { $script:portadaAntes = $claveP; $f.Invalidate((New-Object System.Drawing.Rectangle($X0, 52, $ANCHO, 300))) }
   # tarjetas de los emuladores
   foreach ($id in $tarjetasEmu.Keys) {
     $c = $tarjetasEmu[$id]
