@@ -847,7 +847,7 @@ function Elegir-Emu($id) {
   if ($script:sel -eq $id) { return }
   $script:sel = $id; $cfg.emu = $id; Guardar-Config
   foreach ($c in $tarjetasEmu.Values) { $c.Invalidate() }
-  $script:heapMb = -1
+  $script:heapMb = Heap-Del-Elegido
   $script:cacheSucio = $true; $f.Invalidate(); Refrescar
   if (-not (Emu-Para-Tu-Placa $id)) { Avisar ((T "{0} es para {1}: en tu placa puede no andar o andar lento.") -f $((Emu $id).nombre), $((Emu $id).para)) $Naranja }
 }$menu = New-Object System.Windows.Forms.ContextMenuStrip
@@ -1201,6 +1201,7 @@ Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu pro
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
   @{ v = 'v1.4.10'; fecha = '12/12/2026'; cambios = @(
+    (T 'La memoria de shaders de NVIDIA ahora se revisa y se pone en cada emulador (LarpCity, larp-amd, MiniXS y VODKA): el driver la guarda por programa, así que antes solo quedaba puesta en LarpCity.'),
     (T 'La memoria de shaders de NVIDIA se lee bien: con las versiones nuevas de LarpCity decía 512 MiB aunque ya estuviera en 2048.')) }
   @{ v = 'v1.4.9'; fecha = '12/12/2026'; cambios = @(
     (T 'El acceso directo Las Vegas (la luna) abre el launcher sin la ventana negra de consola.'),
@@ -1448,7 +1449,7 @@ function Mostrar($v) {
     foreach ($c in $grupo[$v]) { $c.Visible = $true }
     $f.ResumeLayout()
     Refrescar
-    if ($v -in 'ajustes', 'instalar') { $btnHeap.Visible = $script:heapMb -gt 0 -and $script:heapMb -lt $MbHeap -and $v -eq 'ajustes' }
+    if ($v -in 'ajustes', 'instalar') { $btnHeap.Visible = $v -eq 'ajustes' -and $null -ne $script:heapExes -and @($script:heapExes.Values | Where-Object { $_ -lt $HeapMinimo }).Count -gt 0 }
     if ($v -eq 'preguntas') { Cargar-Faq }
     if ($v -eq 'mods') { $script:modsEmu = $script:sel; $panelMods.AutoScrollPosition = Punto 0 0; Refrescar-Mods }
   } finally {
@@ -1457,47 +1458,104 @@ function Mostrar($v) {
   }
   # La memoria de shaders se lee una sola vez (abre larp.exe y tardaba casi medio segundo en cada cambio de pestaña);
   # se vuelve a leer al cambiar de emulador, al instalar o al ponerla.
-  if ($v -in 'ajustes', 'instalar' -and ($script:heapMb -eq -1 -or $script:heapMb -eq 0)) { Leer-Heap }
+  if ($v -in 'ajustes', 'instalar' -and ($null -eq $script:heapExes -or $script:heapMb -eq 0)) { Leer-Heap }
   if ($script:vivas) { Marcar-Ocultas }
 }
 
-# Memoria de shaders de NVIDIA: "larp.exe nv-profile" la lee sin permisos; "--mb N" la pone como administrador.
-$script:heapMb = -1
-# El perfil del driver es para "larp.exe": sirve igual para LarpCity y larp-amd (VIctory Bogdy no lo usa).
-function Exe-Heap { foreach ($id in 'larpcity', 'larpamd') { if (Emu-Instalado $id) { $e = Emu $id; return (Join-Path $(if ($e.compila) { Larp-Rel $e } else { Join-Path $e.dir 'bin' }) 'larp.exe') } }; $null }
-function Heap-Aplica { $Marca -eq 'nvidia' -and (Sel).proceso -eq 'larp' }
-function Leer-Heap {
-  $btnHeap.Visible = $false
-  if ($Marca -ne 'nvidia') { $lblHeap.Text = (T 'Memoria de shaders de NVIDIA: solo hace falta en placas NVIDIA.'); $lblHeap.ForeColor = $Tenue; $script:heapMb = -2; Refrescar-Pasos; return }
-  $LarpExe = Exe-Heap
-  if (-not $LarpExe) { $lblHeap.Text = (T 'Memoria de shaders de NVIDIA: instalá LarpCity o larp-amd para verla.'); $lblHeap.ForeColor = $Tenue; Refrescar-Pasos; return }
-  $lblHeap.Text = (T 'Memoria de shaders de NVIDIA: revisando…'); $lblHeap.ForeColor = $Tenue; [System.Windows.Forms.Application]::DoEvents()
-  $tmp = Join-Path $env:TEMP 'lasvegas-heap.txt'
+# Memoria de shaders de NVIDIA (ajuste 0x001ABC0F del driver). El driver la guarda POR PROGRAMA (por el nombre del .exe),
+# así que cada emulador necesita la suya: LarpCity y larp-amd usan larp.exe, MiniXS usa MiniXS.exe y VODKA vodka.exe.
+# En 512 MiB (lo del driver) el juego puede cerrarse con 0x887A0005; con 1024 o 2048 ya no (dicen los propios emuladores).
+#   Leer: "larp.exe nv-profile --exe ..." o "MiniXS.exe nv-profile --exe ..." muestran todos los .exe sin permisos;
+#         "vodka.exe nvprofile" sin permisos dice si la suya está puesta (y en cuánto).
+#   Poner (como administrador, un solo permiso): cada emulador con su propia herramienta, como sus launchers oficiales:
+#         larp.exe y MiniXS.exe "nv-profile --mb N"; VODKA "nvprofile" (pone 1024, lo mismo que su launcher en cada Play).
+$script:heapMb = -1          # la del emulador elegido: -1 sin leer, -2 no es NVIDIA, 0 no se pudo leer, o los MiB
+$script:heapExes = $null     # .exe -> MiB, de todos los emuladores instalados
+$HeapExe = [ordered]@{ larpcity = 'larp.exe'; larpamd = 'larp.exe'; minixs = 'MiniXS.exe'; vodka = 'vodka.exe' }
+$HeapMinimo = 1024
+function Ruta-Exe-Heap($id) {
+  $e = Emu $id
+  if ($HeapExe[$id] -eq 'larp.exe') { $rel = if ($e.compila) { Larp-Rel $e } else { Join-Path $e.dir 'bin' }; if ($rel) { return (Join-Path $rel 'larp.exe') } }
+  Join-Path $e.dir $e.exe
+}
+function Heap-Aplica { $Marca -eq 'nvidia' -and $HeapExe.Contains($script:sel) }
+function Heap-Del-Elegido {
+  if ($Marca -ne 'nvidia') { return -2 }
+  if ($null -eq $script:heapExes -or -not $HeapExe.Contains($script:sel)) { return -1 }
+  $v = $script:heapExes[$HeapExe[$script:sel]]; if ($v) { $v } else { 0 }
+}
+# Corre un programa oculto y devuelve lo que muestra (hasta 15 s, sin trabar la ventana).
+function Salida-Oculta($exe, $argumentos) {
+  $tmp = Join-Path $env:TEMP 'lasvegas-heap.txt'; $tmp2 = Join-Path $env:TEMP 'lasvegas-heap2.txt'
+  Remove-Item $tmp, $tmp2 -Force -ErrorAction SilentlyContinue
   try {
-    $p = Start-Process -FilePath $LarpExe -ArgumentList 'nv-profile' -WindowStyle Hidden -PassThru -RedirectStandardOutput $tmp
+    $p = Start-Process -FilePath $exe -ArgumentList $argumentos -WorkingDirectory (Split-Path $exe) -WindowStyle Hidden -PassThru -RedirectStandardOutput $tmp -RedirectStandardError $tmp2
     $t0 = Get-Date
     while (-not $p.HasExited -and ((Get-Date) - $t0).TotalSeconds -lt 15) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 80 }
     if (-not $p.HasExited) { try { $p.Kill() } catch {} }
   } catch {}
-  $o = if (Test-Path $tmp) { Get-Content $tmp -Raw } else { '' }
-  # Primero el valor de "shader heap"; "not set" cuenta solo si es el de la memoria de shaders (las versiones nuevas
-  # también dicen "dxcache dir not set", y eso se leía como 512 MiB aunque estuviera en 2048).
-  $script:heapMb = if ($o -match 'shader heap\s+(\d+)\s*MiB') { [int]$Matches[1] } elseif ($o -match 'shader heap[^,\r\n]*not set' -or ($o -match 'larp\.exe:' -and $o -notmatch 'shader heap')) { 512 } else { 0 }
-  if ($script:heapMb -eq 0) { $lblHeap.Text = (T 'Memoria de shaders de NVIDIA: no pude leerla.'); $lblHeap.ForeColor = $Tenue }
-  elseif ($script:heapMb -ge $MbHeap) { $lblHeap.Text = ((T "●  Memoria de shaders de NVIDIA: {0} MiB (bien)") -f $($script:heapMb)); $lblHeap.ForeColor = $Verde }
-  else { $lblHeap.Text = ((T "●  Memoria de shaders de NVIDIA: {0} MiB (puede cerrar el juego con 0x887A0005)") -f $($script:heapMb)); $lblHeap.ForeColor = $Rosa }
+  ((@($tmp, $tmp2) | Where-Object { Test-Path $_ } | ForEach-Object { Get-Content $_ -Raw }) -join "`n")
+}
+function Nombres-Heap($exe) { (@($HeapExe.Keys | Where-Object { $HeapExe[$_] -eq $exe -and (Emu-Instalado $_) } | ForEach-Object { (Emu $_).nombre }) -join '/') }
+function Leer-Heap {
+  $btnHeap.Visible = $false
+  if ($Marca -ne 'nvidia') { $lblHeap.Text = (T 'Memoria de shaders de NVIDIA: solo hace falta en placas NVIDIA.'); $lblHeap.ForeColor = $Tenue; $script:heapMb = -2; Refrescar-Pasos; return }
+  $inst = @($HeapExe.Keys | Where-Object { Emu-Instalado $_ })
+  if (-not $inst.Count) { $lblHeap.Text = (T 'Memoria de shaders de NVIDIA: se revisa al instalar un emulador.'); $lblHeap.ForeColor = $Tenue; $script:heapExes = $null; $script:heapMb = -1; Refrescar-Pasos; return }
+  $lblHeap.Text = (T 'Memoria de shaders de NVIDIA: revisando…'); $lblHeap.ForeColor = $Tenue; [System.Windows.Forms.Application]::DoEvents()
+  $exes = @($inst | ForEach-Object { $HeapExe[$_] } | Select-Object -Unique)
+  $r = @{}
+  $lector = @($inst | Where-Object { $_ -ne 'vodka' -and (Test-Path (Ruta-Exe-Heap $_)) }) | Select-Object -First 1
+  if ($lector) {
+    $o = Salida-Oculta (Ruta-Exe-Heap $lector) (@('nv-profile') + @($exes | ForEach-Object { '--exe', $_ }))
+    foreach ($l in ($o -split "`r?`n")) {
+      if ($l -notmatch '^\s*([\w.-]+\.exe):') { continue }; $n = $Matches[1]
+      # el valor de "shader heap"; "not set" solo si es el de la memoria (las versiones nuevas también dicen "dxcache dir not set")
+      if ($l -match 'shader heap\s+(\d+)\s*MiB') { $r[$n] = [int]$Matches[1] } elseif ($l -match 'shader heap[^,]*not set') { $r[$n] = 512 }
+    }
+  }
+  if ($exes -contains 'vodka.exe' -and -not $r.ContainsKey('vodka.exe') -and (Test-Path (Ruta-Exe-Heap 'vodka'))) {
+    $o = Salida-Oculta (Ruta-Exe-Heap 'vodka') @('nvprofile')
+    if ($o -match '0x001abc0f\s*=\s*0x([0-9a-f]+)') { $r['vodka.exe'] = [int]([Convert]::ToInt64($Matches[1], 16) / 1MB) }
+    elseif ($o -match 'administrat|not set') { $r['vodka.exe'] = 512 }
+  }
+  $script:heapExes = $r; $script:heapMb = Heap-Del-Elegido
+  $partes = @(); $falta = $false; $leidas = 0
+  foreach ($x in $exes) {
+    $v = $r[$x]; $nom = Nombres-Heap $x
+    if ($v) { $leidas++; $partes += "$nom $v"; if ($v -lt $HeapMinimo) { $falta = $true } } else { $partes += ((T "{0} sin leer") -f $nom) }
+  }
+  if (-not $leidas) { $lblHeap.Text = (T 'Memoria de shaders de NVIDIA: no pude leerla.'); $lblHeap.ForeColor = $Tenue }
+  elseif ($falta) { $lblHeap.Text = ((T "●  Memoria de shaders: {0} MiB (en 512 puede cerrar el juego con 0x887A0005)") -f ($partes -join ' · ')); $lblHeap.ForeColor = $Rosa }
+  else { $lblHeap.Text = ((T "●  Memoria de shaders: {0} MiB (bien)") -f ($partes -join ' · ')); $lblHeap.ForeColor = $Verde }
   Poner $btnHeap ((T "Poner {0} MiB") -f $MbHeap) $Violeta
-  $btnHeap.Visible = $script:heapMb -gt 0 -and $script:heapMb -lt $MbHeap -and $script:vista -eq 'ajustes'
+  $btnHeap.Visible = $falta -and $script:vista -eq 'ajustes'
   Refrescar-Pasos
 }
+# Pone la memoria en TODOS los emuladores instalados que la tienen baja, con un solo permiso de administrador.
 function Poner-Heap {
-  $LarpExe = Exe-Heap
-  if (-not $LarpExe) { Mensaje (T 'Primero instalá LarpCity o larp-amd.'); return }
+  if ($null -eq $script:heapExes) { Leer-Heap }
+  $inst = @($HeapExe.Keys | Where-Object { Emu-Instalado $_ })
+  if (-not $inst.Count) { Mensaje (T 'Primero instalá un emulador.'); return }
+  $hechos = @{}; $lineas = @('$ErrorActionPreference = ''Continue''')
+  foreach ($id in $inst) {
+    $x = $HeapExe[$id]; $v = $script:heapExes[$x]
+    if ($hechos[$x] -or ($v -and $v -ge $HeapMinimo)) { continue }
+    $ruta = Ruta-Exe-Heap $id; if (-not (Test-Path $ruta)) { continue }
+    $hechos[$x] = $true
+    $q = "'" + ($ruta -replace "'", "''") + "'"
+    $lineas += "Set-Location '" + ((Split-Path $ruta) -replace "'", "''") + "'"
+    $lineas += $(if ($id -eq 'vodka') { "& $q nvprofile" } else { "& $q nv-profile --mb $MbHeap" })
+  }
+  if (-not $hechos.Count) { Leer-Heap; Avisar (T 'La memoria de shaders ya está bien en todos tus emuladores.'); return }
+  $ps = Join-Path $Datos 'tmp\poner-memoria.ps1'; New-Item -ItemType Directory -Force (Split-Path $ps) | Out-Null
+  [IO.File]::WriteAllText($ps, ($lineas -join "`r`n"), (New-Object System.Text.UTF8Encoding $true))
   Avisar (T 'Windows va a pedir permiso de administrador…')
-  try { $p = Start-Process -FilePath $LarpExe -ArgumentList @('nv-profile', '--mb', "$MbHeap") -Verb RunAs -WindowStyle Hidden -PassThru -ErrorAction Stop; $p.WaitForExit() }
+  try { $p = Start-Process powershell -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $ps + '"')) -Verb RunAs -WindowStyle Hidden -PassThru -ErrorAction Stop; $p.WaitForExit() }
   catch { Avisar (T 'No se cambió (se canceló el permiso de administrador).') $Naranja; return }
   Leer-Heap
-  if ($script:heapMb -ge $MbHeap) { Avisar ((T "Listo: {0} MiB. Si el juego estaba abierto, cerralo y abrilo de nuevo.") -f $MbHeap) } else { Avisar (T 'No pude cambiarla.') $Rosa }
+  $bajas = @($script:heapExes.Keys | Where-Object { $script:heapExes[$_] -lt $HeapMinimo })
+  if (-not $bajas.Count) { Avisar (T 'Listo: memoria de shaders puesta en todos tus emuladores. Si el juego estaba abierto, cerralo y abrilo de nuevo.') } else { Avisar (T 'No pude cambiarla en todos: mirá Ajustes.') $Rosa }
 }
 
 # Instalación en otra ventana (instalar.ps1): instalar, reparar, actualizar o la versión nueva de Las Vegas.
@@ -1562,7 +1620,7 @@ function Estado-Paso($id) {
   switch ($id) {
     'emulador' { Emu-Instalado $script:sel }
     'juego'    { Tiene-Juego }
-    'heap'     { (-not (Heap-Aplica)) -or $script:heapMb -eq -2 -or $script:heapMb -ge $MbHeap }
+    'heap'     { (-not (Heap-Aplica)) -or $script:heapMb -eq -2 -or $script:heapMb -ge $HeapMinimo }
   }
 }
 function Accion-Paso($id) {
@@ -1599,10 +1657,10 @@ function Refrescar-Pasos {
       'juego'    { if ($listo) { $p.lblD.Text = $cfg.juego; Poner $p.btn (T 'Cambiar') $Texto $false 'fantasma' } else { $p.lblD.Text = $p.detalle; Poner $p.btn (T 'Elegir') $Violeta $false 'lleno' } }
       'heap'     {
         if ($Marca -eq 'nvidia' -and -not (Heap-Aplica)) { $p.lblD.Text = ((T "{0} no la usa: no hace falta.") -f $((Sel).nombre)); Poner $p.btn (T 'Listo') $Verde $true 'fantasma' }
-        elseif ($Marca -eq 'nvidia' -and -not (Exe-Heap)) { $p.lblD.Text = (T 'Se revisa después de instalar el emulador (paso 1).'); Poner $p.btn ((T "Poner {0}") -f $MbHeap) $Violeta $true 'lleno' }
+        elseif ($Marca -eq 'nvidia' -and -not (Emu-Instalado $script:sel)) { $p.lblD.Text = (T 'Se revisa después de instalar el emulador (paso 1).'); Poner $p.btn ((T "Poner {0}") -f $MbHeap) $Violeta $true 'lleno' }
         elseif ($script:heapMb -eq -2) { $p.lblD.Text = (T 'Tu placa no es NVIDIA: no hace falta.'); Poner $p.btn (T 'Listo') $Verde $true 'fantasma' }
         elseif ($listo) { $p.lblD.Text = ((T "{0} MiB: bien.") -f $($script:heapMb)); Poner $p.btn (T 'Listo') $Verde $false 'fantasma' }
-        else { $p.lblD.Text = $(if ($script:heapMb -gt 0) { ((T "Tiene {0} MiB: hace falta {1}.") -f $($script:heapMb), $MbHeap) } else { $p.detalle }); Poner $p.btn ((T "Poner {0}") -f $MbHeap) $Violeta $false 'lleno' }
+        else { $p.lblD.Text = $(if ($script:heapMb -gt 0) { ((T "{0} tiene {1} MiB: hace falta {2}.") -f $((Sel).nombre), $($script:heapMb), $MbHeap) } else { $p.detalle }); Poner $p.btn ((T "Poner {0}") -f $MbHeap) $Violeta $false 'lleno' }
       }
     }
     if (-not $listo) { $falta++ }
@@ -1702,7 +1760,9 @@ function Ventana-Shaders($em, $proc, $log) {
 function Accion-Principal {
   if (-not (Emu-Instalado $script:sel)) { Instalar-Elegido; return }
   if (-not (Tiene-Juego)) { Elegir-Juego; return }
-  if ((Heap-Aplica) -and $script:heapMb -gt 0 -and $script:heapMb -lt $MbHeap) {
+  # antes de jugar se revisa la del emulador elegido (cada uno tiene la suya)
+  if ((Heap-Aplica) -and $null -eq $script:heapExes) { Leer-Heap }
+  if ((Heap-Aplica) -and $script:heapMb -gt 0 -and $script:heapMb -lt $HeapMinimo) {
     $r = [System.Windows.Forms.MessageBox]::Show(((T "La memoria de shaders de NVIDIA está en {0} MiB y puede cerrar el juego con 0x887A0005.`n`n¿La pongo en {1} MiB antes de jugar? (pide permiso de administrador)") -f $($script:heapMb), $MbHeap), 'Las Vegas', 'YesNo')
     if ($r -eq 'Yes') { Poner-Heap }
   }

@@ -621,5 +621,15 @@
  "El texto del botón de Patreon queda centrado justo al medio.": "The Patreon button text is now centered exactly in the middle.",
  "El acceso directo Las Vegas (la luna) abre el launcher sin la ventana negra de consola.": "The Las Vegas shortcut (the moon) opens the launcher without the black console window.",
  "Después de actualizarse, Las Vegas se vuelve a abrir sin la ventana negra.": "After updating, Las Vegas reopens without the black window.",
- "La memoria de shaders de NVIDIA se lee bien: con las versiones nuevas de LarpCity decía 512 MiB aunque ya estuviera en 2048.": "NVIDIA shader memory is read correctly: with newer LarpCity versions it showed 512 MiB even when it was already set to 2048."
+ "La memoria de shaders de NVIDIA se lee bien: con las versiones nuevas de LarpCity decía 512 MiB aunque ya estuviera en 2048.": "NVIDIA shader memory is read correctly: with newer LarpCity versions it showed 512 MiB even when it was already set to 2048.",
+ "Memoria de shaders de NVIDIA: se revisa al instalar un emulador.": "NVIDIA shader memory: checked once you install an emulator.",
+ "{0} sin leer": "{0} not read",
+ "●  Memoria de shaders: {0} MiB (en 512 puede cerrar el juego con 0x887A0005)": "●  Shader memory: {0} MiB (at 512 the game may crash with 0x887A0005)",
+ "●  Memoria de shaders: {0} MiB (bien)": "●  Shader memory: {0} MiB (good)",
+ "Primero instalá un emulador.": "Install an emulator first.",
+ "La memoria de shaders ya está bien en todos tus emuladores.": "Shader memory is already fine in all your emulators.",
+ "Listo: memoria de shaders puesta en todos tus emuladores. Si el juego estaba abierto, cerralo y abrilo de nuevo.": "Done: shader memory set in all your emulators. If the game was open, close it and open it again.",
+ "No pude cambiarla en todos: mirá Ajustes.": "Could not change it in all of them: check Settings.",
+ "{0} tiene {1} MiB: hace falta {2}.": "{0} has {1} MiB: it needs {2}.",
+ "La memoria de shaders de NVIDIA ahora se revisa y se pone en cada emulador (LarpCity, larp-amd, MiniXS y VODKA): el driver la guarda por programa, así que antes solo quedaba puesta en LarpCity.": "NVIDIA shader memory is now checked and set for every emulator (LarpCity, larp-amd, MiniXS and VODKA): the driver stores it per program, so before it was only set for LarpCity."
 }
