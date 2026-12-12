@@ -793,41 +793,62 @@ function Importar-Cache-Vodka {
 }
 
 # ---------- modo online (co-op con GotTwoApples) ----------
-# El online se instala al lado del larp.exe de LarpCity (dxgi.dll + carpeta GotTwoApples).
-function Online-Instalado {
-  $e = Emu 'larpcity'; $rel = Larp-Rel $e
+# El online se instala al lado del exe del emulador: el larp.exe de LarpCity o el vodka.exe de VODKA (dxgi.dll + carpeta
+# GotTwoApples). En VODKA el menú del mod va en F6: F7 es primera persona (y F8, F9 y F10 también los usa VODKA).
+$EmusOnline = @('vodka', 'larpcity')
+$TeclaOnline = @{ larpcity = 'F7'; vodka = 'F6' }
+# El emulador del online: el elegido si es VODKA o LarpCity; si no, VODKA (se cambia a ese al instalar o unirse).
+function Emu-Online { if ($EmusOnline -contains $script:sel) { $script:sel } else { 'vodka' } }
+function Online-Dir($id) { $e = Emu $id; if ($id -eq 'larpcity') { Larp-Rel $e } else { $e.dir } }
+function Online-Instalado($id = (Emu-Online)) {
+  $rel = Online-Dir $id
   [bool]($rel -and (Test-Path (Join-Path $rel 'dxgi.dll')) -and (Test-Path (Join-Path $rel 'GotTwoApples\rvas.json')))
 }
-# Setea claves dentro de la sección [coop] del GotTwoApples.ini (crea el archivo/sección si faltan).
-function Set-IniCoop($ini, $pares) {
+# Setea claves dentro de una sección del GotTwoApples.ini (crea el archivo/sección si faltan).
+# $siVale: solo pisa una clave que ya existe si su valor está en esa lista (así no se pisa una tecla que eligió la persona).
+function Set-IniSeccion($ini, $seccion, $pares, $siVale = $null) {
   $lineas = New-Object System.Collections.Generic.List[string]
   if (Test-Path $ini) { foreach ($l in [IO.File]::ReadAllLines($ini)) { [void]$lineas.Add($l) } }
-  $iCoop = -1
-  for ($i = 0; $i -lt $lineas.Count; $i++) { if ($lineas[$i].Trim() -eq '[coop]') { $iCoop = $i; break } }
-  if ($iCoop -lt 0) { if ($lineas.Count -and $lineas[$lineas.Count - 1].Trim()) { [void]$lineas.Add('') }; [void]$lineas.Add('[coop]'); $iCoop = $lineas.Count - 1 }
+  $iSec = -1
+  for ($i = 0; $i -lt $lineas.Count; $i++) { if ($lineas[$i].Trim() -eq "[$seccion]") { $iSec = $i; break } }
+  if ($iSec -lt 0) { if ($lineas.Count -and $lineas[$lineas.Count - 1].Trim()) { [void]$lineas.Add('') }; [void]$lineas.Add("[$seccion]"); $iSec = $lineas.Count - 1 }
   $iEnd = $lineas.Count
-  for ($i = $iCoop + 1; $i -lt $lineas.Count; $i++) { if ($lineas[$i].Trim() -match '^\[') { $iEnd = $i; break } }
+  for ($i = $iSec + 1; $i -lt $lineas.Count; $i++) { if ($lineas[$i].Trim() -match '^\[') { $iEnd = $i; break } }
   foreach ($k in $pares.Keys) {
     $hecho = $false
-    for ($i = $iCoop + 1; $i -lt $iEnd; $i++) { if ($lineas[$i] -match "^\s*$k\s*=") { $lineas[$i] = "$k = $($pares[$k])"; $hecho = $true; break } }
+    for ($i = $iSec + 1; $i -lt $iEnd; $i++) {
+      if ($lineas[$i] -match "^\s*$k\s*=\s*(.*)$") {
+        if (-not $siVale -or $siVale -contains $Matches[1].Trim()) { $lineas[$i] = "$k = $($pares[$k])" }
+        $hecho = $true; break
+      }
+    }
     if (-not $hecho) { $lineas.Insert($iEnd, "$k = $($pares[$k])"); $iEnd++ }
   }
   New-Item -ItemType Directory -Force (Split-Path $ini) | Out-Null
   [IO.File]::WriteAllLines($ini, [string[]]$lineas.ToArray(), (New-Object System.Text.UTF8Encoding($false)))
 }
 # Deja el server de Las Vegas RP pre-cargado (directo, sin túnel) para que en el juego el "Join" ya lo tenga.
-function Preconfig-Online {
-  $e = Emu 'larpcity'; $rel = Larp-Rel $e; if (-not $rel) { return }
-  Set-IniCoop (Join-Path $rel 'GotTwoApples\GotTwoApples.ini') @{ last_server = $ServerLasVegasRP; use_tunnel = 'false'; port = '7788' }
+# En VODKA, además, la tecla del menú en F6 (si sigue la de fábrica, F7).
+function Preconfig-Online($id = (Emu-Online)) {
+  $rel = Online-Dir $id; if (-not $rel) { return }
+  $ini = Join-Path $rel 'GotTwoApples\GotTwoApples.ini'
+  Set-IniSeccion $ini 'coop' @{ last_server = $ServerLasVegasRP; use_tunnel = 'false'; port = '7788' }
+  if ($id -eq 'vodka') { Set-IniSeccion $ini 'settings' @{ open_key = '117' } @('118', 'F7', 'f7') }
 }
-function Instalar-Online { $script:sel = 'larpcity'; if (-not (Emu-Instalado 'larpcity')) { Mensaje (T 'Primero instalá o importá LarpCity (es el emulador del online).'); return }; Correr-Instalador 'online' }
+function Instalar-Online {
+  $id = Emu-Online
+  if ($script:sel -ne $id) { Elegir-Emu $id }
+  if (-not (Emu-Instalado $id)) { Mensaje ((T "Primero instalá {0} (pestaña Instalar): el online se pone al lado de su exe.") -f $((Emu $id).nombre)); return }
+  Correr-Instalador 'online'
+}
 function Unirse-Online {
-  $script:sel = 'larpcity'
-  if (-not (Emu-Instalado 'larpcity')) { Mensaje (T 'Primero instalá o importá LarpCity.'); return }
-  if (-not (Online-Instalado)) { Mensaje (T 'Primero instalá el modo online (botón "Instalar online").'); return }
+  $id = Emu-Online
+  if ($script:sel -ne $id) { Elegir-Emu $id }
+  if (-not (Emu-Instalado $id)) { Mensaje ((T "Primero instalá {0}.") -f $((Emu $id).nombre)); return }
+  if (-not (Online-Instalado $id)) { Mensaje (T 'Primero instalá el modo online (botón "Instalar online").'); return }
   if (-not (Tiene-Juego)) { Elegir-Juego; return }
-  Preconfig-Online
-  Avisar (T "Abriendo el juego para unirte al server… cuando cargue: F7 → Online → Join Server → Enter.") $Lila
+  Preconfig-Online $id
+  Avisar ((T "Abriendo el juego para unirte al server… cuando cargue: {0} → Testing → Online → Join Server → Enter.") -f $TeclaOnline[$id]) $Lila
   Abrir-Emulador
 }
 function Ventana-Online {
@@ -871,12 +892,15 @@ function Ventana-Online {
   $beta.Add_Paint({ param($s, $e); $g = $e.Graphics; Suavizar $g; $r = RutaRedonda (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 9; $g.FillPath((Pinc (C 54 40 92)), $r)
     [System.Windows.Forms.TextRenderer]::DrawText($g, 'BETA', (F 7.5 'fuerte'), (New-Object System.Drawing.Rectangle(0, 0, $s.Width, $s.Height)), $Lila, (C 54 40 92), [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, SingleLine, NoPadding') })
   $d.Controls.Add($beta); $tit.Width = $anchoTit + 4
-  & $lbl (T 'Co-op free-roam (experimental) sobre LarpCity, con el mod GotTwoApples.') 24 58 $AW 20 (F 9.5) $Suave | Out-Null
+  $oid = Emu-Online; $oem = Emu $oid; $tecla = $TeclaOnline[$oid]
+  $sub = (T "Co-op free-roam (experimental) sobre {0}, con el mod GotTwoApples.") -f $($oem.nombre)
+  if ($script:sel -ne $oid) { $sub = (T "El online anda en VODKA y LarpCity: tenés elegido {0}, así que se usa VODKA (se cambia solo).") -f $((Sel).nombre) }
+  & $lbl $sub 24 58 $AW 20 (F 9.5) $Suave | Out-Null
 
-  # Lo que hace falta: LarpCity, el online y la carpeta del juego (verde si está, rosa si falta).
-  $okLarp = Emu-Instalado 'larpcity'; $okOnline = Online-Instalado; $okJuego = Tiene-Juego
+  # Lo que hace falta: el emulador, el online y la carpeta del juego (verde si está, rosa si falta).
+  $okLarp = Emu-Instalado $oid; $okOnline = Online-Instalado $oid; $okJuego = Tiene-Juego
   $filasOn = @(
-    @($okLarp, $(if ($okLarp) { ((T "LarpCity instalado ({0})") -f $(Emu-Version 'larpcity')) } else { (T 'LarpCity SIN instalar (instalalo o importalo primero)') })),
+    @($okLarp, $(if ($okLarp) { ((T "{0} instalado ({1})") -f $($oem.nombre), $(Emu-Version $oid)) } else { ((T "{0} SIN instalar (instalalo primero)") -f $($oem.nombre)) })),
     @($okOnline, $(if ($okOnline) { (T 'Modo online instalado') } else { (T 'Modo online sin instalar') })),
     @($okJuego, $(if ($okJuego) { (T 'Carpeta del juego lista') } else { (T 'Falta elegir la carpeta del juego') })))
   $ce = & $caja 24 92 $AW 112
@@ -900,7 +924,7 @@ function Ventana-Online {
   # Guía paso a paso.
   $guiaPasos = @(
     (T 'Dejá que cargue el juego (la primera vez tarda: arma shaders).'),
-    (T 'Apretá F7 (o mantené RB + D-pad izquierda con joystick).'),
+    $(if ($oid -eq 'vodka') { (T 'Apretá F6 (en VODKA el menú del mod se usa con el teclado).') } else { (T 'Apretá F7 (o mantené RB + D-pad izquierda con joystick).') }),
     (T 'Entrá a Testing → Online (P2P Co-Op).'),
     (T 'Elegí Join Server… (la dirección del server ya viene puesta).'),
     (T 'Apretá Enter y listo, entrás al server.'))
@@ -941,6 +965,9 @@ Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu pro
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.4.2'; fecha = '12/12/2026'; cambios = @(
+    (T 'Online también en VODKA: Instalar online pone el mod en el emulador elegido (VODKA o LarpCity). En VODKA el menú del mod viene en F6, y la guía y los avisos dicen la tecla correcta.'),
+    (T 'Descripciones nuevas de los emuladores. VODKA figura solo para NVIDIA RTX, como indica su autor.')) }
   @{ v = 'v1.4.1'; fecha = '12/12/2026'; cambios = @(
     (T 'VODKA: nuevo ⋯ → Precargar shaders, como el botón Prepare Shaders de su launcher. Arma los shaders sin abrir el juego y muestra el progreso en una barra.'),
     (T 'Los emuladores van en el orden del ranking de Nightcrawler (VODKA, LarpCity, MiniXS, larp-amd). VIctory Bogdy ya no está en la lista.'),
@@ -1248,7 +1275,7 @@ function Ventana-Progreso($accion, $version = '') {
   [void]$d.ShowDialog($f)
   Leer-Heap; Refrescar
   if ($script:prg.ok) {
-    $msg = switch ($accion) { 'reparar' { ((T "{0} reparado.") -f $($e.nombre)) } 'actualizar' { ((T "{0} actualizado a {1}.") -f $($e.nombre), $(Emu-Version $script:sel)) } 'online' { (T 'Modo online instalado. Abrí "Online" y tocá "Unirse al server".') } default { ((T "{0} {1} instalado. Andá a Inicio y tocá Jugar.") -f $($e.nombre), $(Emu-Version $script:sel)) } }
+    $msg = switch ($accion) { 'reparar' { ((T "{0} reparado.") -f $($e.nombre)) } 'actualizar' { ((T "{0} actualizado a {1}.") -f $($e.nombre), $(Emu-Version $script:sel)) } 'online' { Preconfig-Online $script:sel; ((T "Modo online instalado en {0}: tocá `"Unirse al server`" en Online y, en el juego, {1} → Testing → Online → Join Server → Enter.") -f $($e.nombre), $TeclaOnline[$script:sel]) } default { ((T "{0} {1} instalado. Andá a Inicio y tocá Jugar.") -f $($e.nombre), $(Emu-Version $script:sel)) } }
     Avisar $msg $Verde
   } else { Avisar (T 'No se pudo completar. Probá de nuevo, o usá Reparar desde el menú ⋯.') $Rosa }
 }

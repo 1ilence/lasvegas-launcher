@@ -563,5 +563,19 @@
  "Gasta lo mínimo de RAM y memoria de video  ·  NVIDIA y AMD  ·  no trae el juego": "Uses the least RAM and video memory  ·  NVIDIA and AMD  ·  game not included",
  "El que menos RAM y memoria de video gasta": "The one that uses the least RAM and video memory",
  "Para AMD Radeon RX 6000, 7000 y 9000  ·  también NVIDIA  ·  no trae el juego": "For AMD Radeon RX 6000, 7000 and 9000  ·  also NVIDIA  ·  game not included",
- "Hecho para AMD Radeon RX 6000 o más nueva": "Made for AMD Radeon RX 6000 or newer"
+ "Hecho para AMD Radeon RX 6000 o más nueva": "Made for AMD Radeon RX 6000 or newer",
+ "Primero instalá {0} (pestaña Instalar): el online se pone al lado de su exe.": "Install {0} first (Install tab): the online mode goes next to its exe.",
+ "Primero instalá {0}.": "Install {0} first.",
+ "Abriendo el juego para unirte al server… cuando cargue: {0} → Testing → Online → Join Server → Enter.": "Opening the game to join the server… once it loads: {0} → Testing → Online → Join Server → Enter.",
+ "Co-op free-roam (experimental) sobre {0}, con el mod GotTwoApples.": "Free-roam co-op (experimental) on {0}, with the GotTwoApples mod.",
+ "El online anda en VODKA y LarpCity: tenés elegido {0}, así que se usa VODKA (se cambia solo).": "Online works on VODKA and LarpCity: you have {0} selected, so VODKA is used (it switches automatically).",
+ "{0} instalado ({1})": "{0} installed ({1})",
+ "{0} SIN instalar (instalalo primero)": "{0} NOT installed (install it first)",
+ "Apretá F6 (en VODKA el menú del mod se usa con el teclado).": "Press F6 (on VODKA, use the mod menu with the keyboard).",
+ "Modo online instalado en {0}: tocá \"Unirse al server\" en Online y, en el juego, {1} → Testing → Online → Join Server → Enter.": "Online mode installed on {0}: press \"Join the server\" in Online and, in the game, {1} → Testing → Online → Join Server → Enter.",
+ "Instalar el modo online (GotTwoApples) en {0}": "Install the online mode (GotTwoApples) on {0}",
+ "Instalando al lado de {0}…": "Installing next to {0}…",
+ "Modo online instalado en {0}. Volvé a Las Vegas y tocá \"Unirse al server\".": "Online mode installed on {0}. Go back to Las Vegas and press \"Join the server\".",
+ "Online también en VODKA: Instalar online pone el mod en el emulador elegido (VODKA o LarpCity). En VODKA el menú del mod viene en F6, y la guía y los avisos dicen la tecla correcta.": "Online on VODKA too: Install online puts the mod on the selected emulator (VODKA or LarpCity). On VODKA the mod menu comes set to F6, and the guide and messages show the right key.",
+ "Descripciones nuevas de los emuladores. VODKA figura solo para NVIDIA RTX, como indica su autor.": "New emulator descriptions. VODKA is listed for NVIDIA RTX only, as its author states."
 }

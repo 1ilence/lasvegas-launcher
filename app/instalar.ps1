@@ -109,11 +109,12 @@ try {
     exit 0
   }
 
-  # Instala el online (GotTwoApples) al lado del larp.exe de LarpCity.
+  # Instala el online (GotTwoApples) al lado del exe del emulador: larp.exe de LarpCity o vodka.exe de VODKA.
   if ($Accion -eq 'online') {
-    Titulo (T 'Instalar el modo online (GotTwoApples) en LarpCity')
-    $e = Emu 'larpcity'; $rel = Larp-Rel $e
-    if (-not $rel) { Fin $false (T 'Primero instalá o importá LarpCity.') }
+    $idOn = if ($Emu -eq 'vodka') { 'vodka' } else { 'larpcity' }
+    $e = Emu $idOn; $rel = if ($idOn -eq 'vodka') { $e.dir } else { Larp-Rel $e }
+    Titulo ((T "Instalar el modo online (GotTwoApples) en {0}") -f $($e.nombre))
+    if (-not $rel -or -not (Test-Path (Join-Path $rel $(if ($idOn -eq 'vodka') { 'vodka.exe' } else { 'larp.exe' })))) { Fin $false ((T "Primero instalá {0}.") -f $($e.nombre)) }
     Paso (T 'Buscando la última versión del mod…')
     $r = Invoke-RestMethod "https://api.github.com/repos/$RepoMod/releases/latest" -TimeoutSec 20 -Headers $CabeceraWeb
     $a = @($r.assets | Where-Object { $_.name -like 'GotTwoApples-*.zip' })[0]
@@ -121,7 +122,7 @@ try {
     Paso ((T "Bajando {0} ({1} MB)…") -f $($a.name), $([Math]::Round($a.size / 1MB)))
     $zip = Join-Path $env:TEMP 'GotTwoApples.zip'
     Bajar $a.browser_download_url $zip $a.digest $a.size
-    Paso (T 'Instalando al lado de larp.exe…')
+    Paso ((T "Instalando al lado de {0}…") -f $(if ($idOn -eq 'vodka') { 'vodka.exe' } else { 'larp.exe' }))
     $tmp = Join-Path $env:TEMP ('gta-mod-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
     Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $tmp | Out-Null
     Expand-Archive -LiteralPath $zip -DestinationPath $tmp -Force
@@ -137,7 +138,7 @@ try {
     Copy-Item (Join-Path $src 'dxgi.dll') $dll -Force
     Copy-Item (Join-Path $src 'GotTwoApples') $rel -Recurse -Force   # no pisa tu GotTwoApples.ini (no viene en el zip)
     Remove-Item $zip, $tmp -Recurse -Force -ErrorAction SilentlyContinue
-    Fin $true (T 'Modo online instalado. Volvé a Las Vegas y tocá "Unirse al server".')
+    Fin $true ((T "Modo online instalado en {0}. Volvé a Las Vegas y tocá `"Unirse al server`".") -f $($e.nombre))
   }
 
   $e = Emu $Emu
