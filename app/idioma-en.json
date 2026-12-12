@@ -577,5 +577,10 @@
  "Instalando al lado de {0}…": "Installing next to {0}…",
  "Modo online instalado en {0}. Volvé a Las Vegas y tocá \"Unirse al server\".": "Online mode installed on {0}. Go back to Las Vegas and press \"Join the server\".",
  "Online también en VODKA: Instalar online pone el mod en el emulador elegido (VODKA o LarpCity). En VODKA el menú del mod viene en F6, y la guía y los avisos dicen la tecla correcta.": "Online on VODKA too: Install online puts the mod on the selected emulator (VODKA or LarpCity). On VODKA the mod menu comes set to F6, and the guide and messages show the right key.",
- "Descripciones nuevas de los emuladores. VODKA figura solo para NVIDIA RTX, como indica su autor.": "New emulator descriptions. VODKA is listed for NVIDIA RTX only, as its author states."
+ "Descripciones nuevas de los emuladores. VODKA figura solo para NVIDIA RTX, como indica su autor.": "New emulator descriptions. VODKA is listed for NVIDIA RTX only, as its author states.",
+ "Herramientas": "Tools",
+ "Usar el mod también al tocar Jugar": "Also use the mod when pressing Play",
+ "Apagado: con Jugar entrás sin el mod (solo se carga al unirte).": "Off: Play starts without the mod (it only loads when you join).",
+ "El mod online ya no se carga al tocar Jugar: solo al entrar con Online → Unirse al server. En la ventana Online podés dejarlo prendido siempre.": "The online mod no longer loads when you press Play: only when you enter through Online → Join the server. In the Online window you can keep it always on.",
+ "Menú ⋯ más simple: Precargar shaders arriba, Archivos (carpeta y registros), Herramientas (versión, importar y reparar) y la página oficial.": "Simpler ⋯ menu: Preload shaders at the top, Files (folder and logs), Tools (version, import and repair) and the official page."
 }

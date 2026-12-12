@@ -62,8 +62,8 @@ $Instalador = Join-Path $App 'instalar.ps1'
 # juego: carpeta del juego · debug: consola con el registro · pantallaCompleta: sin bordes al abrir.
 # emu: el emulador elegido (vodka, larpcity, minixs o larpamd).
 # idioma: en (por defecto) o es; lo lee emulador.ps1 ($Idioma) al cargar.
-$cfg = @{ juego = ''; debug = $false; pantallaCompleta = $true; emu = 'larpcity'; idioma = $Idioma; copias = $true }
-if (Test-Path $CfgFile) { try { $j = Get-Content $CfgFile -Raw | ConvertFrom-Json; foreach ($k in 'juego', 'debug', 'pantallaCompleta', 'emu', 'idioma', 'copias') { if ($null -ne $j.$k) { $cfg[$k] = $j.$k } } } catch {} }
+$cfg = @{ juego = ''; debug = $false; pantallaCompleta = $true; emu = 'larpcity'; idioma = $Idioma; copias = $true; onlineSiempre = $false }
+if (Test-Path $CfgFile) { try { $j = Get-Content $CfgFile -Raw | ConvertFrom-Json; foreach ($k in 'juego', 'debug', 'pantallaCompleta', 'emu', 'idioma', 'copias', 'onlineSiempre') { if ($null -ne $j.$k) { $cfg[$k] = $j.$k } } } catch {} }
 if (-not $Emuladores.Contains([string]$cfg.emu)) { $cfg.emu = 'larpcity' }
 # versiones.<id>: la versión elegida a mano en ⋯ → Versión (como el launcher clásico). Si no está, siempre la última.
 $cfg.versiones = @{}
@@ -660,25 +660,40 @@ function Elegir-Emu($id) {
 try { $menu.Renderer = New-Object System.Windows.Forms.ToolStripProfessionalRenderer((New-Object ColoresNoche)) } catch {}
 $menu.BackColor = C 24 19 46; $menu.ForeColor = $Texto; $menu.Font = F 9.5; $menu.ShowImageMargin = $false
 function Item-Menu($t, $accion) { $it = $menu.Items.Add($t); $it.ForeColor = $Texto; $it.Padding = New-Object System.Windows.Forms.Padding(4, 4, 4, 4); $it.Add_Click($accion) | Out-Null }
+# ⋯: corto y en grupos (lo que se usa seguido a la vista; versión, importar y reparar dentro de Herramientas).
+# Opciones, partidas y transferir no van: ya están a la vista (botón Opciones y los íconos de cada tarjeta).
+function Titulo-Menu($t) { $it = $menu.Items.Add($t); $it.Enabled = $false; $it.Font = F 7.5 'fuerte'; $it.Padding = New-Object System.Windows.Forms.Padding(4, 6, 4, 0) }
+function Sub-Item($sub, $t, $accion) { $it = $sub.DropDownItems.Add($t); $it.ForeColor = $Texto; $it.Padding = New-Object System.Windows.Forms.Padding(4, 4, 4, 4); $it.Add_Click($accion) | Out-Null; $it }
 function Menu-Emulador($btn) {
   $menu.Items.Clear()
-  Item-Menu ((T "Opciones (todas las del {0} y las de su arranque)") -f $((Sel).menu)) { Ventana-Opciones }
-  Item-Menu (T 'Partidas guardadas (carpeta)') { Abrir-Partidas $script:sel }
-  Item-Menu (T 'Transferir partidas a otro emulador…') { Ventana-Transferir $script:sel }
-  Item-Menu (T 'Ver registros (errores)') { Abrir-Carpeta (Sel).logs }
+  $inst = Emu-Instalado $script:sel
+  $sep = { [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator)) }
+  if ((Sel).precarga -and $inst) {
+    Item-Menu ('⚡  ' + (T 'Precargar shaders (antes de jugar)')) { Precargar-Shaders }
+    $menu.Items[$menu.Items.Count - 1].Font = F 9.5 'fuerte'
+    & $sep
+  }
+  Titulo-Menu (T 'archivos').ToUpper()   # 'archivos' ya está traducida (las claves no distinguen mayúsculas)
   Item-Menu (T 'Abrir la carpeta del emulador') { Abrir-Carpeta (Sel).dir }
+  Item-Menu (T 'Ver registros (errores)') { Abrir-Carpeta (Sel).logs }
+  & $sep
+  # Herramientas ▸: versión, importar y reparar
+  $her = New-Object System.Windows.Forms.ToolStripMenuItem((T 'Herramientas'))
+  $her.ForeColor = $Texto; $her.Padding = New-Object System.Windows.Forms.Padding(4, 4, 4, 4)
+  $dd = $her.DropDown; $dd.BackColor = $menu.BackColor; $dd.ForeColor = $Texto; $dd.Font = $menu.Font
+  try { $dd.Renderer = $menu.Renderer } catch {}; try { $dd.ShowImageMargin = $false } catch {}
+  if ($inst) { Menu-Versiones $her }
+  if ((Sel).compila) { Sub-Item $her (T 'Importar un LarpCity ya instalado…') { Importar-Emulador } | Out-Null }
+  if ($script:sel -eq 'vodka' -and $inst) { Sub-Item $her (T 'Importar la caché de un VODKA ya instalado…') { Importar-Cache-Vodka } | Out-Null }
+  if ($inst) { [void]$her.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator)); Sub-Item $her (T 'Reparar instalación (bajar de nuevo)') { Correr-Instalador 'reparar' } | Out-Null }
+  if ($her.DropDownItems.Count) { [void]$menu.Items.Add($her); & $sep }
   Item-Menu ((T "Página oficial de {0}") -f $((Sel).nombre)) { Start-Process (Sel).web }
-  if ((Sel).compila) { Item-Menu (T 'Importar un LarpCity ya instalado…') { Importar-Emulador } }
-  if ($script:sel -eq 'vodka' -and (Emu-Instalado 'vodka')) { Item-Menu (T 'Importar la caché de un VODKA ya instalado…') { Importar-Cache-Vodka } }
-  if ((Sel).precarga -and (Emu-Instalado $script:sel)) { Item-Menu (T 'Precargar shaders (antes de jugar)') { Precargar-Shaders } }
-  if (Emu-Instalado $script:sel) { Menu-Versiones }
-  if (Emu-Instalado $script:sel) { [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator)); Item-Menu (T 'Reparar instalación (bajar de nuevo)') { Correr-Instalador 'reparar' } }
   $menu.Show($btn, (Punto 0 ($btn.Height + 4)))
 }
 # ⋯ → Versión (como el launcher clásico): "Siempre la última" o una de las últimas 10. Se instala en la misma carpeta,
 # así la caché de shaders, las partidas y las opciones quedan (y el driver reaprovecha lo que ya armó).
 $script:listaVersiones = @{}
-function Menu-Versiones {
+function Menu-Versiones($padre = $null) {
   $id = $script:sel; $elegida = $cfg.versiones[$id]; $instalada = Emu-Version $id
   $sub = New-Object System.Windows.Forms.ToolStripMenuItem(((T "Versión: {0}") -f $(if ($elegida) { $elegida } else { (T 'siempre la última') })))
   $sub.ForeColor = $Texto; $sub.Padding = New-Object System.Windows.Forms.Padding(4, 4, 4, 4)
@@ -700,7 +715,7 @@ function Menu-Versiones {
     $it = $sub.DropDownItems.Add($(if ($t -eq $instalada) { ((T "{0} · instalada") -f $t) } else { $t })); $it.ForeColor = $Texto; $it.Checked = ($t -eq $elegida)
     $it.Add_Click([scriptblock]::Create("Elegir-Version '$t'")) | Out-Null
   }
-  [void]$menu.Items.Add($sub)
+  if ($padre) { [void]$padre.DropDownItems.Add($sub) } else { [void]$menu.Items.Add($sub) }
 }
 function Elegir-Version($tag) {
   $id = $script:sel
@@ -800,10 +815,26 @@ $TeclaOnline = @{ larpcity = 'F7'; vodka = 'F6' }
 # El emulador del online: el elegido si es VODKA o LarpCity; si no, VODKA (se cambia a ese al instalar o unirse).
 function Emu-Online { if ($EmusOnline -contains $script:sel) { $script:sel } else { 'vodka' } }
 function Online-Dir($id) { $e = Emu $id; if ($id -eq 'larpcity') { Larp-Rel $e } else { $e.dir } }
+# El mod se carga solo por estar su dxgi.dll al lado del exe. Para entrar sin el mod (Jugar) se le cambia el nombre a
+# dxgi.dll.apagado y para el online (Unirse al server) vuelve a dxgi.dll. Solo se toca si el dxgi.dll es el del mod.
 function Online-Instalado($id = (Emu-Online)) {
   $rel = Online-Dir $id
-  [bool]($rel -and (Test-Path (Join-Path $rel 'dxgi.dll')) -and (Test-Path (Join-Path $rel 'GotTwoApples\rvas.json')))
+  [bool]($rel -and ((Test-Path (Join-Path $rel 'dxgi.dll')) -or (Test-Path (Join-Path $rel 'dxgi.dll.apagado'))) -and (Test-Path (Join-Path $rel 'GotTwoApples\rvas.json')))
 }
+function Es-Dll-Online($ruta) {
+  try { $t = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($ruta)); $t.Contains('GotTwoApples') -or $t.Contains("Tide's Trainer") } catch { $false }
+}
+function Online-Prender($id) {
+  $rel = Online-Dir $id; if (-not $rel) { return }
+  $on = Join-Path $rel 'dxgi.dll'; $off = Join-Path $rel 'dxgi.dll.apagado'
+  if ((Test-Path $off) -and -not (Test-Path $on)) { try { Rename-Item -LiteralPath $off 'dxgi.dll' -ErrorAction Stop } catch {} }
+}
+function Online-Apagar($id) {
+  $rel = Online-Dir $id; if (-not $rel) { return }
+  $on = Join-Path $rel 'dxgi.dll'; $off = Join-Path $rel 'dxgi.dll.apagado'
+  if ((Test-Path $on) -and (Es-Dll-Online $on)) { try { Remove-Item -LiteralPath $off -Force -ErrorAction SilentlyContinue; Rename-Item -LiteralPath $on 'dxgi.dll.apagado' -ErrorAction Stop } catch {} }
+}
+function Cambiar-Online-Siempre { $cfg.onlineSiempre = -not $cfg.onlineSiempre; Guardar-Config; $this.Tag.on = $cfg.onlineSiempre; $this.Invalidate() }
 # Setea claves dentro de una sección del GotTwoApples.ini (crea el archivo/sección si faltan).
 # $siVale: solo pisa una clave que ya existe si su valor está en esa lista (así no se pisa una tecla que eligió la persona).
 function Set-IniSeccion($ini, $seccion, $pares, $siVale = $null) {
@@ -849,7 +880,7 @@ function Unirse-Online {
   if (-not (Tiene-Juego)) { Elegir-Juego; return }
   Preconfig-Online $id
   Avisar ((T "Abriendo el juego para unirte al server… cuando cargue: {0} → Testing → Online → Join Server → Enter.") -f $TeclaOnline[$id]) $Lila
-  Abrir-Emulador
+  Abrir-Emulador -Online
 }
 function Ventana-Online {
   $d = New-Object System.Windows.Forms.Form
@@ -919,6 +950,16 @@ function Ventana-Online {
     & $btnD (T 'Unirse al server de Las Vegas RP') 24 $y $AW 46 $Verde $true { $script:dlgOnline.Close(); Unirse-Online } | Out-Null
     & $btnD (T 'Reinstalar / actualizar el online') 24 ($y + 54) $AW 36 $Suave $false { $script:dlgOnline.Close(); Instalar-Online } | Out-Null
     $y += 106
+    # El mod solo se carga al entrar con "Unirse al server"; esto lo deja prendido también al tocar Jugar.
+    & $lbl (T 'Usar el mod también al tocar Jugar') 24 ($y + 2) ($AW - 70) 20 (F 9.5 'fuerte') $Texto | Out-Null
+    & $lbl (T 'Apagado: con Jugar entrás sin el mod (solo se carga al unirte).') 24 ($y + 24) ($AW - 70) 18 (F 8.5) $Tenue | Out-Null
+    $sw = New-Object System.Windows.Forms.Panel; $sw.Location = New-Object System.Drawing.Point((24 + $AW - 46), ($y + 6)); $sw.Size = New-Object System.Drawing.Size(46, 26); $sw.BackColor = $Fondo; $sw.Cursor = 'Hand'; DobleBuffer $sw
+    $sw.Tag = @{ on = [bool]$cfg.onlineSiempre }
+    $sw.Add_Paint({ param($s, $e); $g = $e.Graphics; Suavizar $g
+      $g.FillPath((Pinc $(if ($s.Tag.on) { $Violeta } else { C 58 50 92 })), (RutaRedonda (Rect 0.5 0.5 45 25) 12.5))
+      $g.FillEllipse([System.Drawing.Brushes]::White, (Rect $(if ($s.Tag.on) { 23 } else { 3 }) 3 20 20)) })
+    $sw.Add_Click({ Cambiar-Online-Siempre }); $d.Controls.Add($sw)
+    $y += 56
   }
 
   # Guía paso a paso.
@@ -965,6 +1006,9 @@ Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu pro
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.4.3'; fecha = '12/12/2026'; cambios = @(
+    (T 'El mod online ya no se carga al tocar Jugar: solo al entrar con Online → Unirse al server. En la ventana Online podés dejarlo prendido siempre.'),
+    (T 'Menú ⋯ más simple: Precargar shaders arriba, Archivos (carpeta y registros), Herramientas (versión, importar y reparar) y la página oficial.')) }
   @{ v = 'v1.4.2'; fecha = '12/12/2026'; cambios = @(
     (T 'Online también en VODKA: Instalar online pone el mod en el emulador elegido (VODKA o LarpCity). En VODKA el menú del mod viene en F6, y la guía y los avisos dicen la tecla correcta.'),
     (T 'Descripciones nuevas de los emuladores. VODKA figura solo para NVIDIA RTX, como indica su autor.')) }
@@ -1436,9 +1480,11 @@ function Accion-Principal {
 #   VODKA: "vodka.exe prepare-shaders <juego> --pipelines", como su launcher (sin abrir el juego), con la misma caché
 #   y la misma carpeta shader-replace con que se juega; el progreso (sus líneas PROGRESS n/total) se ve en el launcher.
 # VODKA va siempre con tope de memoria (tope-memoria.ps1): armando pipelines llena la RAM (su error #244) y sin tope cuelga la PC.
-function Abrir-Emulador([switch]$Precarga) {
+function Abrir-Emulador([switch]$Precarga, [switch]$Online) {
   $em = Sel
   if (Get-Process -Name $em.proceso -ErrorAction SilentlyContinue) { Mensaje ((T "{0} ya está abierto.") -f $($em.nombre)); return }
+  # El mod online: prendido solo al entrar desde Online (o siempre, si se eligió en la ventana Online).
+  if ($EmusOnline -contains $em.id -and (Online-Instalado $em.id)) { if ($Online -or $cfg.onlineSiempre) { Online-Prender $em.id } else { Online-Apagar $em.id } }
   $cm = Comando-Emu $em.id $cfg.juego (Exe-Del-Juego)
   if ($Precarga) {
     switch ($em.precarga) {

@@ -136,6 +136,7 @@ try {
       if (-not ($txt.Contains('GotTwoApples') -or $txt.Contains("Tide's Trainer"))) { Copy-Item $dll (Join-Path $bak 'dxgi.dll') -Force }
     }
     Copy-Item (Join-Path $src 'dxgi.dll') $dll -Force
+    Remove-Item -LiteralPath (Join-Path $rel 'dxgi.dll.apagado') -Force -ErrorAction SilentlyContinue   # la copia apagada vieja (Las Vegas la prende solo para el online)
     Copy-Item (Join-Path $src 'GotTwoApples') $rel -Recurse -Force   # no pisa tu GotTwoApples.ini (no viene en el zip)
     Remove-Item $zip, $tmp -Recurse -Force -ErrorAction SilentlyContinue
     Fin $true ((T "Modo online instalado en {0}. Volvé a Las Vegas y tocá `"Unirse al server`".") -f $($e.nombre))
