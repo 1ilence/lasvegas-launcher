@@ -58,6 +58,36 @@
     .rk-gh:hover { background: rgba(150,92,255,.24); border-color: var(--violeta); color: var(--texto); }
     .rk-gh svg { width: 15px; height: 15px; fill: currentColor; flex: none; }
     .rk-gh.no { color: var(--tenue); background: none; border-style: dashed; cursor: default; }
+    .ov { background: linear-gradient(160deg, #1b1338, var(--tarjeta) 60%); border: 1px solid var(--borde2); border-radius: 18px; padding: 26px 28px 22px; margin-bottom: 26px; box-shadow: 0 18px 50px rgba(0,0,0,.35); }
+    .ov-cab { display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+    .ov-kick { color: var(--violeta2); font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; margin: 0; }
+    .ov-preg { font-size: clamp(22px, 3vw, 30px); font-weight: 800; margin: 6px 0 0; line-height: 1.15; }
+    .ov-resp { color: var(--lila); }
+    .ov-num { font-size: clamp(48px, 7vw, 72px); font-weight: 800; line-height: 1; margin: 8px 0 10px; letter-spacing: -.02em; }
+    .ov-num span { font-size: .45em; color: var(--suave); margin-left: 4px; }
+    .ov-lider { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; color: var(--suave); font-size: 14px; }
+    .ov-lider a { display: inline-flex; align-items: center; gap: 8px; color: var(--texto); font-weight: 700; background: rgba(150,92,255,.12); border: 1px solid var(--borde2); border-radius: 10px; padding: 4px 10px 4px 4px; }
+    .ov-lider img { width: 24px; height: 24px; border-radius: 7px; }
+    .ov-chip { font-size: 12.5px; font-weight: 600; color: var(--verde); background: rgba(48,217,154,.12); border-radius: 8px; padding: 4px 10px; }
+    .ov-stats { display: flex; gap: 12px; flex-wrap: wrap; align-self: flex-start; }
+    .ov-stat { background: rgba(10,8,22,.45); border: 1px solid var(--borde); border-radius: 13px; padding: 12px 16px; min-width: 128px; }
+    .ov-stat b { display: block; font-size: 20px; } .ov-stat small { color: var(--tenue); font-size: 12px; }
+    .mega { position: relative; margin-top: 28px; padding-top: 44px; }
+    .mega-marcas { position: absolute; left: 0; right: 0; top: 0; height: 38px; }
+    .mega-marcas a { position: absolute; top: 0; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; }
+    .mega-marcas .av { width: 30px; height: 30px; border-radius: 9px; border: 2px solid var(--violeta); background: var(--fondo2); overflow: hidden; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: var(--violeta2); text-transform: uppercase; position: relative; }
+    .mega-marcas .av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .mega-marcas a::after { content: ""; width: 2px; height: 6px; background: var(--violeta); margin-top: 1px; }
+    .mega-pista { position: relative; height: 16px; border-radius: 10px; background: var(--fondo2); border: 1px solid var(--borde); overflow: hidden; }
+    .mega-relleno { position: absolute; inset: 0 auto 0 0; border-radius: 10px; background: linear-gradient(90deg, #6a2eff, var(--violeta), var(--lila)); box-shadow: 0 0 18px rgba(150,92,255,.6); transition: width 1.2s cubic-bezier(.2,.7,.2,1); }
+    .mega-pista i { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(10,8,22,.75); }
+    .mega-hitos { position: relative; height: 46px; margin-top: 8px; font-size: 11.5px; color: var(--tenue); }
+    .mega-hitos div { position: absolute; transform: translateX(-50%); text-align: center; white-space: nowrap; line-height: 1.25; }
+    .mega-hitos div.abajo { top: 22px; }
+    .mega-hitos b { display: block; color: var(--suave); font-size: 11px; }
+    .mega-hitos .ok { color: var(--verde); } .mega-hitos .ok b { color: var(--verde); }
+    .mega-hitos .zona { left: 65%; top: 0; color: var(--suave); font-size: 12px; }
+    @media (max-width: 760px) { .ov { padding: 20px 18px; } .mega-hitos div:not(.fin):not(.zona) { display: none; } .mega-hitos .zona { display: none; } }
     .rk-aviso { color: var(--suave); background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 14px; padding: 18px; }
     .rk-fuente { color: var(--tenue); font-size: 13px; margin-top: 22px; }
     @media (max-width: 760px) {
@@ -79,6 +109,26 @@
   <section>
     <div class="titulo-sec"><span class="kicker">Nightcrawler · emuladores</span><h2>¿Cuál anda mejor?</h2></div>
     <p class="rk-meta" id="rk-meta">Cargando los datos…</p>
+    <div class="ov" id="ov" hidden>
+      <div class="ov-cab">
+        <div>
+          <p class="ov-kick">Progreso total · según las pruebas de la comunidad</p>
+          <p class="ov-preg">¿Ya se puede jugar en PC? <span class="ov-resp" id="ov-resp"></span></p>
+          <div class="ov-num"><b id="ov-num">0</b><span>%</span></div>
+          <div class="ov-lider" id="ov-lider"></div>
+        </div>
+        <div class="ov-stats">
+          <div class="ov-stat"><b id="ov-hito">—</b><small>Hito más lejano</small></div>
+          <div class="ov-stat"><b id="ov-gente">—</b><small>Personas probando</small></div>
+          <div class="ov-stat"><b id="ov-cant">—</b><small>Emuladores rankeados</small></div>
+        </div>
+      </div>
+      <div class="mega">
+        <div class="mega-marcas" id="mega-marcas"></div>
+        <div class="mega-pista"><div class="mega-relleno" id="mega-relleno" style="width:0"></div><div id="mega-ticks"></div></div>
+        <div class="mega-hitos" id="mega-hitos"></div>
+      </div>
+    </div>
     <div class="rk-filtros" id="rk-filtros" hidden>
       <button data-f="todas" class="on">Todas las placas</button>
       <button data-f="NVIDIA">NVIDIA</button>
@@ -120,6 +170,40 @@
   const fecha = data.updated ? new Date(data.updated).toLocaleString('es-AR', { dateStyle: 'medium', timeStyle: 'short' }) : '';
   const t = data.totals || {};
   meta.textContent = `${builds.length} emuladores en prueba · ${(t.testers || 0).toLocaleString('es-AR')} personas probando · actualizado ${fecha}`;
+  // Progreso total: el puntaje del que va primero, con los hitos de la escala de PortWatch (Se juega en 30%).
+  const HITOS = [['loads', 'Abre', 6], ['boots', 'Primera imagen', 12], ['menu', 'Menú', 18], ['world', 'En el mundo', 24], ['playable', 'Se juega', 30], ['complete', 'Completo', 100]];
+  const avatar = (b) => { const n = esc((limpio(b.name) || '?').slice(0, 2)); const d = esGithub(b.repo) ? b.repo.split('/')[0] : '';
+    return `${n}${d ? `<img src="https://github.com/${encodeURIComponent(d)}.png?size=60" alt="" loading="lazy" onerror="this.remove()">` : ''}`; };
+  if (builds.length) {
+    const top = builds[0], idx = (b) => HITOS.findIndex((h) => h[0] === b.lab.reached);
+    const lejos = Math.max(...builds.map(idx));
+    document.getElementById('ov').hidden = false;
+    const num = document.getElementById('ov-num'), meta2 = Math.round(top.lab.score * 10) / 10;
+    let t0; const anim = (t) => { t0 ??= t; const k = Math.min(1, (t - t0) / 1100); num.textContent = (Math.round(meta2 * (1 - Math.pow(1 - k, 3)) * 10) / 10).toLocaleString('es-AR'); if (k < 1) requestAnimationFrame(anim); };
+    requestAnimationFrame(anim);
+    const urlTop = enlace(top.repo), est = ESTADOS[top.lab.reached];
+    document.getElementById('ov-lider').innerHTML = `Va primero <a href="#rk-lista">${esGithub(top.repo) ? `<img src="https://github.com/${encodeURIComponent(top.repo.split('/')[0])}.png?size=48" alt="" onerror="this.remove()">` : ''}${esc(limpio(top.name))}</a>${est ? `<span class="ov-chip">✓ ${est[0]}</span>` : ''}`;
+    // La respuesta corta, con el mismo criterio que PortWatch.
+    document.getElementById('ov-resp').textContent = HITOS[lejos]?.[0] === 'complete' ? 'Sí.' : top.lab.score >= 75 ? 'Casi.' : HITOS[lejos]?.[0] === 'playable' ? 'Más o menos.' : 'Todavía no.';
+    document.getElementById('ov-hito').textContent = lejos >= 0 ? HITOS[lejos][1] : '—';
+    document.getElementById('ov-gente').textContent = (t.testers || 0).toLocaleString('es-AR');
+    document.getElementById('ov-cant').textContent = builds.length;
+    document.getElementById('mega-ticks').innerHTML = HITOS.slice(0, -1).map((h) => `<i style="left:${h[2]}%"></i>`).join('');
+    document.getElementById('mega-hitos').innerHTML = HITOS.map((h, i) => `<div class="${i <= lejos ? 'ok' : ''}${i % 2 ? ' abajo' : ''}${h[0] === 'complete' ? ' fin' : ''}" style="${h[0] === 'complete' ? 'right:0;transform:none;text-align:right' : `left:${h[2]}%`}"><b>${h[2]}%</b>${h[1]}</div>`).join('')
+      + '<div class="zona">De “Se juega” a completo: rendimiento · imagen · memoria</div>';
+    setTimeout(() => { document.getElementById('mega-relleno').style.width = Math.min(100, top.lab.score) + '%'; }, 60);
+    // Las fotos de los 6 primeros sobre la barra, separadas para que no se pisen.
+    const marcas = document.getElementById('mega-marcas');
+    const dibujar = () => {
+      const W = marcas.clientWidth || 1, sep = 34;
+      const pts = builds.slice(0, 6).map((b) => ({ b, x: Math.min(100, b.lab.score) / 100 * W })).sort((a, b) => a.x - b.x);
+      for (let i = pts.length - 2; i >= 0; i--) pts[i].x = Math.min(pts[i].x, pts[i + 1].x - sep);
+      for (let i = 1; i < pts.length; i++) pts[i].x = Math.max(pts[i].x, pts[i - 1].x + sep);
+      const corr = Math.max(0, pts[pts.length - 1].x - (W - 15)); pts.forEach((p) => { p.x -= corr; });
+      marcas.innerHTML = pts.map((p) => `<a href="#rk-lista" title="${esc(limpio(p.b.name))} · ${Math.round(p.b.lab.score * 10) / 10}" style="left:${p.x}px"><span class="av">${avatar(p.b)}</span></a>`).join('');
+    };
+    dibujar(); addEventListener('resize', dibujar);
+  }
   document.getElementById('rk-filtros').hidden = false; document.getElementById('rk-cab').hidden = false;
 
   const pintar = (filtro) => {
