@@ -92,6 +92,55 @@
     .mega-hitos .ok { color: var(--verde); } .mega-hitos .ok b { color: var(--verde); }
     .mega-hitos .zona { left: 65%; top: 0; color: var(--suave); font-size: 12px; }
     @media (max-width: 760px) { .ov { padding: 20px 18px; } .mega-hitos div:not(.fin):not(.zona) { display: none; } .mega-hitos .zona { display: none; } }
+    /* ---------- eye candy ---------- */
+    #fx { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+    .brillo-mouse { position: fixed; z-index: -1; width: 620px; height: 620px; border-radius: 50%; pointer-events: none; left: 0; top: 0;
+      background: radial-gradient(circle, rgba(150,92,255,.13), transparent 62%); transform: translate(-50%, -50%); transition: opacity .4s; }
+    h2 { background: linear-gradient(100deg, #fff 0%, #e4d4ff 35%, #b98bff 50%, #e4d4ff 65%, #fff 100%); background-size: 220% 100%;
+      -webkit-background-clip: text; background-clip: text; color: transparent; animation: brillo-texto 7s linear infinite; }
+    @keyframes brillo-texto { to { background-position: -220% 0; } }
+    .entra { opacity: 0; transform: translateY(18px) scale(.985); transition: opacity .6s ease, transform .6s cubic-bezier(.2,.7,.2,1); }
+    .entra.visto { opacity: 1; transform: none; }
+    .rk-fila { position: relative; transition: transform .25s cubic-bezier(.2,.7,.2,1), border-color .25s, box-shadow .25s, background .25s; overflow: hidden; }
+    .rk-fila::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .3s;
+      background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), rgba(150,92,255,.16), transparent 45%); }
+    .rk-fila:hover { transform: translateY(-3px); border-color: rgba(185,139,255,.7); box-shadow: 0 14px 40px rgba(0,0,0,.45), 0 0 28px rgba(150,92,255,.22); }
+    .rk-fila:hover::before { opacity: 1; }
+    .rk-fila:hover .rk-av { transform: scale(1.12) rotate(-4deg); box-shadow: 0 0 16px rgba(150,92,255,.55); }
+    .rk-av { transition: transform .3s cubic-bezier(.2,.7,.2,1), box-shadow .3s; }
+    .rk-fila:hover .rk-pos { text-shadow: 0 0 16px rgba(185,139,255,.9); transform: scale(1.15); }
+    .rk-pos { transition: transform .25s, text-shadow .25s; }
+    .rk-barra i { position: relative; overflow: hidden; width: 0; transition: width 1.1s cubic-bezier(.2,.7,.2,1); }
+    .rk-barra i::after, .mega-relleno::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,.45), transparent); animation: barrido 2.8s ease-in-out infinite; }
+    @keyframes barrido { 60%, 100% { transform: translateX(100%); } }
+    .rk-gh, .rk-filtros button { position: relative; overflow: hidden; transition: transform .2s, background .2s, border-color .2s, box-shadow .2s; }
+    .rk-gh:hover, .rk-filtros button:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(150,92,255,.3); }
+    .rk-gh::after, .rk-filtros button::after { content: ""; position: absolute; top: 0; bottom: 0; width: 40%; left: -60%; transform: skewX(-20deg);
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,.25), transparent); transition: left .55s; }
+    .rk-gh:hover::after, .rk-filtros button:hover::after { left: 130%; }
+    .rk-estado { transition: transform .2s; } .rk-fila:hover .rk-estado { transform: scale(1.06); }
+    .ov { position: relative; overflow: hidden; transition: box-shadow .4s, border-color .4s; transform-style: preserve-3d; will-change: transform; }
+    .ov::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none;
+      background: conic-gradient(from var(--ang, 0deg), transparent 0 70%, rgba(185,139,255,.9) 80%, transparent 90%);
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: giro 6s linear infinite; }
+    @property --ang { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+    @keyframes giro { to { --ang: 360deg; } }
+    .ov:hover { box-shadow: 0 24px 70px rgba(0,0,0,.5), 0 0 40px rgba(150,92,255,.25); }
+    .ov-num b { text-shadow: 0 0 30px rgba(185,139,255,.45); }
+    .ov-stat { transition: transform .25s, border-color .25s, box-shadow .25s; }
+    .ov-stat:hover { transform: translateY(-4px); border-color: rgba(185,139,255,.6); box-shadow: 0 10px 26px rgba(150,92,255,.25); }
+    .mega-marcas a { transition: transform .25s; animation: flotar 3.2s ease-in-out infinite; }
+    .mega-marcas a:nth-child(2n) { animation-delay: -1.6s; } .mega-marcas a:nth-child(3n) { animation-delay: -.8s; }
+    @keyframes flotar { 50% { margin-top: -4px; } }
+    .mega-marcas a:hover { transform: translateX(-50%) scale(1.25); z-index: 2; }
+    .mega-marcas a:hover .av { box-shadow: 0 0 18px rgba(185,139,255,.9); }
+    .radar { animation: pulso-radar 2.4s ease-in-out infinite; }
+    @keyframes pulso-radar { 50% { box-shadow: 0 0 20px rgba(150,92,255,.85); } }
+    @media (prefers-reduced-motion: reduce) {
+      .entra { opacity: 1; transform: none; transition: none; } h2, .ov::before, .mega-marcas a, .radar, .rk-barra i::after, .mega-relleno::after { animation: none; }
+      .rk-barra i { transition: none; } .brillo-mouse { display: none; }
+    }
     .rk-aviso { color: var(--suave); background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 14px; padding: 18px; }
     .rk-fuente { color: var(--tenue); font-size: 13px; margin-top: 22px; }
     @media (max-width: 760px) {
@@ -104,6 +153,8 @@
   </style>
 </head>
 <body>
+<canvas id="fx" aria-hidden="true"></canvas>
+<div class="brillo-mouse" id="brillo-mouse" aria-hidden="true"></div>
 
 <header class="barra">
   <a class="marca" href="./"><span class="radar"></span><span>Night<b>crawler</b></span></a>
@@ -177,7 +228,7 @@
   // Progreso total: el puntaje del que va primero, con los hitos de la escala de PortWatch (Se juega en 30%).
   const HITOS = [['loads', 'Abre', 6], ['boots', 'Primera imagen', 12], ['menu', 'Menú', 18], ['world', 'En el mundo', 24], ['playable', 'Se juega', 30], ['complete', 'Completo', 100]];
   const avatar = (b) => { const n = esc((limpio(b.name) || '?').slice(0, 2)); const d = esGithub(b.repo) ? b.repo.split('/')[0] : '';
-    return `${n}${d ? `<img src="https://github.com/${encodeURIComponent(d)}.png?size=60" alt="" loading="lazy" onerror="this.remove()">` : ''}`; };
+    return `${n}${d ? `<img src="https://github.com/${encodeURIComponent(d)}.png?size=60" alt="" onerror="this.remove()">` : ''}`; };
   if (builds.length) {
     const top = builds[0], idx = (b) => HITOS.findIndex((h) => h[0] === b.lab.reached);
     const lejos = Math.max(...builds.map(idx));
@@ -233,7 +284,7 @@
           <div class="rk-nom">${url ? `<a href="${esc(url)}" target="_blank" rel="noopener nofollow">${nombre}</a>` : nombre}</div>
           ${repoTxt ? `<div class="rk-repo">${repoTxt}</div>` : ''}
           <div class="rk-sub">${esc(placas)}${b.testers ? ` · ${b.testers.toLocaleString('es-AR')} pruebas` : ''}</div></div></div></div>
-        <div class="rk-bar-c"><div class="rk-barra"><i style="width:${Math.max(0, Math.min(100, lab.score))}%"></i></div><div class="rk-puntos">${puntos} / 100</div></div>
+        <div class="rk-bar-c"><div class="rk-barra"><i data-w="${Math.max(0, Math.min(100, lab.score))}"></i></div><div class="rk-puntos">${puntos} / 100</div></div>
         <div class="rk-dato rk-fps">${fps ? (Math.round(fps * 10) / 10) : '—'}<small>FPS</small></div>
         <div class="rk-dato rk-cr">${Number.isFinite(+b.crashesPerHour) ? (Math.round(b.crashesPerHour * 100) / 100) : '—'}<small>cierres/h</small></div>
         <div class="rk-estado ${cls}">${est}</div>
@@ -242,10 +293,62 @@
     }).join('') || '<li class="rk-aviso">No hay emuladores con pruebas en esas placas.</li>';
   };
   pintar('todas');
+  animarFilas();
   document.querySelectorAll('#rk-filtros button').forEach((btn) => btn.addEventListener('click', () => {
     document.querySelectorAll('#rk-filtros button').forEach((x) => x.classList.toggle('on', x === btn));
-    pintar(btn.dataset.f);
+    pintar(btn.dataset.f); animarFilas();
   }));
+})();
+// ---------- eye candy: partículas con parallax, brillo que sigue al mouse, entradas al hacer scroll ----------
+const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const vista = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) {
+  e.target.classList.add('visto'); e.target.querySelectorAll('.rk-barra i').forEach((i) => { i.style.width = i.dataset.w + '%'; }); vista.unobserve(e.target); } }, { threshold: .08 });
+function animarFilas() {
+  document.querySelectorAll('#rk-lista .rk-fila').forEach((f, n) => {
+    if (quieto) { f.querySelectorAll('.rk-barra i').forEach((i) => { i.style.width = i.dataset.w + '%'; }); return; }
+    f.classList.add('entra'); f.style.transitionDelay = Math.min(n, 10) * 45 + 'ms'; vista.observe(f);
+    f.addEventListener('mousemove', (e) => { const r = f.getBoundingClientRect(); f.style.setProperty('--mx', (e.clientX - r.left) + 'px'); f.style.setProperty('--my', (e.clientY - r.top) + 'px'); });
+    f.addEventListener('transitionend', () => { f.style.transitionDelay = ''; }, { once: true });
+  });
+}
+(() => {
+  const brillo = document.getElementById('brillo-mouse');
+  if (quieto) { brillo.remove(); return; }
+  let mx = innerWidth / 2, my = innerHeight / 3, bx = mx, by = my;
+  addEventListener('mousemove', (e) => { mx = e.clientX; my = e.clientY; }, { passive: true });
+  // La tarjeta de progreso se inclina apenas con el mouse.
+  const ov = document.getElementById('ov');
+  ov.addEventListener('mousemove', (e) => { const r = ov.getBoundingClientRect(); const x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
+    ov.style.transform = `perspective(1100px) rotateX(${(-y * 3).toFixed(2)}deg) rotateY(${(x * 4).toFixed(2)}deg)`; });
+  ov.addEventListener('mouseleave', () => { ov.style.transition = 'transform .6s cubic-bezier(.2,.7,.2,1), box-shadow .4s'; ov.style.transform = ''; setTimeout(() => { ov.style.transition = ''; }, 600); });
+  // Partículas: tres capas a distinta profundidad que se mueven con el mouse y con el scroll (parallax).
+  const cv = document.getElementById('fx'), cx = cv.getContext('2d');
+  let W, H, dpr, pts = [];
+  const armar = () => {
+    dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    const n = Math.round(Math.min(140, W * H / 11000));
+    pts = Array.from({ length: n }, () => { const z = Math.random() * .9 + .1; return { x: Math.random() * W, y: Math.random() * H, z, r: z * 1.6 + .3,
+      vx: (Math.random() - .5) * .08, vy: -(Math.random() * .12 + .03) * z, a: Math.random() * .6 + .25, t: Math.random() * 6.28, lila: Math.random() < .35 }; });
+  };
+  armar(); addEventListener('resize', armar);
+  const cuadro = () => {
+    bx += (mx - bx) * .08; by += (my - by) * .08;
+    brillo.style.transform = `translate(${bx - 310}px, ${by - 310}px)`;
+    cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, W, H);
+    const px = (bx / W - .5), py = (by / H - .5), sc = scrollY;
+    for (const p of pts) {
+      p.x += p.vx; p.y += p.vy; p.t += .02;
+      if (p.y < -10) { p.y = H + 10; p.x = Math.random() * W; } if (p.x < -10) p.x = W + 10; if (p.x > W + 10) p.x = -10;
+      const x = p.x - px * 40 * p.z, y = ((p.y - py * 30 * p.z - sc * .15 * p.z) % (H + 20) + H + 20) % (H + 20) - 10;
+      const al = p.a * (.6 + .4 * Math.sin(p.t));
+      cx.beginPath(); cx.arc(x, y, p.r, 0, 6.283);
+      cx.fillStyle = p.lila ? `rgba(185,139,255,${al})` : `rgba(242,238,255,${al * .8})`;
+      if (p.z > .8) { cx.shadowColor = 'rgba(185,139,255,.9)'; cx.shadowBlur = 8; } else cx.shadowBlur = 0;
+      cx.fill();
+    }
+    requestAnimationFrame(cuadro);
+  };
+  requestAnimationFrame(cuadro);
 })();
 </script>
 </body>
