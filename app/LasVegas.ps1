@@ -1576,6 +1576,11 @@ function Ventana-Opciones {
         $c = if ($st.hover) { Mezclar $st.color 14 } else { $st.color }
         $g.FillPath((Pinc $c), $r); $g.DrawPath((New-Object System.Drawing.Pen((Mezclar $c 22), 1)), $r)
         $g.DrawLine((New-Object System.Drawing.Pen((C 255 255 255 46), 1)), 6, 1.5, ($s.Width - 7), 1.5); $tc = $Blanco
+      } elseif ($st.tipo -eq 'destacado') {
+        $oro = if ($st.color -eq $Verde) { $Verde } else { $Estrella }
+        $g.FillPath((New-Object System.Drawing.Drawing2D.LinearGradientBrush((Rect 0 0 $s.Width $s.Height), (C $oro.R $oro.G $oro.B $(if ($st.hover) { 96 } else { 66 })), (C $oro.R $oro.G $oro.B $(if ($st.hover) { 48 } else { 26 })), 90.0)), $r)
+        $g.DrawPath((New-Object System.Drawing.Pen((C $oro.R $oro.G $oro.B $(if ($st.hover) { 255 } else { 200 })), 1.4)), $r)
+        $g.DrawLine((New-Object System.Drawing.Pen((C 255 255 255 40), 1)), 6, 1.5, ($s.Width - 7), 1.5); $tc = $oro
       } elseif ($st.tipo -eq 'sec') {
         $g.FillPath((Pinc $(if ($st.hover) { $Hover } else { $Tarjeta })), $r)
         $g.DrawPath((New-Object System.Drawing.Pen($(if ($st.hover) { C 176 120 255 140 } else { $Borde }), 1)), $r)
@@ -1701,8 +1706,8 @@ function Ventana-Opciones {
   $cancel = & $botonLindo $d (T 'Cancelar') ($W - 20 - $wOk - 8 - $wNo) $yb $wNo 34 $Texto $false; $cancel.Tag.tipo = 'sec'
   # En LarpCity y VODKA: poner la configuración gráfica de ilen (su settings.ini) con un toque.
   if ($id -in @('larpcity', 'vodka')) {
-    $ilen = & $botonLindo $d (T 'Configuración de ilen') $xb $yb (& $anchoB (T '✓ Config aplicada')) 34 $Texto $false; $ilen.Tag.tipo = 'sec'
-    $ilen.Width = [Math]::Max($ilen.Width, (& $anchoB (T 'Configuración de ilen')))
+    # Destacada (dorada, con estrella): es la config probada de ilen, lo más fácil para que ande bien.
+    $ilen = & $botonLindo $d ('★  ' + (T 'Configuración de ilen')) $xb $yb (& $anchoB ('★  ' + (T 'Configuración de ilen'))) 34 $Texto $false; $ilen.Tag.tipo = 'destacado'
     # Aplica y la ventana queda abierta: las opciones del F10 pasan a mostrar tu config (así "Guardar" no la pisa
     # con los valores de antes) y el botón avisa que quedó aplicada.
     $ilen.Add_Click({
