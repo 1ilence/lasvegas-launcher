@@ -554,5 +554,14 @@
  "¿Corto la precarga? Lo que ya está armado queda guardado.": "Stop the preload? What's already built is kept.",
  "VODKA: nuevo ⋯ → Precargar shaders, como el botón Prepare Shaders de su launcher. Arma los shaders sin abrir el juego y muestra el progreso en una barra.": "VODKA: new ⋯ → Preload shaders, like the Prepare Shaders button in its launcher. It builds the shaders without opening the game and shows the progress in a bar.",
  "Los emuladores van en el orden del ranking de Nightcrawler (VODKA, LarpCity, MiniXS, larp-amd). VIctory Bogdy ya no está en la lista.": "Emulators are listed in the Nightcrawler ranking order (VODKA, LarpCity, MiniXS, larp-amd). VIctory Bogdy is no longer listed.",
- "Opciones con diseño nuevo: cada opción en su fila, botones segmentados para las de pocos valores y botones más prolijos abajo.": "Redesigned Options: each option on its own row, segmented buttons for the ones with few values, and cleaner buttons at the bottom."
+ "Opciones con diseño nuevo: cada opción en su fila, botones segmentados para las de pocos valores y botones más prolijos abajo.": "Redesigned Options: each option on its own row, segmented buttons for the ones with few values, and cleaner buttons at the bottom.",
+ "NVIDIA RTX": "NVIDIA RTX",
+ "El que busca más FPS  ·  solo NVIDIA RTX  ·  no trae el juego": "Built for the highest FPS  ·  NVIDIA RTX only  ·  game not included",
+ "El que da más FPS. Solo para NVIDIA RTX": "The one with the most FPS. NVIDIA RTX only",
+ "El más completo y actualizado  ·  NVIDIA y AMD  ·  no trae el juego": "The most complete and up to date  ·  NVIDIA and AMD  ·  game not included",
+ "El recomendado: el más completo, probado y actualizado seguido": "The recommended one: the most complete, tested and frequently updated",
+ "Gasta lo mínimo de RAM y memoria de video  ·  NVIDIA y AMD  ·  no trae el juego": "Uses the least RAM and video memory  ·  NVIDIA and AMD  ·  game not included",
+ "El que menos RAM y memoria de video gasta": "The one that uses the least RAM and video memory",
+ "Para AMD Radeon RX 6000, 7000 y 9000  ·  también NVIDIA  ·  no trae el juego": "For AMD Radeon RX 6000, 7000 and 9000  ·  also NVIDIA  ·  game not included",
+ "Hecho para AMD Radeon RX 6000 o más nueva": "Made for AMD Radeon RX 6000 or newer"
 }

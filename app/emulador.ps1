@@ -54,29 +54,29 @@ $Emuladores = [ordered]@{
   vodka = @{ id = 'vodka'; nombre = 'VODKA'; repo = 'skuza-oss/vodka'; carpeta = 'vodka'; zip = ''
     # su código no tiene LARP_PRELOAD_THREADS, LARP_PIPELINE_WAIT_MS, LARP_DISPLAY_REFRESH, LARP_SKIP_INTRO ni LARP_CONTROLS
     sinArranque = @('preload_threads', 'pipeline_wait', 'refresh', 'skip_intro', 'controls')
-    precarga = 'prepare-shaders'; exe = 'vodka.exe'; dll = 'D3D12\D3D12Core.dll'; proceso = 'vodka'; menu = 'F10'; placas = @('nvidia', 'amd'); tags = @('NVIDIA', 'AMD', 'Windows')
-    para = (T 'NVIDIA y AMD'); detalle = (T 'Variante de larp afinada para más FPS  ·  NVIDIA y AMD  ·  no trae el juego')
-    tarjeta = (T 'Variante afinada para más FPS')
+    precarga = 'prepare-shaders'; exe = 'vodka.exe'; dll = 'D3D12\D3D12Core.dll'; proceso = 'vodka'; menu = 'F10'; placas = @('nvidia'); tags = @('NVIDIA RTX', 'Windows')
+    para = (T 'NVIDIA RTX'); detalle = (T 'El que busca más FPS  ·  solo NVIDIA RTX  ·  no trae el juego')
+    tarjeta = (T 'El que da más FPS. Solo para NVIDIA RTX')
     fuente = 'crates/larp-game/src/settings.rs'
     teclas = @(@('F10', (T 'Menú de opciones')), @('F9', (T 'Panel de rendimiento')), @('F7', (T 'Primera persona')), @('F8', (T 'Centrado del auto')), @((T 'Alt + Intro'), (T 'Pantalla completa'))) }
   larpcity = @{ id = 'larpcity'; nombre = 'LarpCity'; repo = 'larpcity/larp'; web = 'https://git.larpcity.xyz/larpcity/larp'; carpeta = 'larpcity'; zip = 'Larp'; compila = $true
     precarga = 'preload'; exe = 'src\target\release\larp.exe'; dll = 'src\target\release\D3D12\D3D12Core.dll'; proceso = 'larp'; menu = 'F10'; placas = @('nvidia', 'amd'); recomendado = $true; tags = @('NVIDIA', 'AMD', 'Windows')
-    para = (T 'NVIDIA y AMD'); detalle = (T 'Xbox Series en tu PC  ·  NVIDIA y AMD  ·  no trae el juego')
-    tarjeta = (T 'El recomendado: el más completo y probado')
+    para = (T 'NVIDIA y AMD'); detalle = (T 'El más completo y actualizado  ·  NVIDIA y AMD  ·  no trae el juego')
+    tarjeta = (T 'El recomendado: el más completo, probado y actualizado seguido')
     fuente = 'crates/larp-game/src/settings.rs'
     teclas = @(@('F10', (T 'Menú de opciones')), @('F9', (T 'Panel de rendimiento')), @('F7', (T 'Primera persona')), @('F8', (T 'Centrado del auto')), @((T 'Alt + Intro'), (T 'Pantalla completa'))) }
   # MiniXS y VODKA: derivados de LarpCity que publican el exe listo. Se abren igual que LarpCity (run ... --execute).
   minixs = @{ id = 'minixs'; nombre = 'MiniXS'; repo = 'Androtim/MiniXS'; carpeta = 'minixs'; zip = ''
     teclaPanel = 'F3'; sinArranque = @('refresh')   # su código no tiene LARP_DISPLAY_REFRESH
     precarga = 'preload'; exe = 'MiniXS.exe'; dll = 'D3D12\D3D12Core.dll'; proceso = 'MiniXS'; menu = 'F10'; placas = @('nvidia', 'amd'); tags = @('NVIDIA', 'AMD', 'Windows')
-    para = (T 'NVIDIA y AMD'); detalle = (T 'Variante de larp que usa la menor RAM y memoria de video  ·  NVIDIA y AMD  ·  no trae el juego')
-    tarjeta = (T 'Variante que gasta menos RAM y memoria de video')
+    para = (T 'NVIDIA y AMD'); detalle = (T 'Gasta lo mínimo de RAM y memoria de video  ·  NVIDIA y AMD  ·  no trae el juego')
+    tarjeta = (T 'El que menos RAM y memoria de video gasta')
     fuente = 'crates/larp-game/src/settings.rs'
     teclas = @(@('F10', (T 'Menú de opciones')), @('F3', (T 'Panel de rendimiento')), @((T 'Alt + Intro'), (T 'Pantalla completa'))) }
   larpamd = @{ id = 'larpamd'; nombre = 'larp-amd'; repo = 'iceboerg00/larp-amd'; carpeta = 'larp-amd'; zip = ''
-    exe = 'bin\larp.exe'; dll = 'bin\D3D12\D3D12Core.dll'; proceso = 'larp'; menu = 'F10'; placas = @('amd', 'nvidia'); tags = @('AMD', 'NVIDIA', 'Windows')
-    para = (T 'AMD y NVIDIA'); detalle = (T 'Variante de larp afinada para AMD Radeon  ·  también NVIDIA  ·  no trae el juego')
-    tarjeta = (T 'Variante afinada para AMD Radeon')
+    exe = 'bin\larp.exe'; dll = 'bin\D3D12\D3D12Core.dll'; proceso = 'larp'; menu = 'F10'; placas = @('amd', 'nvidia'); tags = @('AMD RX 6000+', 'NVIDIA', 'Windows')
+    para = (T 'AMD y NVIDIA'); detalle = (T 'Para AMD Radeon RX 6000, 7000 y 9000  ·  también NVIDIA  ·  no trae el juego')
+    tarjeta = (T 'Hecho para AMD Radeon RX 6000 o más nueva')
     fuente = 'crates/larp-game/src/settings.rs'
     teclas = @(@('F10', (T 'Menú de opciones')), @('F9', (T 'Panel de rendimiento')), @((T 'Alt + Intro'), (T 'Pantalla completa'))) }
 }
