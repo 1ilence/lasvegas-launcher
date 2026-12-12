@@ -561,11 +561,23 @@ function Boton($t, $x, $y, $w, $h, $color, $accion, $vista, $estilo = 'lleno', $
       $g.DrawPath((New-Object System.Drawing.Pen((C 255 66 77 ([int](95 + 80 * $hh))), 1.2)), $p)
       $g.TextRenderingHint = 'AntiAliasGridFit'
       $tx = $st.texto -replace '^♥\s*', ''
-      $wT = $g.MeasureString($tx, $st.font).Width; $tam = 6.2 + 1.6 * $hh
-      $x0 = ($s.Width - (16 + 6 + $wT)) / 2
-      Corazon $g ($x0 + 8) ($s.Height / 2 - 1) $tam (C 255 90 99)
-      $fmt = New-Object System.Drawing.StringFormat; $fmt.LineAlignment = 'Center'
-      $g.DrawString($tx, $st.font, (Pinc (Entre $Suave $Texto $hh)), (Rect ($x0 + 20) 0 ($wT + 6) $s.Height), $fmt)
+      # centrado vertical exacto: se mide la letra mayúscula de verdad (de su tope a la línea base) y se ubica al medio,
+      # a la altura del corazón (el centrado de DrawString deja el texto más arriba por el espacio de la fuente)
+      $fmt = [System.Drawing.StringFormat]::GenericTypographic
+      if (-not $st.cap) {
+        $em = $st.font.SizeInPoints * $g.DpiY / 72
+        $gp = New-Object System.Drawing.Drawing2D.GraphicsPath; $gp.AddString('H', $st.font.FontFamily, [int]$st.font.Style, $em, (New-Object System.Drawing.PointF(0, 0)), $fmt)
+        $bh = $gp.GetBounds(); $gp.Dispose(); $st.cap = @($bh.Y, $bh.Height)
+      }
+      $wT = $g.MeasureString($tx, $st.font, 1000, $fmt).Width; $tam = 6.2 + 1.6 * $hh
+      $x0 = ($s.Width - (16 + 8 + $wT)) / 2
+      $cy = $s.Height / 2
+      Corazon $g ($x0 + 8) ($cy - 1) $tam (C 255 90 99)
+      # el texto como trazo: queda exactamente donde se midió (DrawString lo corría 2 px para arriba)
+      $em = $st.font.SizeInPoints * $g.DpiY / 72
+      $gp = New-Object System.Drawing.Drawing2D.GraphicsPath
+      $gp.AddString($tx, $st.font.FontFamily, [int]$st.font.Style, $em, (New-Object System.Drawing.PointF([float]($x0 + 24), [float]([Math]::Round($cy - $st.cap[1] / 2 - $st.cap[0])))), $fmt)
+      $g.FillPath((Pinc (Entre $Suave $Texto $hh)), $gp); $gp.Dispose()
       return
     } else {
       # 'fantasma': botón con relleno visible y borde claro (que se note que es un botón, no texto).
@@ -1188,6 +1200,9 @@ Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu pro
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.4.8'; fecha = '12/12/2026'; cambios = @(
+    (T 'El botón Configuración de ilen ahora también pone la consola en Series S (antes quedaba la que tenías).'),
+    (T 'El texto del botón de Patreon queda centrado justo al medio.')) }
   @{ v = 'v1.4.7'; fecha = '12/12/2026'; cambios = @(
     (T 'Diseño nuevo: tarjetas de vidrio, barra lateral con más aire, el botón de Patreon como el de la página y animaciones suaves al pasar el mouse.'),
     (T 'Estrellas que brillan y parpadean, chispas en la portada y una estrella fugaz de vez en cuando (solo con Las Vegas al frente).'),

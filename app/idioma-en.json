@@ -616,5 +616,7 @@
  "Mientras está abierto, Las Vegas vuelve a buscar versiones nuevas de los emuladores cada 30 minutos.": "While it is open, Las Vegas checks for new emulator versions again every 30 minutes.",
  "Diseño nuevo: tarjetas de vidrio, barra lateral con más aire, el botón de Patreon como el de la página y animaciones suaves al pasar el mouse.": "New look: glass cards, a roomier sidebar, the Patreon button matching the website and smooth hover animations.",
  "Estrellas que brillan y parpadean, chispas en la portada y una estrella fugaz de vez en cuando (solo con Las Vegas al frente).": "Stars that shine and twinkle, sparks on the home banner and a shooting star now and then (only while Las Vegas is in front).",
- "Mucho más fluido: cambiar de pestaña ya no se traba ni carga por partes.": "Much smoother: switching tabs no longer stutters or loads in pieces."
+ "Mucho más fluido: cambiar de pestaña ya no se traba ni carga por partes.": "Much smoother: switching tabs no longer stutters or loads in pieces.",
+ "El botón Configuración de ilen ahora también pone la consola en Series S (antes quedaba la que tenías).": "The ilen config button now also sets the console to Series S (before, it kept whatever you had).",
+ "El texto del botón de Patreon queda centrado justo al medio.": "The Patreon button text is now centered exactly in the middle."
 }
