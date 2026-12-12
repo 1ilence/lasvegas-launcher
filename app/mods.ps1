@@ -464,8 +464,9 @@ $panelMods = New-Object System.Windows.Forms.Panel
 $panelMods.Location = Punto $X0 176; $panelMods.Size = Tam $ANCHO ($AltoV - 176 - 12 - $DY); $panelMods.AutoScroll = $true; $panelMods.BackColor = $Fondo
 # Fondo: el mismo resplandor de la ventana (fijo aunque se baje), para que las tarjetas de vidrio se vean igual.
 $panelMods.Tag = @{ fondoVirtual = $true }
-$panelMods.Add_Paint({ param($s, $e); $e.Graphics.DrawImage($FondoBmp, (-$s.Left), (-$s.Top), $AnchoV, $AltoV) })
-$panelMods.Add_Scroll({ $this.Invalidate($true) }); $panelMods.Add_MouseWheel({ $this.Invalidate($true) })
+# El fondo se mueve con el contenido (igual que en las fotos de las tarjetas): al bajar, Windows corre lo ya dibujado
+# y solo se pinta la franja nueva.
+$panelMods.Add_Paint({ param($s, $e); $e.Graphics.DrawImage($FondoBmp, (-$s.Left), (-$s.Top + $s.AutoScrollPosition.Y), $AnchoV, $AltoV) })
 $panelMods.Add_HandleCreated({ [Win.Api]::SetWindowTheme($this.Handle, 'DarkMode_Explorer', $null) | Out-Null })
 Agregar $panelMods 'mods' | Out-Null
 $AnchoTM = $ANCHO - 18   # lugar para la barra

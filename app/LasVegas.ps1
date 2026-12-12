@@ -48,6 +48,143 @@ public class ColoresNoche : ProfessionalColorTable {
   public override Color SeparatorLight { get { return F; } }
 }
 '@ } catch {}
+# Motor de dibujo en C# (compilado al abrir): mezcla las fotos de los controles y mueve estrellas, chispas y el destello.
+Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @'
+using System; using System.Collections; using System.Collections.Generic; using System.Drawing; using System.Drawing.Drawing2D;
+using System.Drawing.Imaging; using System.Runtime.InteropServices; using System.Windows.Forms;
+namespace Lv {
+// Mezcla de fotos (hover suave sin redibujar) y el destello de Jugar.
+public static class Motor {
+  static byte[] A, B, C, D, O; static Dictionary<long, Bitmap> salidas = new Dictionary<long, Bitmap>();
+  static int Leer(Bitmap bm, ref byte[] buf) {
+    var d = bm.LockBits(new Rectangle(0, 0, bm.Width, bm.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
+    int n = d.Stride * bm.Height; if (buf == null || buf.Length < n) buf = new byte[n];
+    Marshal.Copy(d.Scan0, buf, 0, n); bm.UnlockBits(d); return n;
+  }
+  static void Lerp(byte[] x, byte[] y, byte[] o, int n, int t) { for (int i = 0; i < n; i++) o[i] = (byte)(x[i] + (((y[i] - x[i]) * t) >> 8)); }
+  // f00 = normal, f10 = con el mouse encima, f01/f11 = lo mismo con el segundo eje (padre con el mouse encima o latido).
+  public static void Mezclar(Graphics g, Bitmap f00, Bitmap f10, Bitmap f01, Bitmap f11, double a, double b) {
+    int w = f00.Width, h = f00.Height;
+    var cm = g.CompositingMode; var im = g.InterpolationMode; var pm = g.PixelOffsetMode;
+    g.CompositingMode = CompositingMode.SourceCopy; g.InterpolationMode = InterpolationMode.NearestNeighbor; g.PixelOffsetMode = PixelOffsetMode.None;
+    int ta = (int)Math.Round(Math.Max(0, Math.Min(1, a)) * 256), tb = (int)Math.Round(Math.Max(0, Math.Min(1, b)) * 256);
+    if (f10 == null) ta = 0; if (f01 == null || (ta > 0 && f11 == null)) tb = 0;
+    Bitmap src = f00;
+    if (ta >= 256 && tb == 0) src = f10; else if (ta == 0 && tb >= 256) src = f01; else if (ta >= 256 && tb >= 256) src = f11;
+    else if (ta > 0 || tb > 0) {
+      int n = Leer(f00, ref A); if (O == null || O.Length < n) O = new byte[n];
+      if (ta > 0) { Leer(f10, ref B); Lerp(A, B, O, n, ta); } else Array.Copy(A, O, n);
+      if (tb > 0) {
+        Leer(f01, ref C);
+        if (ta > 0) { Leer(f11, ref D); Lerp(C, D, C, n, ta); }
+        Lerp(O, C, O, n, tb);
+      }
+      long k = (long)w * 100000L + h; Bitmap s;
+      if (!salidas.TryGetValue(k, out s)) { s = new Bitmap(w, h, PixelFormat.Format32bppRgb); salidas[k] = s; }
+      var d = s.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.WriteOnly, PixelFormat.Format32bppRgb);
+      Marshal.Copy(O, 0, d.Scan0, Math.Min(n, d.Stride * h)); s.UnlockBits(d); src = s;
+    }
+    g.DrawImage(src, new Rectangle(0, 0, w, h), 0, 0, w, h, GraphicsUnit.Pixel);
+    g.CompositingMode = cm; g.InterpolationMode = im; g.PixelOffsetMode = pm;
+  }
+  public static GraphicsPath Redonda(RectangleF r, float rad) {
+    var p = new GraphicsPath(); float d = rad * 2;
+    p.AddArc(r.X, r.Y, d, d, 180, 90); p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+    p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); p.AddArc(r.X, r.Bottom - d, d, d, 90, 90); p.CloseFigure(); return p;
+  }
+  public static void Barrido(Graphics g, int w, int h, double sweep, float m) {
+    float sx = (float)(-50 + (w + 100) * sweep);
+    using (var p = Redonda(new RectangleF(0.5f + m, 0.5f + m, w - 1 - 2 * m, h - 1 - 2 * m), 10))
+    using (var band = new LinearGradientBrush(new RectangleF(sx - 45, 0, 90, h), Color.Transparent, Color.Transparent, 0f)) {
+      var cb = new ColorBlend(); cb.Colors = new Color[] { Color.FromArgb(0, 255, 255, 255), Color.FromArgb(70, 255, 255, 255), Color.FromArgb(0, 255, 255, 255) };
+      cb.Positions = new float[] { 0, 0.5f, 1 }; band.InterpolationColors = cb;
+      g.SmoothingMode = SmoothingMode.AntiAlias; g.CompositingMode = CompositingMode.SourceOver;
+      g.SetClip(p); g.FillRectangle(band, sx - 45, 0, 90, h); g.ResetClip();
+    }
+  }
+  [StructLayout(LayoutKind.Sequential)] struct LII { public uint cbSize; public uint dwTime; }
+  [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LII p);
+  // milisegundos desde la última tecla o movimiento del mouse
+  public static int Inactivo() { var l = new LII(); l.cbSize = 8; if (!GetLastInputInfo(ref l)) return 0; return unchecked(Environment.TickCount - (int)l.dwTime); }
+}
+// Lo que se mueve sobre el fondo de la ventana (estrellas que titilan, chispas, estrella fugaz, destello de Jugar),
+// todo acá: antes lo hacía PowerShell 20 veces por segundo y trababa el resto.
+public static class Vida {
+  class Estrella { public Rectangle caja; public Bitmap[] spr; public double ph, vel; public bool portada, oculta; public int lvl; }
+  class Chispa { public double x, y, v, t, ph, a; }
+  static List<Estrella> est = new List<Estrella>(); static List<Chispa> chispas = new List<Chispa>();
+  static bool hayFugaz; static double zx, zy, zdx = -0.86, zdy = 0.5, zlargo = 110; static int zvida;
+  static Random azar = new Random(); static Timer timer; static int n;
+  public static Form F; public static bool Inicio = true; public static RectangleF Portada; public static int DY; public static Control Jugar;
+  public static void Estrella_(Rectangle caja, Bitmap[] spr, double ph, double vel, bool portada) {
+    est.Add(new Estrella { caja = caja, spr = spr, ph = ph, vel = vel, portada = portada });
+  }
+  public static void Iniciar() {
+    for (int k = 0; k < 16; k++) chispas.Add(new Chispa { x = azar.NextDouble() * 792, y = 60 + azar.NextDouble() * 230, v = 0.25 + azar.NextDouble() * 0.6, t = 1.2 + azar.NextDouble() * 1.6, ph = azar.NextDouble() * 6.28 });
+    timer = new Timer(); timer.Interval = 50; timer.Tick += Tick; timer.Start();
+  }
+  public static void Ocultas(Control.ControlCollection cs) {
+    var vis = new List<Rectangle>(); foreach (Control c in cs) if (c.Visible) vis.Add(c.Bounds);
+    foreach (var s in est) { s.oculta = false; foreach (var r in vis) if (r.IntersectsWith(s.caja)) { s.oculta = true; break; } }
+  }
+  static Rectangle CajaChispa(Chispa q) { return new Rectangle((int)(Portada.X + q.x) - 3, (int)(Portada.Y + DY + q.y) - 3, (int)q.t + 7, (int)q.t + 7); }
+  static Rectangle CajaFugaz() {
+    double hx = Portada.X + zx, hy = Portada.Y + DY + zy, tx = hx - zdx * zlargo, ty = hy - zdy * zlargo;
+    return new Rectangle((int)Math.Min(hx, tx) - 5, (int)Math.Min(hy, ty) - 5, (int)Math.Abs(hx - tx) + 10, (int)Math.Abs(hy - ty) + 10);
+  }
+  static void Tick(object o, EventArgs e) {
+    if (F == null || Form.ActiveForm != F || F.WindowState == FormWindowState.Minimized) return;
+    n++;
+    if (n % 2 == 0) foreach (var s in est) {
+      if (s.oculta || (s.portada && !Inicio)) continue;
+      s.ph += s.vel * 2; double v = 0.5 + 0.5 * Math.Sin(s.ph); v = v * v * (3 - 2 * v);
+      int l = (int)Math.Round((0.06 + 0.94 * v) * (s.spr.Length - 1)); if (l != s.lvl) { s.lvl = l; F.Invalidate(s.caja); }
+    }
+    if (!Inicio) return;
+    foreach (var q in chispas) {
+      F.Invalidate(CajaChispa(q));
+      q.y -= q.v; q.ph += 0.06; q.x += Math.Sin(q.ph) * 0.35;
+      q.a = Math.Max(0, Math.Min(1, (q.y - 30) / 60.0)) * Math.Min(1, (300 - q.y) / 40.0) * 190;
+      if (q.y < 26) { q.y = 250 + azar.NextDouble() * 40; q.x = azar.NextDouble() * 792; q.a = 0; }
+      F.Invalidate(CajaChispa(q));
+    }
+    if (!hayFugaz && azar.NextDouble() < 0.005) { hayFugaz = true; zx = 280 + azar.NextDouble() * 420; zy = 10 + azar.NextDouble() * 60; zvida = 26; }
+    if (hayFugaz) {
+      F.Invalidate(CajaFugaz()); zx += zdx * 15; zy += zdy * 15; zvida--;
+      if (zvida <= 0 || zy > 290) hayFugaz = false; else F.Invalidate(CajaFugaz());
+    }
+    // destello que cruza Jugar cada ~7 segundos
+    if (Jugar != null && Jugar.Tag is Hashtable) {
+      var t = (Hashtable)Jugar.Tag; double sw = t["sweep"] is double ? (double)t["sweep"] : -1;
+      bool apagado = t["apagado"] is bool && (bool)t["apagado"];
+      if (sw >= 0) { sw += 0.045; if (sw > 1) sw = -1.0; t["sweep"] = sw; Jugar.Invalidate(); }
+      else if (n % 140 == 0 && !apagado) { t["sweep"] = 0.0; }
+    }
+  }
+  public static void Pintar(Graphics g, Rectangle cr, Bitmap cache) {
+    g.CompositingMode = CompositingMode.SourceCopy; g.InterpolationMode = InterpolationMode.NearestNeighbor; g.PixelOffsetMode = PixelOffsetMode.None;
+    if (cache != null) g.DrawImage(cache, cr, cr, GraphicsUnit.Pixel);
+    g.CompositingMode = CompositingMode.SourceOver; g.SmoothingMode = SmoothingMode.AntiAlias; g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+    foreach (var s in est) {
+      if (s.oculta || (s.portada && !Inicio)) continue;
+      if (s.lvl > 0 && s.caja.IntersectsWith(cr)) g.DrawImage(s.spr[s.lvl], s.caja);
+    }
+    if (!Inicio) return;
+    var sv = g.Save(); g.TranslateTransform(0, DY);
+    using (var clip = Motor.Redonda(Portada, 18)) g.SetClip(clip, CombineMode.Intersect);
+    foreach (var q in chispas) if (q.a > 2) using (var b = new SolidBrush(Color.FromArgb((int)q.a, 255, 232, 196))) g.FillEllipse(b, (float)(Portada.X + q.x), (float)(Portada.Y + q.y), (float)q.t, (float)q.t);
+    if (hayFugaz) {
+      float hx = (float)(Portada.X + zx), hy = (float)(Portada.Y + zy), tx = (float)(hx - zdx * zlargo), ty = (float)(hy - zdy * zlargo);
+      double k = Math.Min(1, zvida / 8.0);
+      using (var lb = new LinearGradientBrush(new PointF(tx, ty), new PointF(hx, hy), Color.FromArgb(0, 255, 255, 255), Color.FromArgb((int)(230 * k), 255, 244, 222)))
+      using (var pz = new Pen(lb, 1.8f)) { pz.StartCap = LineCap.Round; pz.EndCap = LineCap.Round; g.DrawLine(pz, tx, ty, hx, hy); }
+      using (var b = new SolidBrush(Color.FromArgb((int)(220 * k), 255, 250, 235))) g.FillEllipse(b, hx - 1.6f, hy - 1.6f, 3.2f, 3.2f);
+    }
+    g.Restore(sv);
+  }
+}
+}
+'@
 . (Join-Path $PSScriptRoot 'emulador.ps1')   # $Base, carpetas, placa, instalación y opciones del emulador
 
 $VersionLasVegas = try { (Get-Content (Join-Path $App 'version.txt') -TotalCount 1).Trim() } catch { '1.0.0' }
@@ -331,9 +468,6 @@ $FondoBmp = New-Object System.Drawing.Bitmap($AnchoV, $AltoV, [System.Drawing.Im
   }
   $g.Dispose()
 }
-# Chispas que suben dentro de la portada y una estrella fugaz de vez en cuando (las mueve $timerVida).
-$script:chispas = for ($k = 0; $k -lt 16; $k++) { @{ x = $azar.NextDouble() * 792; y = 60 + $azar.NextDouble() * 230; v = 0.25 + $azar.NextDouble() * 0.6; t = 1.2 + $azar.NextDouble() * 1.6; ph = $azar.NextDouble() * 6.28; a = 0 } }
-$script:fugaz = $null
 $CieloPortada = for ($k = 0; $k -lt 90; $k++) { @{ x = $azar.NextDouble(); y = $azar.NextDouble() * 0.8; t = 0.7 + $azar.NextDouble() * 1.8; a = $azar.Next(70, 230) } }
 
 # ---------- ventana ----------
@@ -363,7 +497,7 @@ $tarjetas = @{
   preguntas = @((Rect $X0 96 $ANCHO 584))
 }
 # Todo lo quieto (fondo, barra, portada, tarjetas) se dibuja UNA vez en $script:cache; cada repintado solo copia esa imagen
-# y dibuja encima lo que se mueve (Pintar-Vida). Antes se redibujaba todo en PowerShell con cada estrella, chispa o botón: se trababa.
+# y dibuja encima lo que se mueve (Lv.Vida, en C#). Antes se redibujaba todo en PowerShell con cada estrella, chispa o botón: se trababa.
 $script:cache = $null; $script:cacheSucio = $true
 function Pintar-Fondo($g) {
   $g.DrawImage($FondoBmp, 0, 0, $AnchoV, $AltoV)
@@ -465,29 +599,12 @@ function Sprites-Estrella($st, [float]$x, [float]$y, [int]$aMax) {
     Estrella-Viva $gs ($x - $st.sx) ($y - $st.sy) $t ([int]($aMax * $k / ($NivelesE - 1))); $gs.Dispose(); $bm
   }
 }
-# Lo que se mueve, encima de la imagen guardada: estrellas que titilan (fondo y portada), chispas y la estrella fugaz.
-function Pintar-Vida($g, $cr) {
-  foreach ($st in $script:vivas) {
-    if ($st.oculta -or ($st.portada -and $script:vista -ne 'inicio')) { continue }
-    if ($st.caja.IntersectsWith($cr) -and $st.lvl -gt 0) { $g.DrawImage($st.spr[$st.lvl], $st.caja) }
-  }
-  if ($script:vista -ne 'inicio') { return }
-  $R = $RectPortada; $sv = $g.Save(); $g.TranslateTransform(0, $DY); $g.SetClip((RutaRedonda $R 18), 'Intersect')
-  foreach ($q in $script:chispas) { if ($q.a -gt 2) { $g.FillEllipse((Pinc (C 255 232 196 ([int]$q.a))), [float]($R.X + $q.x), [float]($R.Y + $q.y), [float]$q.t, [float]$q.t) } }
-  if ($script:fugaz) {
-    $z = $script:fugaz; $hx = [float]($R.X + $z.x); $hy = [float]($R.Y + $z.y); $tx = [float]($hx - $z.dx * $z.largo); $ty = [float]($hy - $z.dy * $z.largo)
-    $lb = New-Object System.Drawing.Drawing2D.LinearGradientBrush((New-Object System.Drawing.PointF($tx, $ty)), (New-Object System.Drawing.PointF($hx, $hy)), (C 255 255 255 0), (C 255 244 222 ([int](230 * [Math]::Min(1, $z.vida / 8.0)))))
-    $pz = New-Object System.Drawing.Pen($lb, 1.8); $pz.StartCap = 'Round'; $pz.EndCap = 'Round'; $g.DrawLine($pz, $tx, $ty, $hx, $hy)
-    $g.FillEllipse((Pinc (C 255 250 235 ([int](220 * [Math]::Min(1, $z.vida / 8.0))))), ($hx - 1.6), ($hy - 1.6), 3.2, 3.2)
-  }
-  $g.Restore($sv)
-}
 # Una imagen guardada por pestaña: al volver a una pestaña no se redibuja nada. $script:cacheSucio las tira todas
 # (cambió el emulador elegido, el estado de la portada…). Cada una tiene su número (gen) para que los controles sepan
 # si su foto (ver Pintura) quedó vieja.
 $script:caches = @{}; $script:gens = @{}; $script:genN = 0
 function Asegurar-Cache {
-  if ($script:cacheSucio) { foreach ($bm in $script:caches.Values) { $bm.Dispose() }; $script:caches.Clear(); $script:cacheSucio = $false }
+  if ($script:cacheSucio) { foreach ($bm in $script:caches.Values) { $bm.Dispose() }; $script:caches.Clear(); $script:cacheSucio = $false; if ($f.Visible) { Precalentar } }
   $v = $script:vista
   if (-not $script:caches[$v]) {
     $bm = New-Object System.Drawing.Bitmap($AnchoV, $AltoV, [System.Drawing.Imaging.PixelFormat]::Format32bppPArgb)
@@ -499,11 +616,7 @@ function Asegurar-Cache {
 $f.Add_Paint({
   param($s, $e); $g = $e.Graphics
   Asegurar-Cache
-  $cr = $e.ClipRectangle
-  $g.CompositingMode = 'SourceCopy'; $g.InterpolationMode = 'NearestNeighbor'; $g.PixelOffsetMode = 'None'
-  $g.DrawImage($script:cache, $cr, $cr, [System.Drawing.GraphicsUnit]::Pixel)
-  $g.CompositingMode = 'SourceOver'; Suavizar $g
-  Pintar-Vida $g $cr
+  [Lv.Vida]::Pintar($g, $e.ClipRectangle, $script:cache)
 })
 
 # ---------- fotos de los controles ----------
@@ -512,55 +625,70 @@ $f.Add_Paint({
 # bajar con el scroll o que un control de adentro pida su fondo es copiar una imagen. Antes cada control redibujaba
 # todo en PowerShell y los transparentes además hacían redibujar a su padre (una tarjeta con 2 botones: 3 veces).
 # Solo para la ventana principal; en las ventanitas (o si el padre no tiene foto) se dibuja como siempre.
-$SinClave = @('dibujar', 'fotos', 'foto', 'clave', 'listo', 'sinFoto', 'parts')
+$SinClave = @('dibujar', 'fotos', 'listo', 'sinFoto', 'base', 'cap', 'fase', 'sweep', 'parts')
 $EstiloOpaco = [System.Windows.Forms.ControlStyles]::Opaque
 $SetStyle = [System.Windows.Forms.Control].GetMethod('SetStyle', [Reflection.BindingFlags]'Instance,NonPublic')
+$script:pintados = New-Object System.Collections.ArrayList
 function Con-Foto($c) { $c -eq $f -or ($c.Tag -is [hashtable] -and ($c.Tag.fondoVirtual -or ($c.Tag.dibujar -and -not $c.Tag.sinFoto))) }
+# Animado: tiene hover suave (Tag.h). No se dibuja cada paso: se guardan 2 fotos (sin y con el mouse) y se mezclan.
+function Animado($c) { $c -ne $f -and $c.Tag -is [hashtable] -and $c.Tag.dibujar -and $c.Tag.Contains('h') }
 function Clave-Foto($s) {
   $t = $s.Tag; $p = $s.Parent
   $k = "$($s.Width)x$($s.Height)|$($script:sel)|$($script:vista)|$($script:modsEmu)|$(@($script:cuentaMods.Values) -join ',')|$(@($script:modsHay.Values) -join ',')"
-  $k += if ($p -eq $f) { "|F$($script:gens[$script:vista])" } elseif ($p.Tag.fondoVirtual) { "|V$($s.Left)|$($s.Top - $p.AutoScrollPosition.Y)|$($p.Tag.clave)" } else { "|P$($s.Left),$($s.Top)|$($p.Tag.clave)" }
-  foreach ($n in $t.Keys) { if ($SinClave -notcontains $n) { $k += "|$n=$($t[$n])" } }
-  # lo que se anima (brillo con partículas, latido, el destello de Jugar) no se guarda: se dibuja cada vez
-  if ($t.brillo -or $t.late -or $t.sweep -ge 0) { $k += "|vivo$([Environment]::TickCount)" }
+  $k += if ($p -eq $f) { "|F$($script:gens[$script:vista])" } elseif ($p.Tag.fondoVirtual) { "|V$($s.Left)|$($s.Top - $p.AutoScrollPosition.Y)" } else { "|P$($s.Left),$($s.Top)|$($p.Tag.base)" }
+  $anim = $t.Contains('h'); $ks = [string[]]@($t.Keys); [Array]::Sort($ks)
+  foreach ($n in $ks) { if ($SinClave -notcontains $n -and -not ($anim -and ($n -eq 'h' -or $n -eq 'hover'))) { $k += "|$n=$($t[$n])" } }
   $k
 }
-# Lo que el control tiene debajo, ya dibujado: la imagen de la pestaña o la foto de su padre.
-function Fondo-De($s, $g) {
-  $p = $s.Parent; $dst = New-Object System.Drawing.Rectangle(0, 0, $s.Width, $s.Height)
-  if ($p -eq $f) { Asegurar-Cache; $g.DrawImage($script:cache, $dst, $s.Left, $s.Top, $s.Width, $s.Height, [System.Drawing.GraphicsUnit]::Pixel); return }
-  if ($p.Tag.fondoVirtual) {
-    # en el panel con scroll: el fondo de la ventana en la posición del contenido (no cambia al bajar)
-    $g.Clear($Fondo); $g.DrawImage($FondoBmp, $dst, ($p.Left + $s.Left), ($p.Top + $s.Top - $p.AutoScrollPosition.Y), $s.Width, $s.Height, [System.Drawing.GraphicsUnit]::Pixel); return
-  }
-  $fp = Foto-De $p; if ($fp) { $g.DrawImage($fp, $dst, $s.Left, $s.Top, $s.Width, $s.Height, [System.Drawing.GraphicsUnit]::Pixel) }
-}
-function Foto-De($s) {
+# La clave de lo que se ve (sin el hover ni el latido, que van por mezcla). $null si el control se dibuja como siempre.
+function Base-De($s) {
   $t = $s.Tag
   if (-not $t.listo) {
-    # la primera vez: ¿su padre tiene foto (o es la ventana)? Si no, se dibuja como siempre.
     if (Con-Foto $s.Parent) { [void]$SetStyle.Invoke($s, @($EstiloOpaco, $true)) } else { $t.sinFoto = $true }
-    $t.listo = $true
+    $t.listo = $true; $t.fotos = @{}
   }
   if ($t.sinFoto -or $s.Width -lt 1 -or $s.Height -lt 1) { return $null }
-  if ($s.Parent -ne $f -and -not $s.Parent.Tag.fondoVirtual) { [void](Foto-De $s.Parent) }
-  $k = Clave-Foto $s
-  if ($t.clave -ne $k -or -not $t.foto) {
-    if (-not $t.fotos) { $t.fotos = @{} }
-    $bm = $t.fotos[$k]
-    if (-not $bm) {
-      if ($t.fotos.Count -ge 10) { foreach ($x in $t.fotos.Values) { $x.Dispose() }; $t.fotos.Clear() }
-      # 24 bits por píxel: opaca (el texto de GDI se ve bien, y copiarla es lo más rápido)
-      $bm = New-Object System.Drawing.Bitmap($s.Width, $s.Height, [System.Drawing.Imaging.PixelFormat]::Format32bppRgb)
-      $g = [System.Drawing.Graphics]::FromImage($bm)
-      Fondo-De $s $g; Suavizar $g
-      & $t.dibujar $s (New-Object System.Windows.Forms.PaintEventArgs($g, (New-Object System.Drawing.Rectangle(0, 0, $s.Width, $s.Height))))
-      $g.Dispose()
-      if ($k -notmatch '\|vivo') { $t.fotos[$k] = $bm }
-    }
-    $t.foto = $bm; $t.clave = $k
+  $p = $s.Parent; if ($p -ne $f -and -not $p.Tag.fondoVirtual) { if (-not (Base-De $p)) { return $null } }
+  $t.base = Clave-Foto $s; $t.base
+}
+# Segundo eje de mezcla: el latido propio (brillo / late) o el hover del padre (botones dentro de una tarjeta).
+function Pulso($t) { $t.late -or $t.brillo }
+function Valor-B($s) {
+  $t = $s.Tag
+  if (Pulso $t) { return [Math]::Abs(20 - [int]$t.fase) / 20.0 }
+  if (Animado $s.Parent) { return [double]$s.Parent.Tag.h }
+  0.0
+}
+# Una foto: va = sin/con el mouse, vb = sin/con el segundo eje. Se dibuja una sola vez y se guarda.
+function Foto-Var($s, $base, [int]$va, [int]$vb) {
+  $t = $s.Tag; $k = "$base|a$va|b$vb"; $bm = $t.fotos[$k]
+  if ($bm) { return $bm }
+  if ($t.fotos.Count -ge 24) { foreach ($x in $t.fotos.Values) { $x.Dispose() }; $t.fotos.Clear() }
+  $bm = New-Object System.Drawing.Bitmap($s.Width, $s.Height, [System.Drawing.Imaging.PixelFormat]::Format32bppRgb)
+  $g = [System.Drawing.Graphics]::FromImage($bm)
+  $p = $s.Parent; $dst = New-Object System.Drawing.Rectangle(0, 0, $s.Width, $s.Height)
+  if ($p -eq $f) { Asegurar-Cache; $g.DrawImage($script:cache, $dst, $s.Left, $s.Top, $s.Width, $s.Height, [System.Drawing.GraphicsUnit]::Pixel) }
+  elseif ($p.Tag.fondoVirtual) {
+    # en el panel con scroll: el fondo de la ventana en la posición del contenido (se mueve con lo de adentro)
+    $g.Clear($Fondo); $g.DrawImage($FondoBmp, $dst, ($p.Left + $s.Left), ($p.Top + $s.Top - $p.AutoScrollPosition.Y), $s.Width, $s.Height, [System.Drawing.GraphicsUnit]::Pixel)
+  } else {
+    $pv = if (-not (Pulso $t) -and (Animado $p)) { $vb } else { 0 }
+    $fp = Foto-Var $p $p.Tag.base $pv 0
+    $g.DrawImage($fp, $dst, $s.Left, $s.Top, $s.Width, $s.Height, [System.Drawing.GraphicsUnit]::Pixel)
   }
-  $t.foto
+  Suavizar $g
+  $gh = $t.h; $gv = $t.hover; $gf = $t.fase; $gs = $t.sweep
+  if ($t.Contains('h')) { $t.h = [double]$va; $t.hover = [bool]$va }
+  if (Pulso $t) { $t.fase = $(if ($vb) { 0 } else { 20 }) }
+  if ($t.Contains('sweep')) { $t.sweep = -1.0 }
+  try { & $t.dibujar $s (New-Object System.Windows.Forms.PaintEventArgs($g, $dst)) }
+  finally {
+    if ($t.Contains('h')) { $t.h = $gh; $t.hover = $gv }
+    if (Pulso $t) { $t.fase = $gf }
+    if ($t.Contains('sweep')) { $t.sweep = $gs }
+    $g.Dispose()
+  }
+  $t.fotos[$k] = $bm; $bm
 }
 # Texto suave (GDI+) para lo que se dibuja sobre colores o vidrio dentro de una foto: el texto de GDI sin color de fondo
 # quedaba con un borde de colores sobre la foto.
@@ -574,16 +702,57 @@ function Texto-Liso($g, $t, $font, $rect, $color, $flags) {
 }
 function Pintura($c, [scriptblock]$dibujar) {
   if ($c.Tag -isnot [hashtable]) { $c.Tag = @{} }
-  $c.Tag.dibujar = $dibujar
+  $c.Tag.dibujar = $dibujar; [void]$script:pintados.Add($c)
   $c.Add_Paint({
     param($s, $e)
-    $bm = Foto-De $s
-    if (-not $bm) { & $s.Tag.dibujar $s $e; return }
-    $g = $e.Graphics; $g.CompositingMode = 'SourceCopy'; $g.InterpolationMode = 'NearestNeighbor'; $g.PixelOffsetMode = 'None'
-    $g.DrawImage($bm, (New-Object System.Drawing.Rectangle(0, 0, $s.Width, $s.Height)), 0, 0, $s.Width, $s.Height, [System.Drawing.GraphicsUnit]::Pixel)
-    $g.CompositingMode = 'SourceOver'
+    $t = $s.Tag; $base = Base-De $s
+    if (-not $base) { & $t.dibujar $s $e; return }
+    $a = if ($t.Contains('h')) { [double]$t.h } else { 0.0 }; $b = Valor-B $s
+    $f00 = Foto-Var $s $base 0 0
+    $f10 = if ($a -gt 0) { Foto-Var $s $base 1 0 } else { $null }
+    $f01 = if ($b -gt 0) { Foto-Var $s $base 0 1 } else { $null }
+    $f11 = if ($a -gt 0 -and $b -gt 0) { Foto-Var $s $base 1 1 } else { $null }
+    $g = $e.Graphics
+    [Lv.Motor]::Mezclar($g, $f00, $f10, $f01, $f11, $a, $b)
+    if ($t.sweep -ge 0 -and -not $t.apagado) { [Lv.Motor]::Barrido($g, $s.Width, $s.Height, [double]$t.sweep, [float]$(if ($t.margen) { $t.margen } else { 0 })) }
+    if ($t.brillo -and $t.parts) {
+      $g.SmoothingMode = 'AntiAlias'
+      foreach ($q in $t.parts) { $g.FillEllipse((Pinc (C 250 240 255 ([int]([Math]::Min(255, 60 + $q.vida * 14))))), [float]$q.x, [float]$q.y, [float]$q.t, [float]$q.t) }
+    }
   })
 }
+# Precalentar: con el mouse quieto, se van dibujando de a poco las fotos de todas las pestañas (y con el mouse
+# encima), para que ni la primera vez que entrás a una pestaña o pasás el mouse haya que dibujar nada.
+$script:cola = New-Object System.Collections.Queue
+function Vista-De($c) {
+  while ($c.Parent -and $c.Parent -ne $f) { $c = $c.Parent }
+  foreach ($k in $grupo.Keys) { if ($grupo[$k].Contains($c)) { return $k } }
+  '*'
+}
+function Precalentar {
+  $script:cola.Clear()
+  $vistas = @($script:vista) + @($grupo.Keys | Where-Object { $_ -ne $script:vista })
+  $de = @{}; foreach ($c in $script:pintados) { $de[$c] = Vista-De $c }
+  foreach ($v in $vistas) { foreach ($c in $script:pintados) { if ($de[$c] -eq $v -or $de[$c] -eq '*') { $script:cola.Enqueue(@($v, $c)) } } }
+  $timerCalor.Start()
+}
+$timerCalor = New-Object System.Windows.Forms.Timer; $timerCalor.Interval = 60
+$timerCalor.Add_Tick({
+  if (-not $script:cola.Count) { $timerCalor.Stop(); return }
+  if ([Lv.Motor]::Inactivo() -lt 250 -or [System.Windows.Forms.Form]::ActiveForm -ne $f) { return }
+  $sw = [Diagnostics.Stopwatch]::StartNew(); $antes = $script:vista
+  try {
+    while ($script:cola.Count -and $sw.ElapsedMilliseconds -lt 30) {
+      $it = $script:cola.Dequeue(); $c = $it[1]
+      if ($c.IsDisposed -or $c.Width -lt 1) { continue }
+      $script:vista = $it[0]
+      $base = Base-De $c; if (-not $base) { continue }
+      $t = $c.Tag; [void](Foto-Var $c $base 0 0)
+      if ($t.Contains('h')) { [void](Foto-Var $c $base 1 0) }
+      if ((Pulso $t) -or (Animado $c.Parent)) { [void](Foto-Var $c $base 0 1); if ($t.Contains('h')) { [void](Foto-Var $c $base 1 1) } }
+    }
+  } finally { $script:vista = $antes; Asegurar-Cache }
+})
 
 # ---------- controles ----------
 $grupo = @{ inicio = New-Object System.Collections.ArrayList; instalar = New-Object System.Collections.ArrayList; ajustes = New-Object System.Collections.ArrayList; mods = New-Object System.Collections.ArrayList; preguntas = New-Object System.Collections.ArrayList }
@@ -614,7 +783,6 @@ function Boton($t, $x, $y, $w, $h, $color, $accion, $vista, $estilo = 'lleno', $
       $lat = [Math]::Abs(20 - $st.fase) / 20.0
       for ($k = [int]$m; $k -ge 1; $k--) { $g.DrawPath((New-Object System.Drawing.Pen((C 200 160 255 ([int]((45 + 75 * $lat) / $k))), (2 * $k))), $p) }
       $g.DrawPath((New-Object System.Drawing.Pen((C 245 235 255 ([int](185 + 70 * $lat))), 2)), $p)
-      foreach ($q in $st.parts) { $g.FillEllipse((Pinc (C 250 240 255 ([int]([Math]::Min(255, 60 + $q.vida * 14))))), [float]$q.x, [float]$q.y, [float]$q.t, [float]$q.t) }
     }
     $gdi = $true
     if ($st.apagado) {
@@ -1533,14 +1701,15 @@ function Mostrar($v) {
   $congelar = $f.IsHandleCreated -and $f.Visible
   if ($congelar) { [Win.Api]::SendMessage($f.Handle, 0x000B, 0, 0) | Out-Null }
   try {
-    $script:vista = $v
+    $script:vista = $v; [Lv.Vida]::Inicio = ($v -eq 'inicio')
     $f.SuspendLayout()
     foreach ($k in $grupo.Keys) { foreach ($c in $grupo[$k]) { if ($k -ne $v) { $c.Visible = $false } } }
     foreach ($c in $grupo[$v]) { $c.Visible = $true }
     $f.ResumeLayout()
     Refrescar
     if ($v -in 'ajustes', 'instalar') { $btnHeap.Visible = $v -eq 'ajustes' -and $null -ne $script:heapExes -and @($script:heapExes.Values | Where-Object { $_ -lt $HeapMinimo }).Count -gt 0 }
-    if ($v -eq 'preguntas') { Cargar-Faq }
+    # las preguntas se cargan una vez (rearmar el texto tardaba en cada entrada)
+    if ($v -eq 'preguntas' -and $script:faqIdioma -ne $Idioma) { Cargar-Faq; $script:faqIdioma = $Idioma }
     if ($v -eq 'mods') { $script:modsEmu = $script:sel; $panelMods.AutoScrollPosition = Punto 0 0; Refrescar-Mods }
   } finally {
     # RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW | RDW_FRAME: la ventana y todos sus controles, ya
@@ -2533,45 +2702,10 @@ foreach ($st in $CieloPortada) {
   $st.tw = $lejos -and $ry -lt 172 -and $ry -gt 6 -and $rx -gt 6 -and $px -lt ($RectPortada.Right - 10) -and -not ($rx -lt 560 -and $ry -gt 22 -and $ry -lt 190)
   if ($st.tw) { $st.ph = $azar.NextDouble() * 6.28; $st.vel = 0.05 + $azar.NextDouble() * 0.09; Sprites-Estrella $st $px ($py + $DY) ([Math]::Min(255, $st.a + 40)); $st.lvl = 0; $st.portada = $true; [void]$script:vivas.Add($st) }
 }
-# brillo suave: seno pasado por smoothstep (sube y baja sin saltos), de casi apagada a plena. Solo se repinta si cambió de nivel.
-function Brillo-Suave($st) {
-  if ($st.oculta) { return }
-  $st.ph += $st.vel * 2; $v = 0.5 + 0.5 * [Math]::Sin($st.ph); $v = $v * $v * (3 - 2 * $v)
-  $n = [int][Math]::Round((0.06 + 0.94 * $v) * ($NivelesE - 1)); if ($n -ne $st.lvl) { $st.lvl = $n; $f.Invalidate($st.caja) }
-}
+foreach ($st in $script:vivas) { [Lv.Vida]::Estrella_($st.caja, [System.Drawing.Bitmap[]]@($st.spr), [double]$st.ph, [double]$st.vel, [bool]$st.portada) }
+[Lv.Vida]::F = $f; [Lv.Vida]::Portada = $RectPortada; [Lv.Vida]::DY = $DY; [Lv.Vida]::Jugar = $hBtn; [Lv.Vida]::Inicio = ($script:vista -eq 'inicio')
 # Las que quedan detrás de un control (tarjetas, botones) no se animan: no se verían y el control no se repinta.
-function Marcar-Ocultas {
-  $vis = @($f.Controls | Where-Object { $_.Visible })
-  foreach ($st in $script:vivas) { $st.oculta = $false; foreach ($c in $vis) { if ($c.Bounds.IntersectsWith($st.caja)) { $st.oculta = $true; break } } }
-}
-$timerVida = New-Object System.Windows.Forms.Timer; $timerVida.Interval = 50
-$timerVida.Add_Tick({
-  if ([System.Windows.Forms.Form]::ActiveForm -ne $f -or $f.WindowState -eq 'Minimized') { return }
-  $script:vidaN++
-  if ($script:vidaN % 2 -eq 0) {
-    foreach ($st in $script:vivas) { if (-not $st.portada -or $script:vista -eq 'inicio') { Brillo-Suave $st } }
-  }
-  if ($script:vista -ne 'inicio') { return }
-  $R = $RectPortada; $oy = $R.Y + $DY
-  foreach ($q in $script:chispas) {
-    $f.Invalidate((New-Object System.Drawing.Rectangle(([int]($R.X + $q.x) - 3), ([int]($oy + $q.y) - 3), ([int]$q.t + 7), ([int]$q.t + 7))))
-    $q.y -= $q.v; $q.ph += 0.06; $q.x += [Math]::Sin($q.ph) * 0.35
-    $q.a = [Math]::Max(0, [Math]::Min(1, ($q.y - 30) / 60.0)) * [Math]::Min(1, (300 - $q.y) / 40.0) * 190
-    if ($q.y -lt 26) { $q.y = 250 + $azar.NextDouble() * 40; $q.x = $azar.NextDouble() * 792; $q.a = 0 }
-    $f.Invalidate((New-Object System.Drawing.Rectangle(([int]($R.X + $q.x) - 3), ([int]($oy + $q.y) - 3), ([int]$q.t + 7), ([int]$q.t + 7))))
-  }
-  $z = $script:fugaz
-  if (-not $z -and $azar.NextDouble() -lt 0.005) { $z = @{ x = 280 + $azar.NextDouble() * 420; y = 10 + $azar.NextDouble() * 60; dx = -0.86; dy = 0.5; largo = 110; vida = 26 }; $script:fugaz = $z }
-  if ($z) {
-    $caja = { $hx = $R.X + $z.x; $hy = $oy + $z.y; $tx = $hx - $z.dx * $z.largo; $ty = $hy - $z.dy * $z.largo
-      New-Object System.Drawing.Rectangle(([int][Math]::Min($hx, $tx) - 5), ([int][Math]::Min($hy, $ty) - 5), ([int][Math]::Abs($hx - $tx) + 10), ([int][Math]::Abs($hy - $ty) + 10)) }
-    $f.Invalidate((& $caja)); $z.x += $z.dx * 15; $z.y += $z.dy * 15; $z.vida--
-    if ($z.vida -le 0 -or $z.y -gt 290) { $script:fugaz = $null } else { $f.Invalidate((& $caja)) }
-  }
-  # brillo que cruza Jugar cada ~7 segundos
-  if ($hBtn.Tag.sweep -ge 0) { $hBtn.Tag.sweep += 0.045; if ($hBtn.Tag.sweep -gt 1) { $hBtn.Tag.sweep = -1.0 }; $hBtn.Invalidate() }
-  elseif ($script:vidaN % 140 -eq 0 -and -not $hBtn.Tag.apagado) { $hBtn.Tag.sweep = 0.0 }
-})
+function Marcar-Ocultas { [Lv.Vida]::Ocultas($f.Controls) }
 $f.Add_Shown({
   # El .cmd abre PowerShell oculto, así que la ventana no recibe foco sola: la traigo al frente.
   $f.WindowState = 'Normal'
@@ -2584,7 +2718,7 @@ $f.Add_Shown({
   $f.Activate(); $f.BringToFront()
   [Win.Api]::SetForegroundWindow($f.Handle) | Out-Null
   Mostrar $(if ((Emu-Instalado $script:sel) -and (Tiene-Juego)) { 'inicio' } else { 'instalar' })
-  $timerEstado.Start(); $timerSil.Start(); $timerVida.Start()
+  $timerEstado.Start(); $timerSil.Start(); [Lv.Vida]::Iniciar(); Precalentar
   Buscar-En-Segundo-Plano
   Acceso-Directo
 })
