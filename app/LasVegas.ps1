@@ -941,6 +941,10 @@ Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu pro
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.4.1'; fecha = '12/12/2026'; cambios = @(
+    (T 'VODKA: nuevo ⋯ → Precargar shaders, como el botón Prepare Shaders de su launcher. Arma los shaders sin abrir el juego y muestra el progreso en una barra.'),
+    (T 'Los emuladores van en el orden del ranking de Nightcrawler (VODKA, LarpCity, MiniXS, larp-amd). VIctory Bogdy ya no está en la lista.'),
+    (T 'Opciones con diseño nuevo: cada opción en su fila, botones segmentados para las de pocos valores y botones más prolijos abajo.')) }
   @{ v = 'v1.4.0'; fecha = '12/12/2026'; cambios = @(
     (T 'Nueva pestaña Mods: instalá y quitá mods en LarpCity, larp-amd y VODKA con un clic (VISE, NoCompileBar, ViceMon y Kerosene). Se bajan de su página oficial y se verifican.'),
     (T 'Copias automáticas de partidas: antes de cada partida se guarda una copia (quedan las últimas 10) y desde Mods podés restaurar cualquiera.'),
@@ -1495,7 +1499,15 @@ function Ventana-Opciones {
     $b.Tag = @{ t = $t; color = $color; hover = $false; activo = [bool]$lleno; font = (F 9.5 'fuerte') }
     $b.Add_Paint({ param($s, $e); $g = $e.Graphics; Suavizar $g; $st = $s.Tag
       $r = RutaRedonda (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 6
-      if ($st.seg) {
+      if ($st.tipo -eq 'pri') {
+        $c = if ($st.hover) { Mezclar $st.color 14 } else { $st.color }
+        $g.FillPath((Pinc $c), $r); $g.DrawPath((New-Object System.Drawing.Pen((Mezclar $c 22), 1)), $r)
+        $g.DrawLine((New-Object System.Drawing.Pen((C 255 255 255 46), 1)), 6, 1.5, ($s.Width - 7), 1.5); $tc = $Blanco
+      } elseif ($st.tipo -eq 'sec') {
+        $g.FillPath((Pinc $(if ($st.hover) { $Hover } else { $Tarjeta })), $r)
+        $g.DrawPath((New-Object System.Drawing.Pen($(if ($st.hover) { C 176 120 255 140 } else { $Borde }), 1)), $r)
+        $tc = if ($st.color -eq $Verde) { $Verde } elseif ($st.hover) { $Blanco } else { $Texto }
+      } elseif ($st.seg) {
         if ($st.activo) { $g.FillPath((Pinc $st.color), $r); $tc = $Blanco }
         else { if ($st.hover) { $g.FillPath((Pinc $Hover), $r) }; $tc = if ($st.hover) { $Texto } else { $Suave } }
       } elseif ($st.activo) { $c = if ($st.hover) { Mezclar $st.color 16 } else { $st.color }; $g.FillPath((Pinc $c), $r); $tc = $Blanco }
@@ -1603,14 +1615,21 @@ function Ventana-Opciones {
   $script:op = @{ id = $id; f10 = $f10; arr = $arr; cbsF = $cbsF; cbsA = $cbsA; dlg = $d; paneles = $paneles; tabs = $pestanas; antesF = $valF }
   $script:opPoner = { param($cbs, $vals) foreach ($k in $cbs.Keys) { if ($vals.ContainsKey($k)) { $c = $cbs[$k]; $i = [array]::IndexOf([string[]]@($c.Tag.keys), [string]$vals[$k]); if ($i -ge 0) { $c.Tag.idx = $i; $c.Invalidate() } } } }
   $script:opLeer = { param($cbs) $v = @{}; foreach ($k in $cbs.Keys) { $c = $cbs[$k]; $v[$k] = [string]@($c.Tag.keys)[$c.Tag.idx] }; $v }
-  $yb = $H - 54
-  $recB   = & $botonLindo $d (T 'Recomendado para tu PC') 20 $yb 210 38 $Violeta $true
-  $def    = & $botonLindo $d (T 'Por defecto') 240 $yb 140 38 $Suave $false
-  $cancel = & $botonLindo $d (T 'Cancelar') ($W - 280) $yb 120 38 $Suave $false
-  $ok     = & $botonLindo $d (T 'Guardar') ($W - 150) $yb 130 38 $Verde $true
+  # Pie: una línea fina arriba y botones de 34 px como los de VODKA. A la izquierda, los que cambian valores;
+  # a la derecha Cancelar y Guardar (el único con relleno). El ancho de cada uno sale de su texto.
+  $pie = New-Object System.Windows.Forms.Panel; $pie.Location = New-Object System.Drawing.Point(0, ($H - 64)); $pie.Size = New-Object System.Drawing.Size($W, 1); $pie.BackColor = $Borde; $d.Controls.Add($pie)
+  $yb = $H - 49
+  $anchoB = { param($t) [System.Windows.Forms.TextRenderer]::MeasureText($t, (F 9.5 'fuerte')).Width + 34 }
+  $xb = 20
+  $recB = & $botonLindo $d ('✦  ' + (T 'Recomendado para tu PC')) $xb $yb (& $anchoB ('✦  ' + (T 'Recomendado para tu PC'))) 34 $Texto $false; $recB.Tag.tipo = 'sec'; $xb += $recB.Width + 8
+  $def  = & $botonLindo $d (T 'Por defecto') $xb $yb (& $anchoB (T 'Por defecto')) 34 $Texto $false; $def.Tag.tipo = 'sec'; $xb += $def.Width + 8
+  $wOk = [Math]::Max(120, (& $anchoB (T 'Guardar'))); $wNo = [Math]::Max(100, (& $anchoB (T 'Cancelar')))
+  $ok     = & $botonLindo $d (T 'Guardar') ($W - 20 - $wOk) $yb $wOk 34 $Violeta $true; $ok.Tag.tipo = 'pri'
+  $cancel = & $botonLindo $d (T 'Cancelar') ($W - 20 - $wOk - 8 - $wNo) $yb $wNo 34 $Texto $false; $cancel.Tag.tipo = 'sec'
   # En LarpCity y VODKA: poner la configuración gráfica de ilen (su settings.ini) con un toque.
   if ($id -in @('larpcity', 'vodka')) {
-    $ilen = & $botonLindo $d (T 'Configuración de ilen') 388 $yb 144 38 $Lila $true
+    $ilen = & $botonLindo $d (T 'Configuración de ilen') $xb $yb (& $anchoB (T '✓ Config aplicada')) 34 $Texto $false; $ilen.Tag.tipo = 'sec'
+    $ilen.Width = [Math]::Max($ilen.Width, (& $anchoB (T 'Configuración de ilen')))
     # Aplica y la ventana queda abierta: las opciones del F10 pasan a mostrar tu config (así "Guardar" no la pisa
     # con los valores de antes) y el botón avisa que quedó aplicada.
     $ilen.Add_Click({
