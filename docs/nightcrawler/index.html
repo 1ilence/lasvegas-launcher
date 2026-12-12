@@ -5,6 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Nightcrawler · ¿qué emulador anda mejor?</title>
   <meta name="description" content="Nightcrawler: ranking de los emuladores según las pruebas de la comunidad, en vivo.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Nightcrawler">
+  <meta property="og:title" content="Nightcrawler · ¿qué emulador anda mejor?">
+  <meta property="og:description" content="El ranking de los emuladores según las pruebas de la gente: puntaje, FPS y cierres, en vivo y por placa.">
+  <meta property="og:url" content="https://1ilence.github.io/lasvegas-launcher/nightcrawler/">
+  <meta property="og:image" content="https://1ilence.github.io/lasvegas-launcher/img/og-nightcrawler.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:locale" content="es_AR">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Nightcrawler · ¿qué emulador anda mejor?">
+  <meta name="twitter:description" content="El ranking de los emuladores según las pruebas de la gente: puntaje, FPS y cierres, en vivo y por placa.">
+  <meta name="twitter:image" content="https://1ilence.github.io/lasvegas-launcher/img/og-nightcrawler.png">
+  <meta name="theme-color" content="#965cff">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23120b26'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23965cff' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='4' fill='none' stroke='%23b98bff' stroke-width='2'/%3E%3Cpath d='M16 16 L25 9' stroke='%23e9dfff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -14,7 +28,15 @@
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
     body { margin: 0; background: var(--fondo); color: var(--texto); font-family: "Inter", "Segoe UI", system-ui, sans-serif; line-height: 1.6; -webkit-font-smoothing: antialiased; }
-    body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(900px 500px at 78% -5%, rgba(150,92,255,.14), transparent 70%); }
+    .cielo { position: fixed; inset: 0; z-index: -3; pointer-events: none; overflow: hidden; background: linear-gradient(160deg, #2a1660 0%, #170d38 38%, #0b0820 72%, #08061a 100%); }
+    .cielo .halo { position: absolute; right: -6vw; top: -18vh; width: min(1100px, 90vw); height: min(1000px, 90vh); border-radius: 50%;
+      background: radial-gradient(closest-side, rgba(176,120,255,.32), rgba(176,120,255,.10) 55%, transparent 75%); }
+    .cielo .luna { position: absolute; left: calc(50% - 70px); top: 11vh; width: clamp(120px, 11vw, 190px); height: auto; will-change: transform;
+      filter: drop-shadow(0 0 40px rgba(201,160,255,.6)) drop-shadow(0 0 110px rgba(150,92,255,.4)); }
+    .cielo .ciudad { position: absolute; left: 50%; bottom: -2px; width: max(100vw, 1584px); height: auto; transform: translateX(-50%); opacity: .95; will-change: transform; }
+    .cielo .velo { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(8,6,26,0) 0%, rgba(8,6,26,.25) 60%, rgba(8,6,26,.55) 100%); }
+    @media (max-width: 860px) { .cielo .luna { left: auto; right: 5vw; top: 70px; opacity: .35; } }
+    @media (max-width: 760px) { .cielo .ciudad { width: 1100px; } }
     a { color: var(--violeta2); text-decoration: none; } a:hover { color: var(--lila); }
     .barra { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; padding: 14px max(22px, calc((100% - var(--ancho)) / 2)); background: rgba(10,8,22,.72); backdrop-filter: blur(14px); border-bottom: 1px solid rgba(58,48,104,.5); }
     .marca { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; letter-spacing: .01em; color: var(--texto); }
@@ -142,18 +164,30 @@
       .entra { opacity: 1; transform: none; transition: none; } h2, .ov::before, .mega-marcas a, .radar, .rk-barra i::after, .mega-relleno::after { animation: none; }
       .rk-barra i { transition: none; } .brillo-mouse { display: none; }
     }
-    .msj { display: flex; gap: 14px; align-items: flex-start; background: rgba(21,17,42,.82); border: 1px solid var(--borde2); border-left: 3px solid var(--violeta);
-      border-radius: 14px; padding: 16px 18px; margin: -6px 0 22px; backdrop-filter: blur(6px); position: relative; transition: transform .25s, box-shadow .25s; }
-    .msj:hover { transform: translateY(-2px); box-shadow: 0 12px 30px rgba(150,92,255,.2); }
-    .msj-av { width: 44px; height: 44px; border-radius: 12px; flex: none; position: relative; overflow: hidden; background: var(--fondo2); border: 1px solid var(--borde2);
-      display: grid; place-items: center; font-weight: 800; color: var(--violeta2); }
-    .msj-av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-    .msj-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--tenue); }
-    .msj-cab b { color: var(--texto); font-size: 14.5px; }
-    .msj-tag { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--violeta2); background: rgba(150,92,255,.14); border-radius: 6px; padding: 2px 7px; }
-    .msj-txt { margin: 5px 0 0; color: var(--suave); font-size: 14.5px; white-space: pre-line; }
-    .msj-txt strong { color: var(--texto); }
-    .msj-pin { position: absolute; top: 12px; right: 14px; color: var(--violeta2); opacity: .7; font-size: 14px; }
+    .hero { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,400px); gap: 28px; align-items: center; margin-bottom: 26px; }
+    .hero .titulo-sec { margin-bottom: 8px; }
+    .hero .rk-meta { margin-top: 10px; }
+    .msj { padding: 18px 20px 20px; border-radius: 22px; background: rgba(40,28,82,.55); border: 1px solid rgba(201,160,255,.28);
+      backdrop-filter: blur(16px) saturate(1.3); -webkit-backdrop-filter: blur(16px) saturate(1.3); box-shadow: 0 20px 60px rgba(6,4,20,.45);
+      animation: msj-in .6s cubic-bezier(.2,.8,.2,1) both; transition: transform .3s, box-shadow .3s, border-color .3s; }
+    .msj:hover { transform: translateY(-3px); border-color: rgba(201,160,255,.5); box-shadow: 0 26px 70px rgba(150,92,255,.28); }
+    @keyframes msj-in { from { opacity: 0; transform: translateY(14px) scale(.98); } }
+    .msj-lbl { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; font-size: 12.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--texto); }
+    .msj-lbl svg { width: 15px; height: 15px; fill: var(--violeta2); transform: rotate(35deg); filter: drop-shadow(0 0 6px rgba(201,160,255,.7)); }
+    .msj-fila { display: flex; align-items: flex-start; gap: 12px; }
+    .msj-av { position: relative; flex: none; width: 50px; height: 50px; padding: 2.5px; border-radius: 50%;
+      background: linear-gradient(135deg, #c9a0ff, #965cff 55%, #5b2bd6); box-shadow: 0 6px 20px rgba(150,92,255,.45); }
+    .msj-av b, .msj-av img { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; border: 2px solid #150f2c; background: #150f2c; font-weight: 800; color: #fff; }
+    .msj-av img { position: absolute; inset: 2.5px; width: calc(100% - 5px); height: calc(100% - 5px); object-fit: cover; }
+    .msj-burb { flex: 1; min-width: 0; padding: 10px 14px 12px; border-radius: 6px 18px 18px 18px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.13); }
+    .msj-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 5px; font-size: 14.5px; line-height: 1.3; }
+    .msj-cab b { font-weight: 800; color: var(--texto); }
+    .msj-tag { padding: 2px 8px; border-radius: 999px; background: linear-gradient(135deg, #b98bff, #7a3dff); color: #fff; font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; line-height: 1.4; }
+    .msj-hace { margin-left: auto; font-size: 12px; color: var(--tenue); white-space: nowrap; }
+    .msj-txt { margin: 0; font-size: 15px; line-height: 1.5; color: rgba(255,255,255,.93); white-space: pre-line; overflow-wrap: anywhere; }
+    .msj-txt strong { color: #fff; }
+    .msj-txt a { color: #fff; font-weight: 600; text-decoration: underline; text-decoration-color: rgba(255,255,255,.45); text-underline-offset: 2px; }
+    @media (max-width: 860px) { .hero { grid-template-columns: 1fr; gap: 18px; } }
     .rk-aviso { color: var(--suave); background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 14px; padding: 18px; }
     .rk-fuente { color: var(--tenue); font-size: 13px; margin-top: 22px; }
     @media (max-width: 760px) {
@@ -166,6 +200,7 @@
   </style>
 </head>
 <body>
+<div class="cielo" aria-hidden="true"><div class="halo"></div><img class="luna" id="luna" src="../img/luna.png" alt=""><img class="ciudad" id="ciudad" src="../img/ciudad.png" alt=""><div class="velo"></div></div>
 <canvas id="fx" aria-hidden="true"></canvas>
 <div class="brillo-mouse" id="brillo-mouse" aria-hidden="true"></div>
 
@@ -176,13 +211,21 @@
 
 <main>
   <section>
-    <div class="titulo-sec"><span class="kicker">Nightcrawler · emuladores</span><h2>¿Cuál anda mejor?</h2></div>
-    <p class="rk-meta" id="rk-meta">Cargando los datos…</p>
-    <div class="msj" id="msj" hidden>
-      <div class="msj-av" id="msj-av"></div>
-      <div><div class="msj-cab"><b id="msj-nom"></b><span class="msj-tag">Creador</span><span id="msj-hace"></span></div>
-      <p class="msj-txt" id="msj-txt"></p></div>
-      <span class="msj-pin" aria-hidden="true">📌</span>
+    <div class="hero">
+      <div>
+        <div class="titulo-sec"><span class="kicker">Nightcrawler · emuladores</span><h2>¿Cuál anda mejor?</h2></div>
+        <p class="rk-meta" id="rk-meta">Cargando los datos…</p>
+      </div>
+      <aside class="msj" id="msj" hidden>
+        <p class="msj-lbl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 9V4h1a1 1 0 0 0 0-2H7a1 1 0 0 0 0 2h1v5a3 3 0 0 1-3 3v2h5.97v7l1 1 1-1v-7H19v-2a3 3 0 0 1-3-3z"/></svg>Fijado</p>
+        <div class="msj-fila">
+          <span class="msj-av" id="msj-av"></span>
+          <div class="msj-burb">
+            <p class="msj-cab"><b id="msj-nom"></b><span class="msj-tag">Creador</span><time class="msj-hace" id="msj-hace"></time></p>
+            <p class="msj-txt" id="msj-txt"></p>
+          </div>
+        </div>
+      </aside>
     </div>
     <div class="ov" id="ov" hidden>
       <div class="ov-cab">
@@ -237,10 +280,10 @@
   fetch('mensaje.json', { cache: 'no-cache' }).then((r) => r.ok ? r.json() : null).then((m) => {
     const txt = String(m?.text ?? '').trim().slice(0, 500);
     if (!m || m.show === false || !txt) return;
-    const nom = String(m.name || '').slice(0, 40), gh = /^[\w-]+$/.test(m.github || '') ? m.github : '';
-    document.getElementById('msj-av').innerHTML = esc(nom.slice(0, 1)) + (gh ? `<img src="https://github.com/${gh}.png?size=88" alt="" onerror="this.remove()">` : '');
+    const nom = String(m.name || '').slice(0, 40), av = /^[\w.-]+\.(png|jpe?g|webp)$/i.test(m.avatar || '') ? m.avatar : '';
+    document.getElementById('msj-av').innerHTML = `<b>${esc(nom.slice(0, 1))}</b>` + (av ? `<img src="${av}" alt="" onerror="this.remove()">` : '');
     document.getElementById('msj-nom').textContent = nom;
-    document.getElementById('msj-hace').textContent = m.updated ? '· ' + hace(m.updated) : '';
+    document.getElementById('msj-hace').textContent = m.updated ? hace(m.updated) : '';
     document.getElementById('msj-txt').innerHTML = esc(txt).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
       .replace(/(https:\/\/[^\s<]+)/g, (u) => `<a href="${u}" target="_blank" rel="noopener nofollow">${u.replace(/^https:\/\/(www\.)?/, '')}</a>`);
     document.getElementById('msj').hidden = false;
@@ -362,6 +405,7 @@ function animarFilas() {
   ov.addEventListener('mouseleave', () => { ov.style.transition = 'transform .6s cubic-bezier(.2,.7,.2,1), box-shadow .4s'; ov.style.transform = ''; setTimeout(() => { ov.style.transition = ''; }, 600); });
   // Partículas: tres capas a distinta profundidad que se mueven con el mouse y con el scroll (parallax).
   const cv = document.getElementById('fx'), cx = cv.getContext('2d');
+  const luna = document.getElementById('luna'), ciudad = document.getElementById('ciudad');
   let W, H, dpr, pts = [];
   const armar = () => {
     dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
@@ -373,6 +417,9 @@ function animarFilas() {
   const cuadro = () => {
     bx += (mx - bx) * .08; by += (my - by) * .08;
     brillo.style.transform = `translate(${bx - 310}px, ${by - 310}px)`;
+    const qx = bx / W - .5, qy = by / H - .5;
+    luna.style.transform = `translate(${(-qx * 26).toFixed(1)}px, ${(-qy * 18 + scrollY * .06).toFixed(1)}px)`;
+    ciudad.style.transform = `translateX(calc(-50% + ${(-qx * 14).toFixed(1)}px)) translateY(${(scrollY * .02).toFixed(1)}px)`;
     cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, W, H);
     const px = (bx / W - .5), py = (by / H - .5), sc = scrollY;
     for (const p of pts) {
