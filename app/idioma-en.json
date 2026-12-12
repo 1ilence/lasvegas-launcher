@@ -631,5 +631,7 @@
  "Listo: memoria de shaders puesta en todos tus emuladores. Si el juego estaba abierto, cerralo y abrilo de nuevo.": "Done: shader memory set in all your emulators. If the game was open, close it and open it again.",
  "No pude cambiarla en todos: mirá Ajustes.": "Could not change it in all of them: check Settings.",
  "{0} tiene {1} MiB: hace falta {2}.": "{0} has {1} MiB: it needs {2}.",
- "La memoria de shaders de NVIDIA ahora se revisa y se pone en cada emulador (LarpCity, larp-amd, MiniXS y VODKA): el driver la guarda por programa, así que antes solo quedaba puesta en LarpCity.": "NVIDIA shader memory is now checked and set for every emulator (LarpCity, larp-amd, MiniXS and VODKA): the driver stores it per program, so before it was only set for LarpCity."
+ "La memoria de shaders de NVIDIA ahora se revisa y se pone en cada emulador (LarpCity, larp-amd, MiniXS y VODKA): el driver la guarda por programa, así que antes solo quedaba puesta en LarpCity.": "NVIDIA shader memory is now checked and set for every emulator (LarpCity, larp-amd, MiniXS and VODKA): the driver stores it per program, so before it was only set for LarpCity.",
+  "Todo se mueve fluido: cambiar de pestaña, pasar el mouse por las tarjetas y bajar en Mods ya no se traba ni aparece por partes.": "Everything moves smoothly: switching tabs, hovering the cards and scrolling in Mods no longer stutters or draws in pieces.",
+  "Las estrellas, las chispas y el destello de Jugar ahora corren aparte y no frenan el resto del launcher.": "The stars, sparks and the Play shine now run separately and no longer slow down the rest of the launcher."
 }

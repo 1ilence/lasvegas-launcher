@@ -1458,6 +1458,7 @@ Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu pro
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.4.11'; fecha = '12/12/2026'; cambios = @((T 'Todo se mueve fluido: cambiar de pestaña, pasar el mouse por las tarjetas y bajar en Mods ya no se traba ni aparece por partes.'), (T 'Las estrellas, las chispas y el destello de Jugar ahora corren aparte y no frenan el resto del launcher.')) }
   @{ v = 'v1.4.10'; fecha = '12/12/2026'; cambios = @(
     (T 'La memoria de shaders de NVIDIA ahora se revisa y se pone en cada emulador (LarpCity, larp-amd, MiniXS y VODKA): el driver la guarda por programa, así que antes solo quedaba puesta en LarpCity.'),
     (T 'La memoria de shaders de NVIDIA se lee bien: con las versiones nuevas de LarpCity decía 512 MiB aunque ya estuviera en 2048.')) }
