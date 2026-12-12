@@ -3,8 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Nightcrawler · ¿qué emulador anda mejor?</title>
-  <meta name="description" content="Nightcrawler: ranking de los emuladores según las pruebas de la comunidad, en vivo.">
+  <title>Nightcrawler · ¿qué emulador anda mejor? Ranking en vivo de emuladores para PC</title>
+  <meta name="description" content="Ranking en vivo de los emuladores para PC según las pruebas de la comunidad: cuál anda mejor, puntaje, FPS y cierres por hora, en placas NVIDIA y AMD.">
+  <link rel="canonical" href="https://1ilence.github.io/lasvegas-launcher/nightcrawler/">
+  <meta name="robots" content="max-image-preview:large">
+  <meta property="og:image:alt" content="Nightcrawler, el ranking de emuladores en vivo">
+  <script type="application/ld+json">
+  {"@context": "https://schema.org", "@type": "WebPage", "name": "Nightcrawler", "url": "https://1ilence.github.io/lasvegas-launcher/nightcrawler/", "inLanguage": "es", "description": "Ranking en vivo de los emuladores para PC según las pruebas de la comunidad.", "image": "https://1ilence.github.io/lasvegas-launcher/img/og-nightcrawler.png", "isPartOf": {"@type": "WebSite", "name": "Las Vegas", "url": "https://1ilence.github.io/lasvegas-launcher/"}}
+  </script>
+
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Nightcrawler">
   <meta property="og:title" content="Nightcrawler · ¿qué emulador anda mejor?">
@@ -212,6 +219,7 @@
     .promo-ad { padding: 2px 8px; border: 1px solid rgba(255,255,255,.4); border-radius: 999px; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: rgba(255,255,255,.85); }
     .promo-txt { margin: 0 0 12px; font-size: 15px; line-height: 1.45; color: rgba(255,255,255,.86); }
     .promo-txt b { color: #fff; }
+    .promo-n { color: var(--violeta2); font-weight: 700; }
     .promo-bts { display: flex; flex-wrap: wrap; gap: 10px; }
     .promo-bt { position: relative; isolation: isolate; overflow: hidden; flex: 1 1 200px; min-width: 0; display: flex; align-items: center; gap: 10px;
       padding: 9px 10px 9px 16px; border-radius: 15px; color: #fff; text-decoration: none;
@@ -263,7 +271,7 @@
         <p class="rk-meta" id="rk-meta">Cargando los datos…</p>
         <div class="promo">
           <p class="promo-cab"><img src="../img/luna.png" alt=""><b>Las Vegas</b><span class="promo-ad">Anuncio</span></p>
-          <p class="promo-txt"><b>¿Ya elegiste emulador?</b> Las Vegas lo instala, lo abre y lo actualiza con un clic, y deja tu PC lista para jugar. Gratis.</p>
+          <p class="promo-txt" id="promo-txt"><b>¿Ya elegiste emulador?</b> Las Vegas lo instala, lo abre y lo actualiza con un clic, y deja tu PC lista para jugar. Gratis.</p>
           <div class="promo-bts">
             <a class="promo-bt" href="https://github.com/1ilence/lasvegas-launcher/releases/latest" target="_blank" rel="noopener"><span><small id="promo-ver">Para Windows</small><b>Descargar</b></span><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></i></a>
             <a class="promo-bt sec" href="../"><span><small>Qué hace y cómo se usa</small><b>Ver la página</b></span><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></i></a>
@@ -345,6 +353,10 @@
   // Versión del lanzador para el anuncio (si GitHub no responde, queda "Para Windows").
   fetch('https://api.github.com/repos/1ilence/lasvegas-launcher/releases/latest').then((r) => r.ok ? r.json() : null).then((r) => {
     if (r && /^v?[\d.]+$/.test(r.tag_name || '')) document.getElementById('promo-ver').textContent = `Para Windows · ${r.tag_name}`;
+  }).catch(() => {});
+  fetch('https://api.github.com/repos/1ilence/lasvegas-launcher/releases?per_page=100').then((r) => r.ok ? r.json() : null).then((rs) => {
+    const n = (rs || []).reduce((t, r) => t + (r.assets || []).reduce((a, x) => a + (x.download_count || 0), 0), 0);
+    if (n > 0) document.getElementById('promo-txt').insertAdjacentHTML('beforeend', ` <span class="promo-n">${n.toLocaleString('es-AR')} descargas.</span>`);
   }).catch(() => {});
   let data;
   try {

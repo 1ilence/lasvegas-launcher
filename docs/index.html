@@ -3,8 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Las Vegas · el lanzador de emuladores</title>
-  <meta name="description" content="Las Vegas: instala, abre y mantiene actualizados los emuladores con un clic, y deja tu PC lista para jugar.">
+  <title>Las Vegas · lanzador de emuladores gratis para PC (Windows)</title>
+  <meta name="description" content="Las Vegas es un lanzador de emuladores gratis para Windows: instala, abre y actualiza los emuladores con un clic, recomienda la mejor configuración para tu placa y pasa tus partidas entre emuladores.">
+  <link rel="canonical" href="https://1ilence.github.io/lasvegas-launcher/">
+  <meta name="robots" content="max-image-preview:large">
+  <meta property="og:image:alt" content="Las Vegas, el lanzador de emuladores">
+  <script type="application/ld+json">
+  {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Las Vegas", "applicationCategory": "GameApplication", "operatingSystem": "Windows 10, Windows 11", "description": "Lanzador de emuladores gratis para Windows: instala, abre y actualiza los emuladores con un clic, y deja tu PC lista para jugar.", "url": "https://1ilence.github.io/lasvegas-launcher/", "downloadUrl": "https://github.com/1ilence/lasvegas-launcher/releases/latest", "image": "https://1ilence.github.io/lasvegas-launcher/img/og-lasvegas.png", "inLanguage": "es", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "author": {"@type": "Person", "name": "1lence", "url": "https://github.com/1ilence"}}
+  </script>
+
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Las Vegas">
   <meta property="og:title" content="Las Vegas · el lanzador de emuladores">
@@ -48,7 +55,7 @@
       <img class="ciudad" src="img/ciudad.png" alt="" aria-hidden="true">
     </div>
     <div class="hero-contenido">
-      <div class="badge"><span class="dot"></span> Gratis · para Windows</div>
+      <div class="badge"><span class="dot"></span> Gratis · para Windows<span id="descargas"></span></div>
       <h1>Las Vegas</h1>
       <p class="lede">El lanzador de emuladores que hace la parte difícil por vos: instala, abre y actualiza con un clic, y deja tu PC lista para jugar.</p>
       <div class="botones">
@@ -137,6 +144,13 @@
       cont.hidden = false;
     } catch (e) { /* si falla la API, el contador queda oculto */ }
   })();
+</script>
+<script>
+  // Descargas reales del lanzador (suma de todas las versiones en GitHub).
+  fetch('https://api.github.com/repos/1ilence/lasvegas-launcher/releases?per_page=100').then((r) => r.ok ? r.json() : null).then((rs) => {
+    const n = (rs || []).reduce((t, r) => t + (r.assets || []).reduce((a, x) => a + (x.download_count || 0), 0), 0);
+    if (n > 0) document.getElementById('descargas').textContent = ' · ' + n.toLocaleString('es-AR') + ' descargas';
+  }).catch(() => {});
 </script>
 </body>
 </html>
