@@ -33,7 +33,7 @@
     .rk-filtros button { font: inherit; font-size: 13.5px; color: var(--suave); background: rgba(150,92,255,.08); border: 1px solid var(--borde2); border-radius: 9px; padding: 6px 14px; cursor: pointer; }
     .rk-filtros button.on { color: var(--texto); background: rgba(150,92,255,.26); border-color: var(--violeta); }
     .rk-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-    .rk-fila { display: grid; grid-template-columns: 44px minmax(0, 1.6fr) minmax(0, 2fr) 92px 92px 108px; gap: 14px; align-items: center;
+    .rk-fila { display: grid; grid-template-columns: 44px minmax(0, 1.7fr) minmax(0, 1.5fr) 80px 86px 104px 128px; gap: 14px; align-items: center;
       background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 14px; padding: 14px 18px; }
     .rk-fila.top { border-color: rgba(150,92,255,.55); box-shadow: 0 0 24px rgba(150,92,255,.15); }
     .rk-pos { font-size: 20px; font-weight: 800; color: var(--violeta2); text-align: center; }
@@ -47,13 +47,23 @@
     .rk-estado { font-size: 12.5px; font-weight: 600; padding: 4px 10px; border-radius: 8px; text-align: center; background: rgba(48,217,154,.12); color: var(--verde); }
     .rk-estado.medio { background: rgba(255,180,60,.12); color: #ffbd5c; }
     .rk-estado.bajo { background: rgba(150,92,255,.12); color: var(--suave); }
-    .rk-cab { display: grid; grid-template-columns: 44px minmax(0, 1.6fr) minmax(0, 2fr) 92px 92px 108px; gap: 14px; padding: 0 18px 4px; color: var(--tenue); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
-    .rk-cab span:nth-child(n+4) { text-align: right; } .rk-cab span:last-child { text-align: center; }
+    .rk-cab { display: grid; grid-template-columns: 44px minmax(0, 1.7fr) minmax(0, 1.5fr) 80px 86px 104px 128px; gap: 14px; padding: 0 18px 4px; color: var(--tenue); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+    .rk-cab span:nth-child(n+4) { text-align: right; } .rk-cab span:nth-child(n+6) { text-align: center; }
+    .rk-quien { display: flex; align-items: center; gap: 11px; min-width: 0; }
+    .rk-av { width: 34px; height: 34px; border-radius: 9px; flex: none; background: var(--fondo2); border: 1px solid var(--borde); object-fit: cover; }
+    .rk-av { position: relative; overflow: hidden; } .rk-av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .rk-av.ini { display: grid; place-items: center; font-size: 12px; font-weight: 700; color: var(--violeta2); text-transform: uppercase; }
+    .rk-repo { color: var(--tenue); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rk-gh { display: inline-flex; align-items: center; justify-content: center; gap: 7px; font-size: 13px; font-weight: 600; color: var(--texto); background: rgba(150,92,255,.1); border: 1px solid var(--borde2); border-radius: 9px; padding: 6px 10px; white-space: nowrap; }
+    .rk-gh:hover { background: rgba(150,92,255,.24); border-color: var(--violeta); color: var(--texto); }
+    .rk-gh svg { width: 15px; height: 15px; fill: currentColor; flex: none; }
+    .rk-gh.no { color: var(--tenue); background: none; border-style: dashed; cursor: default; }
     .rk-aviso { color: var(--suave); background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 14px; padding: 18px; }
     .rk-fuente { color: var(--tenue); font-size: 13px; margin-top: 22px; }
     @media (max-width: 760px) {
       .rk-cab { display: none; }
-      .rk-fila { grid-template-columns: 34px 1fr auto; grid-template-areas: "pos nom est" "pos bar bar" "pos fps cr"; row-gap: 8px; }
+      .rk-fila { grid-template-columns: 34px 1fr auto; grid-template-areas: "pos nom est" "pos bar bar" "pos fps cr" "pos gh gh"; row-gap: 8px; }
+      .rk-gh-c { grid-area: gh; } .rk-gh { width: 100%; }
       .rk-pos { grid-area: pos; } .rk-nom-c { grid-area: nom; min-width: 0; } .rk-bar-c { grid-area: bar; }
       .rk-fps { grid-area: fps; text-align: left; } .rk-cr { grid-area: cr; } .rk-estado { grid-area: est; }
     }
@@ -74,7 +84,7 @@
       <button data-f="NVIDIA">NVIDIA</button>
       <button data-f="AMD">AMD</button>
     </div>
-    <div class="rk-cab" id="rk-cab" hidden><span>#</span><span>Emulador</span><span>Puntaje</span><span>FPS</span><span>Cierres/h</span><span>Estado</span></div>
+    <div class="rk-cab" id="rk-cab" hidden><span>#</span><span>Emulador</span><span>Puntaje</span><span>FPS</span><span>Cierres/h</span><span>Estado</span><span>Repo</span></div>
     <ol class="rk-lista" id="rk-lista"></ol>
     <p class="rk-fuente">Datos de <a href="https://portwatch-vi.xyz" rel="noopener">PortWatch</a>, a partir de los reportes de la gente que prueba cada emulador (en una PC tipo RTX 4070 + Ryzen 7 7700X). Se leen en vivo cada vez que abrís esta página: no los armamos ni los corregimos nosotros. Solo se muestran los emuladores que se están probando ahora.</p>
   </section>
@@ -90,6 +100,9 @@
   // Sin el nombre del juego en lo que se muestra.
   const limpio = (s) => String(s ?? '').replace(/[-_ ]?gta[-_ ]?(vi|6)\b/ig, '').replace(/\s{2,}/g, ' ').trim();
   const ESTADOS = { playable: ['Se juega', ''], world: ['Entra al mundo', 'medio'], menu: ['Llega al menú', 'medio'], boots: ['Arranca', 'bajo'], loads: ['Abre', 'bajo'], groundwork: ['En desarrollo', 'bajo'] };
+  const GH = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>';
+  const CODE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.7 4.3 2 8l3.7 3.7-1 1L0 8l4.7-4.7zm4.6 0 1-1L16 8l-4.7 4.7-1-1L14 8z"/></svg>';
+  const esGithub = (repo) => /^[\w.-]+\/[\w.-]+$/.test(repo || '');
   const enlace = (repo) => !repo ? null : /^[\w.-]+\/[\w.-]+$/.test(repo) ? 'https://github.com/' + repo : (/^[\w.-]+\.[a-z]{2,}\//i.test(repo) ? 'https://' + repo : null);
   let data;
   try {
@@ -119,15 +132,24 @@
       const url = enlace(b.repo);
       const nombre = esc(limpio(b.name) || limpio(b.repo) || '?');
       const placas = Object.keys(b.byVendor || {}).filter((v) => b.byVendor[v].reports > 0).join(' · ');
+      const repoTxt = esc(limpio(b.repo || ''));
+      const dueno = esGithub(b.repo) ? b.repo.split('/')[0] : '';
+      const av = `<span class="rk-av ini">${nombre.slice(0, 2)}${dueno ? `<img src="https://github.com/${encodeURIComponent(dueno)}.png?size=68" alt="" loading="lazy" onerror="this.remove()">` : ''}</span>`;
+      const host = url ? url.split('/')[2].replace(/^www\./, '') : '';
+      const gh = url ? `<a class="rk-gh" href="${esc(url)}" target="_blank" rel="noopener nofollow">${host === 'github.com' ? GH + 'GitHub' : CODE + esc(host.split('.').slice(-2).join('.'))}</a>`
+        : '<span class="rk-gh no">Sin repo público</span>';
       const puntos = Math.round(lab.score * 10) / 10;
       return `<li class="rk-fila${pos <= 3 ? ' top' : ''}">
         <div class="rk-pos">${pos}</div>
-        <div class="rk-nom-c"><div class="rk-nom">${url ? `<a href="${esc(url)}" rel="noopener">${nombre}</a>` : nombre}</div>
-          <div class="rk-sub">${esc(placas)}${b.testers ? ` · ${b.testers.toLocaleString('es-AR')} pruebas` : ''}</div></div>
+        <div class="rk-nom-c"><div class="rk-quien">${av}<div style="min-width:0">
+          <div class="rk-nom">${url ? `<a href="${esc(url)}" target="_blank" rel="noopener nofollow">${nombre}</a>` : nombre}</div>
+          ${repoTxt ? `<div class="rk-repo">${repoTxt}</div>` : ''}
+          <div class="rk-sub">${esc(placas)}${b.testers ? ` · ${b.testers.toLocaleString('es-AR')} pruebas` : ''}</div></div></div></div>
         <div class="rk-bar-c"><div class="rk-barra"><i style="width:${Math.max(0, Math.min(100, lab.score))}%"></i></div><div class="rk-puntos">${puntos} / 100</div></div>
         <div class="rk-dato rk-fps">${fps ? (Math.round(fps * 10) / 10) : '—'}<small>FPS</small></div>
         <div class="rk-dato rk-cr">${Number.isFinite(+b.crashesPerHour) ? (Math.round(b.crashesPerHour * 100) / 100) : '—'}<small>cierres/h</small></div>
         <div class="rk-estado ${cls}">${est}</div>
+        <div class="rk-gh-c">${gh}</div>
       </li>`;
     }).join('') || '<li class="rk-aviso">No hay emuladores con pruebas en esas placas.</li>';
   };
