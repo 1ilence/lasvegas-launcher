@@ -1188,6 +1188,10 @@ Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu pro
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.4.7'; fecha = '12/12/2026'; cambios = @(
+    (T 'Diseño nuevo: tarjetas de vidrio, barra lateral con más aire, el botón de Patreon como el de la página y animaciones suaves al pasar el mouse.'),
+    (T 'Estrellas que brillan y parpadean, chispas en la portada y una estrella fugaz de vez en cuando (solo con Las Vegas al frente).'),
+    (T 'Mucho más fluido: cambiar de pestaña ya no se traba ni carga por partes.')) }
   @{ v = 'v1.4.6'; fecha = '12/12/2026'; cambios = @(
     (T 'Al actualizar un emulador, la etiqueta de versión de la portada ahora cambia enseguida.'),
     (T 'Mientras está abierto, Las Vegas vuelve a buscar versiones nuevas de los emuladores cada 30 minutos.')) }
