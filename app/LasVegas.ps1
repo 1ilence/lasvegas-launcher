@@ -51,7 +51,7 @@ public class ColoresNoche : ProfessionalColorTable {
 $VersionLasVegas = try { (Get-Content (Join-Path $App 'version.txt') -TotalCount 1).Trim() } catch { '1.0.0' }
 $RepoLanzador = '1ilence/lasvegas-launcher'
 $UrlVersionSil = "https://raw.githubusercontent.com/$RepoLanzador/master/app/version.txt"
-$WebLasVegas = 'https://1ilence.github.io/server-rp'
+$WebLasVegas = 'https://1ilence.github.io/lasvegas-launcher'
 $DiscordLasVegas = 'https://discord.gg/GcxA5tbbwY'
 $ServerLasVegasRP = '181.99.6.69:7788'   # el server de co-op (modo online) de Las Vegas RP
 $CfgFile = Join-Path $Datos 'lasvegas.json'

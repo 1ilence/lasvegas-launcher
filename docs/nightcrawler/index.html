@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nightcrawler · ¿qué emulador anda mejor?</title>
+  <meta name="description" content="Nightcrawler: ranking de los emuladores según las pruebas de la comunidad, en vivo.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23120b26'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23965cff' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='4' fill='none' stroke='%23b98bff' stroke-width='2'/%3E%3Cpath d='M16 16 L25 9' stroke='%23e9dfff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+  <style>
+    :root { --fondo:#0a0816; --fondo2:#0e0a1e; --tarjeta:#15112a; --borde:#2a2350; --borde2:#3a3068; --texto:#f2eeff; --suave:#b7aede; --tenue:#7b72a6; --violeta:#965cff; --violeta2:#b98bff; --lila:#c9a0ff; --verde:#30d99a; --ancho:1120px; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--fondo); color: var(--texto); font-family: "Inter", "Segoe UI", system-ui, sans-serif; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+    body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(900px 500px at 78% -5%, rgba(150,92,255,.14), transparent 70%); }
+    a { color: var(--violeta2); text-decoration: none; } a:hover { color: var(--lila); }
+    .barra { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; padding: 14px max(22px, calc((100% - var(--ancho)) / 2)); background: rgba(10,8,22,.72); backdrop-filter: blur(14px); border-bottom: 1px solid rgba(58,48,104,.5); }
+    .marca { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; letter-spacing: .01em; color: var(--texto); }
+    .marca b { color: var(--violeta2); }
+    .radar { width: 24px; height: 24px; border-radius: 50%; flex: none; border: 2px solid var(--violeta); position: relative; box-shadow: 0 0 12px rgba(150,92,255,.5); overflow: hidden; }
+    .radar::after { content: ""; position: absolute; inset: 0; background: conic-gradient(from 0deg, rgba(185,139,255,.85), transparent 30%); animation: barrer 3s linear infinite; }
+    @keyframes barrer { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .radar::after { animation: none; } }
+    main { max-width: var(--ancho); margin: 0 auto; padding: 0 22px 40px; }
+    section { margin-top: 56px; }
+    .titulo-sec { margin-bottom: 26px; }
+    .kicker { display: inline-block; color: var(--violeta2); font-size: 12.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; margin-bottom: 8px; }
+    h2 { font-size: clamp(24px, 3.4vw, 34px); margin: 0; line-height: 1.12; letter-spacing: -.01em; }
+    footer { border-top: 1px solid var(--borde); color: var(--tenue); font-size: 13px; padding: 26px 22px; text-align: center; max-width: var(--ancho); margin: 40px auto 0; }
+    .rk-meta { color: var(--tenue); font-size: 13.5px; margin: -12px 0 22px; }
+    .rk-filtros { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+    .rk-filtros button { font: inherit; font-size: 13.5px; color: var(--suave); background: rgba(150,92,255,.08); border: 1px solid var(--borde2); border-radius: 9px; padding: 6px 14px; cursor: pointer; }
+    .rk-filtros button.on { color: var(--texto); background: rgba(150,92,255,.26); border-color: var(--violeta); }
+    .rk-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+    .rk-fila { display: grid; grid-template-columns: 44px minmax(0, 1.6fr) minmax(0, 2fr) 92px 92px 108px; gap: 14px; align-items: center;
+      background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 14px; padding: 14px 18px; }
+    .rk-fila.top { border-color: rgba(150,92,255,.55); box-shadow: 0 0 24px rgba(150,92,255,.15); }
+    .rk-pos { font-size: 20px; font-weight: 800; color: var(--violeta2); text-align: center; }
+    .rk-nom { font-weight: 700; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rk-nom a { color: var(--texto); } .rk-nom a:hover { color: var(--lila); }
+    .rk-sub { color: var(--tenue); font-size: 12.5px; }
+    .rk-barra { height: 9px; border-radius: 6px; background: var(--fondo2); border: 1px solid var(--borde); overflow: hidden; }
+    .rk-barra i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #7b3dff, var(--violeta2)); }
+    .rk-puntos { font-size: 12.5px; color: var(--suave); margin-top: 4px; }
+    .rk-dato { text-align: right; font-weight: 700; } .rk-dato small { display: block; font-weight: 500; color: var(--tenue); font-size: 12px; }
+    .rk-estado { font-size: 12.5px; font-weight: 600; padding: 4px 10px; border-radius: 8px; text-align: center; background: rgba(48,217,154,.12); color: var(--verde); }
+    .rk-estado.medio { background: rgba(255,180,60,.12); color: #ffbd5c; }
+    .rk-estado.bajo { background: rgba(150,92,255,.12); color: var(--suave); }
+    .rk-cab { display: grid; grid-template-columns: 44px minmax(0, 1.6fr) minmax(0, 2fr) 92px 92px 108px; gap: 14px; padding: 0 18px 4px; color: var(--tenue); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+    .rk-cab span:nth-child(n+4) { text-align: right; } .rk-cab span:last-child { text-align: center; }
+    .rk-aviso { color: var(--suave); background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 14px; padding: 18px; }
+    .rk-fuente { color: var(--tenue); font-size: 13px; margin-top: 22px; }
+    @media (max-width: 760px) {
+      .rk-cab { display: none; }
+      .rk-fila { grid-template-columns: 34px 1fr auto; grid-template-areas: "pos nom est" "pos bar bar" "pos fps cr"; row-gap: 8px; }
+      .rk-pos { grid-area: pos; } .rk-nom-c { grid-area: nom; min-width: 0; } .rk-bar-c { grid-area: bar; }
+      .rk-fps { grid-area: fps; text-align: left; } .rk-cr { grid-area: cr; } .rk-estado { grid-area: est; }
+    }
+  </style>
+</head>
+<body>
+
+<header class="barra">
+  <a class="marca" href="./"><span class="radar"></span><span>Night<b>crawler</b></span></a>
+</header>
+
+<main>
+  <section>
+    <div class="titulo-sec"><span class="kicker">Nightcrawler · emuladores</span><h2>¿Cuál anda mejor?</h2></div>
+    <p class="rk-meta" id="rk-meta">Cargando los datos…</p>
+    <div class="rk-filtros" id="rk-filtros" hidden>
+      <button data-f="todas" class="on">Todas las placas</button>
+      <button data-f="NVIDIA">NVIDIA</button>
+      <button data-f="AMD">AMD</button>
+    </div>
+    <div class="rk-cab" id="rk-cab" hidden><span>#</span><span>Emulador</span><span>Puntaje</span><span>FPS</span><span>Cierres/h</span><span>Estado</span></div>
+    <ol class="rk-lista" id="rk-lista"></ol>
+    <p class="rk-fuente">Datos de <a href="https://portwatch-vi.xyz" rel="noopener">PortWatch</a>, a partir de los reportes de la gente que prueba cada emulador (en una PC tipo RTX 4070 + Ryzen 7 7700X). Se leen en vivo cada vez que abrís esta página: no los armamos ni los corregimos nosotros. Solo se muestran los emuladores que se están probando ahora.</p>
+  </section>
+</main>
+
+<footer>Nightcrawler es un proyecto de fans. No distribuye juegos, archivos de juegos ni emuladores: solo muestra datos públicos.</footer>
+
+<script>
+(async () => {
+  const URL = 'https://raw.githubusercontent.com/4lwayz/portwatch-vi/main/data/community.json';
+  const meta = document.getElementById('rk-meta'), lista = document.getElementById('rk-lista');
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // Sin el nombre del juego en lo que se muestra.
+  const limpio = (s) => String(s ?? '').replace(/[-_ ]?gta[-_ ]?(vi|6)\b/ig, '').replace(/\s{2,}/g, ' ').trim();
+  const ESTADOS = { playable: ['Se juega', ''], world: ['Entra al mundo', 'medio'], menu: ['Llega al menú', 'medio'], boots: ['Arranca', 'bajo'], loads: ['Abre', 'bajo'], groundwork: ['En desarrollo', 'bajo'] };
+  const enlace = (repo) => !repo ? null : /^[\w.-]+\/[\w.-]+$/.test(repo) ? 'https://github.com/' + repo : (/^[\w.-]+\.[a-z]{2,}\//i.test(repo) ? 'https://' + repo : null);
+  let data;
+  try {
+    const r = await fetch(URL, { cache: 'no-cache' });
+    if (!r.ok) throw new Error(r.status);
+    data = await r.json();
+  } catch (e) {
+    meta.textContent = '';
+    lista.innerHTML = '<li class="rk-aviso">No se pudieron leer los datos ahora. Probá de nuevo en un rato.</li>';
+    return;
+  }
+  const builds = Object.values(data.builds || {})
+    .filter((b) => b.status === 'testing' && b.lab && Number.isFinite(+b.lab.score))
+    .sort((a, b) => b.lab.score - a.lab.score);
+  const fecha = data.updated ? new Date(data.updated).toLocaleString('es-AR', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+  const t = data.totals || {};
+  meta.textContent = `${builds.length} emuladores en prueba · ${(t.testers || 0).toLocaleString('es-AR')} personas probando · actualizado ${fecha}`;
+  document.getElementById('rk-filtros').hidden = false; document.getElementById('rk-cab').hidden = false;
+
+  const pintar = (filtro) => {
+    let pos = 0;
+    lista.innerHTML = builds.filter((b) => filtro === 'todas' || (b.byVendor && b.byVendor[filtro] && b.byVendor[filtro].reports > 0)).map((b) => {
+      pos++;
+      const g = b.gta || {}, lab = b.lab || {};
+      const [est, cls] = ESTADOS[lab.reached] || ['—', 'bajo'];
+      const fps = filtro !== 'todas' && b.byVendor?.[filtro]?.fps ? b.byVendor[filtro].fps : g.fps;
+      const url = enlace(b.repo);
+      const nombre = esc(limpio(b.name) || limpio(b.repo) || '?');
+      const placas = Object.keys(b.byVendor || {}).filter((v) => b.byVendor[v].reports > 0).join(' · ');
+      const puntos = Math.round(lab.score * 10) / 10;
+      return `<li class="rk-fila${pos <= 3 ? ' top' : ''}">
+        <div class="rk-pos">${pos}</div>
+        <div class="rk-nom-c"><div class="rk-nom">${url ? `<a href="${esc(url)}" rel="noopener">${nombre}</a>` : nombre}</div>
+          <div class="rk-sub">${esc(placas)}${b.testers ? ` · ${b.testers.toLocaleString('es-AR')} pruebas` : ''}</div></div>
+        <div class="rk-bar-c"><div class="rk-barra"><i style="width:${Math.max(0, Math.min(100, lab.score))}%"></i></div><div class="rk-puntos">${puntos} / 100</div></div>
+        <div class="rk-dato rk-fps">${fps ? (Math.round(fps * 10) / 10) : '—'}<small>FPS</small></div>
+        <div class="rk-dato rk-cr">${Number.isFinite(+b.crashesPerHour) ? (Math.round(b.crashesPerHour * 100) / 100) : '—'}<small>cierres/h</small></div>
+        <div class="rk-estado ${cls}">${est}</div>
+      </li>`;
+    }).join('') || '<li class="rk-aviso">No hay emuladores con pruebas en esas placas.</li>';
+  };
+  pintar('todas');
+  document.querySelectorAll('#rk-filtros button').forEach((btn) => btn.addEventListener('click', () => {
+    document.querySelectorAll('#rk-filtros button').forEach((x) => x.classList.toggle('on', x === btn));
+    pintar(btn.dataset.f);
+  }));
+})();
+</script>
+</body>
+</html>
