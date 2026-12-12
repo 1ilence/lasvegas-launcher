@@ -13,6 +13,7 @@
 #   Inicio:     el emulador recomendado (jugar, opciones, actualizar) y las teclas.
 #   Instalar:   el emulador, la carpeta del juego y la memoria de shaders de NVIDIA.
 #   Ajustes:    carpeta del juego, ventana, carpetas, tu PC y "Acerca de".
+#   Mods:       mods para el emulador elegido y copias automáticas de partidas (app\mods.ps1).
 #   Preguntas:  preguntas frecuentes (app\faq.txt).
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
@@ -61,8 +62,8 @@ $Instalador = Join-Path $App 'instalar.ps1'
 # juego: carpeta del juego · debug: consola con el registro · pantallaCompleta: sin bordes al abrir.
 # emu: el emulador elegido (larpcity, larpamd o bogdy).
 # idioma: en (por defecto) o es; lo lee emulador.ps1 ($Idioma) al cargar.
-$cfg = @{ juego = ''; debug = $false; pantallaCompleta = $true; emu = 'larpcity'; idioma = $Idioma }
-if (Test-Path $CfgFile) { try { $j = Get-Content $CfgFile -Raw | ConvertFrom-Json; foreach ($k in 'juego', 'debug', 'pantallaCompleta', 'emu', 'idioma') { if ($null -ne $j.$k) { $cfg[$k] = $j.$k } } } catch {} }
+$cfg = @{ juego = ''; debug = $false; pantallaCompleta = $true; emu = 'larpcity'; idioma = $Idioma; copias = $true }
+if (Test-Path $CfgFile) { try { $j = Get-Content $CfgFile -Raw | ConvertFrom-Json; foreach ($k in 'juego', 'debug', 'pantallaCompleta', 'emu', 'idioma', 'copias') { if ($null -ne $j.$k) { $cfg[$k] = $j.$k } } } catch {} }
 if (-not $Emuladores.Contains([string]$cfg.emu)) { $cfg.emu = 'larpcity' }
 # versiones.<id>: la versión elegida a mano en ⋯ → Versión (como el launcher clásico). Si no está, siempre la última.
 $cfg.versiones = @{}
@@ -146,7 +147,7 @@ function F($size, $estilo = 'texto') {
 function Icono($cod, $alt) { if ($FamIconos) { [string][char]$cod } else { $alt } }
 $IcBuscar = Icono 0xE72C '⟳'; $IcAjustes = Icono 0xE713 '⚙'; $IcMas = Icono 0xE712 '⋯'; $IcInicio = Icono 0xE80F '⌂'
 $IcTransferir = Icono 0xE8AB '⇄'; $IcCarpeta = Icono 0xE8B7 '▣'; $IcReparar = Icono 0xE90F '⚒'; $IcBajar = Icono 0xE896 '⬇'; $IcAyuda = Icono 0xE897 '?'
-$IcOnline = Icono 0xE774 '🌐'
+$IcOnline = Icono 0xE774 '🌐'; $IcMods = Icono 0xEA86 '✦'
 function RutaRedonda([System.Drawing.RectangleF]$r, [float]$rad) {
   $p = New-Object System.Drawing.Drawing2D.GraphicsPath; $d = $rad * 2
   $p.AddArc($r.X, $r.Y, $d, $d, 180, 90); $p.AddArc($r.Right - $d, $r.Y, $d, $d, 270, 90)
@@ -317,7 +318,7 @@ $f.Add_Paint({
   $g.DrawString('Las Vegas', (F 14 'titulo'), (Pinc $Texto), 62, 17)
   $g.DrawString(((T "por 1lence  ·  v{0}") -f $VersionLasVegas), (F 9), (Pinc $Lila), 64, 42)
   $g.DrawLine((New-Object System.Drawing.Pen($Borde, 1)), 20, 520, ($LAT - 20), 520)
-  $tit = @{ inicio = ''; instalar = (T 'Instalar'); ajustes = (T 'Ajustes'); preguntas = (T 'Preguntas frecuentes') }[$script:vista]
+  $tit = @{ inicio = ''; instalar = (T 'Instalar'); ajustes = (T 'Ajustes'); mods = (T 'Mods'); preguntas = (T 'Preguntas frecuentes') }[$script:vista]
   $g.DrawString($tit, (F 20 'titulo'), (Pinc $Texto), ($X0 - 3), 42)
   if ($script:vista -eq 'inicio') {
     $R = $RectPortada; $hp = RutaRedonda $R 18
@@ -380,7 +381,7 @@ $f.Add_Paint({
 })
 
 # ---------- controles ----------
-$grupo = @{ inicio = New-Object System.Collections.ArrayList; instalar = New-Object System.Collections.ArrayList; ajustes = New-Object System.Collections.ArrayList; preguntas = New-Object System.Collections.ArrayList }
+$grupo = @{ inicio = New-Object System.Collections.ArrayList; instalar = New-Object System.Collections.ArrayList; ajustes = New-Object System.Collections.ArrayList; mods = New-Object System.Collections.ArrayList; preguntas = New-Object System.Collections.ArrayList }
 $tip = New-Object System.Windows.Forms.ToolTip
 function Agregar($ctrl, $vista, $padre = $null) { if ($padre) { $padre.Controls.Add($ctrl) } else { $f.Controls.Add($ctrl) }; if ($vista) { [void]$grupo[$vista].Add($ctrl) }; $ctrl }
 function Etiqueta($t, $x, $y, $w, $h, $font, $color, $vista, $fondo = $Tarjeta, $padre = $null) {
@@ -529,9 +530,10 @@ function Nav($id, $texto, $icono, $y, $apagado = $false) {
 Nav 'inicio' (T 'Inicio') $IcInicio 100
 Nav 'instalar' (T 'Instalar') $IcBajar 146
 Nav 'ajustes' (T 'Ajustes') $IcAjustes 192
-Nav 'preguntas' (T 'Preguntas') $IcAyuda 238
+Nav 'mods' (T 'Mods') $IcMods 238
+Nav 'preguntas' (T 'Preguntas') $IcAyuda 284
 # El online de Las Vegas RP: todavía no está, se muestra apagado para ir avisando.
-Nav 'online' 'Online' $IcOnline 284 $true
+Nav 'online' 'Online' $IcOnline 330 $true
 # Apoyo y redes de 1lence (barra lateral, siempre a la vista).
 $Patreon = 'https://www.patreon.com/c/ilence'
 $Redes = [ordered]@{
@@ -540,14 +542,14 @@ $Redes = [ordered]@{
   discord = @{ nombre = 'Discord'; url = $DiscordLasVegas; color = (C 88 101 242) }
   kick    = @{ nombre = 'Kick'; url = 'https://kick.com/1lence'; color = (C 83 252 24) }
 }
-$btnPatreon = Boton (T '♥  Apoyame en Patreon') 14 338 192 38 (C 255 66 77) { Start-Process $Patreon } $null 'lleno' (C 17 12 36) (F 9.5 'fuerte')
+$btnPatreon = Boton (T '♥  Apoyame en Patreon') 14 384 192 38 (C 255 66 77) { Start-Process $Patreon } $null 'lleno' (C 17 12 36) (F 9.5 'fuerte')
 $tip.SetToolTip($btnPatreon, (T 'Donar a 1lence en Patreon'))
-Etiqueta (T 'MIS REDES') 24 390 180 16 (F 7.5 'fuerte') $Tenue $null (C 17 12 36) | Out-Null
+Etiqueta (T 'MIS REDES') 24 436 180 16 (F 7.5 'fuerte') $Tenue $null (C 17 12 36) | Out-Null
 # Cada red: un círculo con su color y su ícono dibujado.
 function Boton-Red($id, $x) {
   $r = $Redes[$id]
   $b = New-Object System.Windows.Forms.Panel
-  $b.Location = Punto $x 408; $b.Size = Tam 40 40; $b.BackColor = (C 17 12 36); $b.Cursor = 'Hand'; DobleBuffer $b
+  $b.Location = Punto $x 454; $b.Size = Tam 40 40; $b.BackColor = (C 17 12 36); $b.Cursor = 'Hand'; DobleBuffer $b
   $b.Tag = @{ id = $id; hover = $false }
   $b.Add_Paint({
     param($s, $e); $g = $e.Graphics; Suavizar $g; $st = $s.Tag; $rd = $Redes[$st.id]
@@ -1125,6 +1127,9 @@ function Cargar-Faq {
   $rtbFaq.SelectionStart = 0; $rtbFaq.ScrollToCaret()
 }
 
+# ---------- vista: Mods ----------
+. (Join-Path $PSScriptRoot 'mods.ps1')
+
 # ---------- lógica ----------
 $timerAviso = New-Object System.Windows.Forms.Timer; $timerAviso.Interval = 4500
 $timerAviso.Add_Tick({ $lblAviso.Text = ''; $lblAviso.Visible = $false; $timerAviso.Stop() })
@@ -1141,6 +1146,7 @@ function Mostrar($v) {
   $f.Invalidate(); Refrescar
   if ($v -in 'ajustes', 'instalar') { Leer-Heap }
   if ($v -eq 'preguntas') { Cargar-Faq }
+  if ($v -eq 'mods') { Refrescar-Mods }
 }
 
 # Memoria de shaders de NVIDIA: "larp.exe nv-profile" la lee sin permisos; "--mb N" la pone como administrador.
@@ -1378,6 +1384,7 @@ function Abrir-Emulador([switch]$Precarga) {
   $tmp = Join-Path $Datos 'tmp'; New-Item -ItemType Directory -Force $tmp | Out-Null
   $ps = Join-Path $tmp 'abrir.ps1'
   [IO.File]::WriteAllText($ps, ($lineas -join "`r`n"), (New-Object System.Text.UTF8Encoding $true))
+  if (-not $Precarga) { Copia-Auto-Partidas $em.id }
   $antes = @(Get-Process -Name $em.proceso -ErrorAction SilentlyContinue | ForEach-Object Id)
   Start-Process powershell -WindowStyle $(if ($verConsola) { 'Normal' } else { 'Hidden' }) -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $ps + '"'))
   $proc = $null
