@@ -1333,6 +1333,8 @@ function Poner-Config-Ilen($id = 'larpcity') {
   New-Item -ItemType Directory -Force (Split-Path $dst) | Out-Null
   if (Test-Path $dst) { Copy-Item $dst (Join-Path (Split-Path $dst) 'settings.antes-de-ilen.ini') -Force }
   Copy-Item $src $dst -Force
+  # La consola no está en el settings.ini (es una opción de arranque): la config de ilen va en Series S.
+  $el = Leer-Arranque $id; $el['console'] = 'series-s'; Guardar-Arranque $id $el
   Avisar ((T "Configuración de ilen puesta en {0}. Si el juego está abierto, cerralo y abrilo.") -f $($em.nombre)) $Verde
   $true
 }
@@ -1927,6 +1929,8 @@ function Ventana-Opciones {
       foreach ($o in $script:op.f10) { $x = $el[$o.id]; $v[$o.id] = if ($null -ne $x -and @($o.v.Keys) -contains $x) { $x } else { 'default' } }
       & $script:opPoner $script:op.cbsF $v
       $script:op.antesF = $v
+      # y la consola en Series S también en la lista de arranque (si no, "Guardar" la volvía a la de antes)
+      & $script:opPoner $script:op.cbsA @{ console = 'series-s' }
       $this.Tag.t = (T '✓ Config aplicada'); $this.Tag.color = $Verde; $this.Invalidate()
     })
   }
