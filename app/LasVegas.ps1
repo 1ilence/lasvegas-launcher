@@ -426,6 +426,13 @@ function Boton($t, $x, $y, $w, $h, $color, $accion, $vista, $estilo = 'lleno', $
       $g.FillPath((Pinc (C 150 92 255 $(if ($st.abajo) { 140 } elseif ($st.hover) { 115 } else { [int](56 + 64 * $lat) }))), $p)
       $g.DrawPath((New-Object System.Drawing.Pen((C 200 165 255 $(if ($st.hover) { 255 } else { [int](150 + 105 * $lat) })), 1.4)), $p)
       $tc = $Blanco; $gdi = $false
+      if ($st.icono) {
+        $g.TextRenderingHint = 'AntiAliasGridFit'
+        $g.DrawString($st.icono, (F 12 'icono'), (Pinc $Estrella), (Rect 8 0 24 $s.Height), (Centrado))
+        $fmt = New-Object System.Drawing.StringFormat; $fmt.LineAlignment = 'Center'
+        $g.DrawString($st.texto, $st.font, (Pinc $tc), (Rect 32 0 ($s.Width - 36) $s.Height), $fmt)
+        return
+      }
     } else {
       # 'fantasma': botón con relleno visible y borde claro (que se note que es un botón, no texto).
       $c = if ($st.abajo) { Mezclar $Hover -10 } elseif ($st.hover) { Mezclar $Hover 18 } else { $Hover }
@@ -615,8 +622,8 @@ $hAct  = Boton $IcBuscar ($X0 + 406) $yb 54 54 $Blanco { Boton-Actualizacion } '
 $hMas  = Boton $IcMas ($X0 + 472) $yb 54 54 $Blanco { Menu-Emulador $this } 'inicio' 'vidrio' $Nada (F 13 'icono')
 # Precargar shaders a la vista (como el Prepare Shaders de VODKA al lado de Play): una cápsula al lado de "Listo para jugar".
 # Después de instalar o actualizar el emulador late y dice "(recomendado)" hasta que la uses o juegues una vez.
-$hPre  = Boton ('⚡  ' + (T 'Precargar shaders')) ($X0 + 300) 211 170 28 $Blanco { Precargar-Shaders } 'inicio' 'capsula' $Nada (F 9 'fuerte')
-$hPre.Tag.late = $false; $hPre.Tag.fase = 0
+$hPre  = Boton (T 'Precargar shaders') ($X0 + 300) 211 170 28 $Blanco { Precargar-Shaders } 'inicio' 'capsula' $Nada (F 9 'fuerte')
+$hPre.Tag.late = $false; $hPre.Tag.fase = 0; $hPre.Tag.icono = Icono 0xE945 '⚡'   # rayo
 $tip.SetToolTip($hPre, (T 'Arma los shaders antes de jugar, así el juego no se traba armándolos'))
 $timerPre = New-Object System.Windows.Forms.Timer; $timerPre.Interval = 60
 $timerPre.Add_Tick({ if (-not ($hPre.Visible -and $hPre.Tag.late)) { $timerPre.Stop(); $hPre.Invalidate(); return }; $hPre.Tag.fase = ($hPre.Tag.fase + 1) % 40; $hPre.Invalidate() })
@@ -2086,8 +2093,8 @@ function Refrescar {
   if ($nuevaS) { Poner $btnSilAct ((T "Nueva versión · {0}") -f $($script:silNueva.tag)) $Violeta $false 'lleno' } else { Poner $btnSilAct (T 'Buscar actualización') $Texto $false 'fantasma' }
   # la cápsula de precarga: al lado del texto de estado, solo con el emulador listo para jugar
   $pend = @($cfg.precargar) -contains $em.id
-  $tPre = '⚡  ' + $(if ($pend) { (T 'Precargar shaders (recomendado)') } else { (T 'Precargar shaders') })
-  if ($hPre.Tag.texto -ne $tPre) { $hPre.Tag.texto = $tPre; $hPre.Width = [System.Windows.Forms.TextRenderer]::MeasureText($tPre, (F 9 'fuerte')).Width + 30 }
+  $tPre = if ($pend) { (T 'Precargar shaders (recomendado)') } else { (T 'Precargar shaders') }
+  if ($hPre.Tag.texto -ne $tPre) { $hPre.Tag.texto = $tPre; $hPre.Width = [System.Windows.Forms.TextRenderer]::MeasureText($tPre, (F 9 'fuerte')).Width + 48 }
   $hPre.Left = $X0 + 31 + [System.Windows.Forms.TextRenderer]::MeasureText($hLbl.Text, (F 9.5 'fuerte')).Width + 14
   $hPre.Tag.late = $pend
   $hPre.Visible = ($script:vista -eq 'inicio') -and $inst -and $ok -and [bool](Sel).precarga -and -not $nuevaE
