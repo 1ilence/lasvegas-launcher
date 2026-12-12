@@ -18,6 +18,10 @@
     .barra { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; padding: 14px max(22px, calc((100% - var(--ancho)) / 2)); background: rgba(10,8,22,.72); backdrop-filter: blur(14px); border-bottom: 1px solid rgba(58,48,104,.5); }
     .marca { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; letter-spacing: .01em; color: var(--texto); }
     .marca b { color: var(--violeta2); }
+    .en-vivo { margin-left: auto; display: inline-flex; align-items: center; gap: 9px; color: var(--suave); font-size: 13.5px; }
+    .en-vivo i { width: 9px; height: 9px; border-radius: 50%; background: var(--verde); box-shadow: 0 0 0 0 rgba(48,217,154,.6); animation: latido 2s ease-out infinite; }
+    @keyframes latido { 0% { box-shadow: 0 0 0 0 rgba(48,217,154,.55); } 70% { box-shadow: 0 0 0 9px rgba(48,217,154,0); } 100% { box-shadow: 0 0 0 0 rgba(48,217,154,0); } }
+    @media (prefers-reduced-motion: reduce) { .en-vivo i { animation: none; } }
     .radar { width: 24px; height: 24px; border-radius: 50%; flex: none; border: 2px solid var(--violeta); position: relative; box-shadow: 0 0 12px rgba(150,92,255,.5); overflow: hidden; }
     .radar::after { content: ""; position: absolute; inset: 0; background: conic-gradient(from 0deg, rgba(185,139,255,.85), transparent 30%); animation: barrer 3s linear infinite; }
     @keyframes barrer { to { transform: rotate(360deg); } }
@@ -103,6 +107,7 @@
 
 <header class="barra">
   <a class="marca" href="./"><span class="radar"></span><span>Night<b>crawler</b></span></a>
+  <span class="en-vivo"><i></i>Se actualiza cada 15 minutos</span>
 </header>
 
 <main>
@@ -167,9 +172,8 @@
   const builds = Object.values(data.builds || {})
     .filter((b) => b.status === 'testing' && b.lab && Number.isFinite(+b.lab.score))
     .sort((a, b) => b.lab.score - a.lab.score);
-  const fecha = data.updated ? new Date(data.updated).toLocaleString('es-AR', { dateStyle: 'medium', timeStyle: 'short' }) : '';
   const t = data.totals || {};
-  meta.textContent = `${builds.length} emuladores en prueba · ${(t.testers || 0).toLocaleString('es-AR')} personas probando · actualizado ${fecha}`;
+  meta.textContent = `${builds.length} emuladores en prueba · ${(t.testers || 0).toLocaleString('es-AR')} personas probando`;
   // Progreso total: el puntaje del que va primero, con los hitos de la escala de PortWatch (Se juega en 30%).
   const HITOS = [['loads', 'Abre', 6], ['boots', 'Primera imagen', 12], ['menu', 'Menú', 18], ['world', 'En el mundo', 24], ['playable', 'Se juega', 30], ['complete', 'Completo', 100]];
   const avatar = (b) => { const n = esc((limpio(b.name) || '?').slice(0, 2)); const d = esGithub(b.repo) ? b.repo.split('/')[0] : '';
