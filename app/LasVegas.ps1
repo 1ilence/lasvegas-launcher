@@ -60,7 +60,7 @@ $Instalador = Join-Path $App 'instalar.ps1'
 
 # ---------- configuración ----------
 # juego: carpeta del juego · debug: consola con el registro · pantallaCompleta: sin bordes al abrir.
-# emu: el emulador elegido (larpcity, larpamd o bogdy).
+# emu: el emulador elegido (vodka, larpcity, minixs o larpamd).
 # idioma: en (por defecto) o es; lo lee emulador.ps1 ($Idioma) al cargar.
 $cfg = @{ juego = ''; debug = $false; pantallaCompleta = $true; emu = 'larpcity'; idioma = $Idioma; copias = $true }
 if (Test-Path $CfgFile) { try { $j = Get-Content $CfgFile -Raw | ConvertFrom-Json; foreach ($k in 'juego', 'debug', 'pantallaCompleta', 'emu', 'idioma', 'copias') { if ($null -ne $j.$k) { $cfg[$k] = $j.$k } } } catch {} }
@@ -299,8 +299,8 @@ $f.Add_MouseDown({ if ($_.Button -eq 'Left' -and ($_.Y -lt 44 -or ($_.X -lt $LAT
 
 $script:vista = 'inicio'
 $RectPortada = Rect $X0 52 $ANCHO 300
-# Las 5 tarjetas van en 2 filas (3 + 2) y las teclas ocupan el lugar que queda al lado de las 2 de abajo.
-$RectTeclas = Rect ($X0 + 536) 516 256 138
+# Con cuatro emuladores, el cuarto queda solo abajo: el cuadro de teclas ocupa los dos lugares de al lado.
+$RectTeclas = Rect ($X0 + 268) 516 524 138
 $tarjetas = @{
   inicio    = @($RectTeclas)
   instalar  = @((Rect $X0 96 $ANCHO 240))
@@ -367,7 +367,8 @@ $f.Add_Paint({
     $fk = F 8 'fuerte'
     $anchoK = 34; foreach ($tk in $teclas) { $anchoK = [Math]::Max($anchoK, $g.MeasureString($tk[0], $fk).Width + 12) }
     for ($k = 0; $k -lt $teclas.Count; $k++) {
-      $x = $T.X + 14; $y = $T.Y + 34 + $k * 20
+      # en dos columnas: las primeras tres a la izquierda y el resto a la derecha
+      $x = $T.X + 14 + [Math]::Floor($k / 3) * 262; $y = $T.Y + 40 + ($k % 3) * 28
       $kp = RutaRedonda (Rect $x $y $anchoK 17) 5
       $g.FillPath((Pinc $Hover), $kp); $g.DrawPath((New-Object System.Drawing.Pen($Borde, 1)), $kp)
       $g.DrawString($teclas[$k][0], $fk, (Pinc $Lila), (Rect $x $y $anchoK 17), (Centrado))
@@ -1326,11 +1327,66 @@ function Cambiar-Debug {
 function Precargar-Shaders {
   if (-not (Tiene-Juego)) { Elegir-Juego; return }
   $txt = switch ((Sel).precarga) {
+    'prepare-shaders' { (T "Arma los shaders y pipelines del juego sin abrirlo, igual que el botón Prepare Shaders del launcher de VODKA. La próxima vez que juegues no los arma y no se traba.`n`nTarda varios minutos y usa toda la PC. Si lo cortás, la próxima sigue desde donde quedó.`n`n¿Empiezo?") }
     'prepare-ps1' { (T "Arma, sin abrir el juego, los shaders y pipelines que el juego usó en partidas anteriores, así el próximo arranque no los arma.`n`nHace falta haber jugado al menos una vez.`n`n¿Empiezo?") }
     default { (T "Arma los shaders y pipelines que el juego usó en partidas anteriores y los deja guardados, así el próximo arranque no los arma.`n`nSe abre el juego, arma todo y se cierra solo. Hace falta haber jugado al menos una vez.`n`n¿Empiezo?") }
   }
   $r = [System.Windows.Forms.MessageBox]::Show($txt, 'Las Vegas', 'YesNo')
   if ($r -eq 'Yes') { Abrir-Emulador -Precarga }
+}
+# VODKA → Precargar shaders: barra con el progreso que imprime "vodka.exe prepare-shaders" (PROGRESS n/total) y su
+# resumen final ("prepared n/total shaders ..."). Se lee el registro de a pedazos (lo nuevo desde la última vez).
+function Ventana-Shaders($em, $proc, $log) {
+  $d = New-Object System.Windows.Forms.Form
+  $d.Text = ((T "Precargar shaders · {0}") -f $($em.nombre))
+  $d.StartPosition = 'CenterParent'; $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false; $d.ShowInTaskbar = $false
+  $d.AutoScaleMode = 'None'; $d.BackColor = $Fondo; $d.ForeColor = $Texto; $d.Font = F 9.5; $d.ClientSize = Tam 480 176
+  try { $d.Icon = $f.Icon } catch {}
+  $d.Add_HandleCreated({ $v = 1; [Win.Api]::DwmSetWindowAttribute($this.Handle, 20, [ref]$v, 4) | Out-Null })
+  $t = New-Object System.Windows.Forms.Label; $t.Text = (T 'Preparando shaders y pipelines…'); $t.Location = Punto 22 18; $t.Size = Tam 436 26; $t.Font = F 12 'titulo'; $t.BackColor = $Fondo; $t.ForeColor = $Texto; $d.Controls.Add($t)
+  $barra = New-Object System.Windows.Forms.Panel; $barra.Location = Punto 22 56; $barra.Size = Tam 436 12; $barra.BackColor = $Fondo; DobleBuffer $barra
+  $barra.Tag = @{ hecho = 0; total = 0 }
+  $barra.Add_Paint({ param($s, $e); $g = $e.Graphics; Suavizar $g; $st = $s.Tag
+    $g.FillPath((Pinc $Tarjeta), (RutaRedonda (Rect 0 0 $s.Width $s.Height) 6))
+    if ($st.total -gt 0 -and $st.hecho -gt 0) { $w = [Math]::Max(12, $s.Width * [Math]::Min(1, $st.hecho / $st.total)); $g.FillPath((Pinc $Violeta), (RutaRedonda (Rect 0 0 $w $s.Height) 6)) } })
+  $d.Controls.Add($barra)
+  $e = New-Object System.Windows.Forms.Label; $e.Text = (T 'Arrancando…'); $e.Location = Punto 22 78; $e.Size = Tam 436 40; $e.Font = F 9; $e.BackColor = $Fondo; $e.ForeColor = $Suave; $d.Controls.Add($e)
+  $b = New-Object System.Windows.Forms.Button; $b.Text = (T 'Cancelar'); $b.Location = Punto 338 126; $b.Size = Tam 120 34; $b.FlatStyle = 'Flat'; $b.FlatAppearance.BorderColor = $Borde; $b.BackColor = $Tarjeta; $b.ForeColor = $Texto; $b.Font = F 9.5 'fuerte'; $b.Cursor = 'Hand'; $d.Controls.Add($b)
+  $script:shd = @{ d = $d; proc = $proc; log = $log; pos = 0L; resto = ''; hecho = 0; total = 0; resumen = ''; fin = $false; cancelado = $false; titulo = $t; estado = $e; barra = $barra; boton = $b; inicio = Get-Date }
+  $b.Add_Click({ if ($script:shd.fin) { $script:shd.d.Close() } else { $script:shd.cancelado = $true; try { Stop-Process -Id $script:shd.proc.Id -Force -ErrorAction Stop } catch {} } })
+  $tm = New-Object System.Windows.Forms.Timer; $tm.Interval = 500
+  $tm.Add_Tick({
+    $x = $script:shd
+    try {
+      if (Test-Path -LiteralPath $x.log) {
+        $fs = [IO.File]::Open($x.log, 'Open', 'Read', 'ReadWrite, Delete')
+        try { if ($fs.Length -gt $x.pos) { [void]$fs.Seek($x.pos, 'Begin'); $buf = New-Object byte[] ($fs.Length - $x.pos); $n = $fs.Read($buf, 0, $buf.Length); $x.pos += $n; $x.resto += [Text.Encoding]::UTF8.GetString($buf, 0, $n) } } finally { $fs.Dispose() }
+        $ls = $x.resto -split "`r?`n"; $x.resto = $ls[-1]
+        foreach ($l in @(if ($ls.Count -gt 1) { $ls[0..($ls.Count - 2)] })) {
+          if ($l -match 'PROGRESS (\d+)/(\d+)') { $x.hecho = [int]$Matches[1]; $x.total = [int]$Matches[2] }
+          elseif ($l -match '^\s*prepared\s+(.+)$') { $x.resumen = $Matches[1].Trim() }
+        }
+      }
+    } catch {}
+    $x.barra.Tag.hecho = $x.hecho; $x.barra.Tag.total = $x.total; $x.barra.Invalidate()
+    $termino = $true; try { $x.proc.Refresh(); $termino = $x.proc.HasExited } catch {}
+    if (-not $termino) {
+      if ($x.total -gt 0) {
+        $pct = [int](100 * $x.hecho / $x.total); $seg = ((Get-Date) - $x.inicio).TotalSeconds
+        $falta = if ($x.hecho -gt 20 -and $x.hecho -lt $x.total) { [TimeSpan]::FromSeconds($seg / $x.hecho * ($x.total - $x.hecho)) } else { $null }
+        $x.estado.Text = ((T "{0} de {1} shaders · {2}%") -f $($x.hecho.ToString('N0')), $($x.total.ToString('N0')), $pct) + $(if ($falta) { ' · ' + ((T "faltan unos {0} min") -f [Math]::Max(1, [int][Math]::Ceiling($falta.TotalMinutes))) } else { '' })
+      } else { $x.estado.Text = (T 'Buscando los shaders del juego…') }
+      return
+    }
+    $this.Stop(); $x.fin = $true; $x.boton.Text = (T 'Cerrar')
+    if ($x.cancelado) { $x.titulo.Text = (T 'Precarga cortada'); $x.estado.Text = (T 'Lo que ya estaba armado queda guardado: la próxima vez sigue desde ahí.'); $x.estado.ForeColor = $Naranja }
+    elseif ($x.resumen) { $x.titulo.Text = (T '✓ Shaders listos'); $x.estado.Text = ((T "Preparados {0}. La próxima vez que juegues no se arman de nuevo.") -f $x.resumen); $x.estado.ForeColor = $Verde; $x.barra.Tag.hecho = 1; $x.barra.Tag.total = 1; $x.barra.Invalidate() }
+    else { $x.titulo.Text = (T 'La precarga se cortó'); $x.estado.Text = (T 'Volvé a correrla: lo armado queda guardado y sigue desde ahí. Si se corta siempre, mirá el registro (menú ⋯ → Ver registros).'); $x.estado.ForeColor = $Naranja }
+  })
+  $d.Add_FormClosing({ param($s, $ev) if (-not $script:shd.fin) { $r = [System.Windows.Forms.MessageBox]::Show((T "¿Corto la precarga? Lo que ya está armado queda guardado."), 'Las Vegas', 'YesNo'); if ($r -eq 'Yes') { try { Stop-Process -Id $script:shd.proc.Id -Force } catch {} } else { $ev.Cancel = $true } } })
+  $d.Add_Shown({ $tm.Start() })
+  [void]$d.ShowDialog($f)
+  $tm.Stop(); $tm.Dispose()
 }
 # Jugar: instala, pide la carpeta del juego o abre el emulador, según haga falta.
 function Accion-Principal {
@@ -1346,7 +1402,8 @@ function Accion-Principal {
 # Lo que muestra se guarda siempre en su carpeta logs (lasvegas-*.log, los últimos 15). Con Debug se ve la consola.
 # Con -Precarga: en vez de jugar, la precarga del emulador con los mismos ajustes y la misma caché con que se juega:
 #   LarpCity y MiniXS: el mismo arranque con LARP_PRELOAD=1 (arma todo y se cierra solo).
-#   VIctory Bogdy: su scripts\PREPARE_AMD.ps1. VODKA no tiene: arma sus pipelines en el menú al abrir el juego.
+#   VODKA: "vodka.exe prepare-shaders <juego> --pipelines", como su launcher (sin abrir el juego), con la misma caché
+#   y la misma carpeta shader-replace con que se juega; el progreso (sus líneas PROGRESS n/total) se ve en el launcher.
 # VODKA va siempre con tope de memoria (tope-memoria.ps1): armando pipelines llena la RAM (su error #244) y sin tope cuelga la PC.
 function Abrir-Emulador([switch]$Precarga) {
   $em = Sel
@@ -1356,10 +1413,17 @@ function Abrir-Emulador([switch]$Precarga) {
     switch ($em.precarga) {
       'preload' { $cm.ajustes['LARP_PRELOAD'] = '1'; $cm.ajustes.Remove('LARP_LAZY_PIPELINES') }
       'prepare-ps1' { $cm.script = Join-Path $em.dir 'scripts\PREPARE_AMD.ps1'; $cm.parametros = @('-CacheDirectory', (Join-Path $em.dir 'cache'), '-DataDirectory', $em.datos, '-LogDirectory', $em.logs) }
+      'prepare-shaders' {
+        $a = [ordered]@{}; foreach ($k in 'LARP_GAME_DIR', 'LARP_CACHE_DIR', 'LARP_DATA_DIR', 'LARP_SHADER_REPLACE') { if ($cm.ajustes.Contains($k)) { $a[$k] = $cm.ajustes[$k] } }
+        if (-not $a.Contains('LARP_SHADER_REPLACE')) { $sr = Join-Path $em.dir 'shader-replace'; if (Test-Path $sr) { $a['LARP_SHADER_REPLACE'] = $sr } }
+        $a['LARP_LOG'] = 'info'; $a['NO_COLOR'] = '1'
+        $cm.ajustes = $a; $cm.argumentos = @('prepare-shaders', ('"' + $cfg.juego + '"'), '--pipelines')
+      }
     }
   }
   $conTope = ($em.id -eq 'vodka')
-  $verConsola = $cfg.debug -or $Precarga
+  $conBarra = $Precarga -and $em.precarga -eq 'prepare-shaders'   # VODKA: el progreso va en el launcher, sin consola
+  $verConsola = ($cfg.debug -or $Precarga) -and -not $conBarra
   $dl = $em.logs; New-Item -ItemType Directory -Force $dl | Out-Null
   Get-ChildItem $dl -Filter 'lasvegas-*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -Skip 14 | Remove-Item -Force -ErrorAction SilentlyContinue
   $log = Join-Path $dl ('lasvegas-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
@@ -1383,7 +1447,8 @@ function Abrir-Emulador([switch]$Precarga) {
     $lineas += '$c = $LASTEXITCODE'
   }
   $lineas += "Add-Content -LiteralPath $(& $q $log) -Value ('--- terminó con código {0} (0x{0:X8})' -f `$c) -Encoding UTF8"
-  if ($Precarga) { $lineas += "Write-Host ''; Write-Host $(& $q (T 'Precarga terminada. Si se cortó antes de tiempo, volvé a correrla: sigue desde donde quedó.')) -ForegroundColor Yellow; Read-Host $(& $q (T 'Enter para cerrar'))" }
+  if ($conBarra) { }
+  elseif ($Precarga) { $lineas += "Write-Host ''; Write-Host $(& $q (T 'Precarga terminada. Si se cortó antes de tiempo, volvé a correrla: sigue desde donde quedó.')) -ForegroundColor Yellow; Read-Host $(& $q (T 'Enter para cerrar'))" }
   elseif ($cfg.debug) { $lineas += "Write-Host ''; Write-Host ('Terminó con código {0} (0x{0:X8}). El registro quedó guardado.' -f `$c) -ForegroundColor Yellow; Read-Host 'Enter para cerrar'" }
   $tmp = Join-Path $Datos 'tmp'; New-Item -ItemType Directory -Force $tmp | Out-Null
   $ps = Join-Path $tmp 'abrir.ps1'
@@ -1393,6 +1458,7 @@ function Abrir-Emulador([switch]$Precarga) {
   Start-Process powershell -WindowStyle $(if ($verConsola) { 'Normal' } else { 'Hidden' }) -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $ps + '"'))
   $proc = $null
   for ($k = 0; $k -lt 150 -and -not $proc; $k++) { Start-Sleep -Milliseconds 100; [System.Windows.Forms.Application]::DoEvents(); $proc = Get-Process -Name $em.proceso -ErrorAction SilentlyContinue | Where-Object { $_.Id -notin $antes } | Select-Object -First 1 }
+  if ($conBarra) { if ($proc) { Ventana-Shaders $em $proc $log } else { Avisar ((T "{0} no arrancó: mirá el registro (menú ⋯ → Ver registros)") -f $($em.nombre)) $Naranja }; return }
   if ($Precarga) { if ($proc) { Avisar ((T "{0}: precargando shaders (mirá la consola)") -f $($em.nombre)) } else { Avisar ((T "{0} no arrancó: mirá el registro (menú ⋯ → Ver registros)") -f $($em.nombre)) $Naranja }; return }
   if ($proc -and $cfg.pantallaCompleta -and -not (Ventana-Propia $em.id)) {
     Start-Process powershell -WindowStyle Hidden -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $App 'pantalla-completa.ps1') + '"'), '-Id', $proc.Id)
@@ -1428,13 +1494,66 @@ function Ventana-Opciones {
     $b.BackColor = $Fondo; $b.Cursor = 'Hand'
     $b.Tag = @{ t = $t; color = $color; hover = $false; activo = [bool]$lleno; font = (F 9.5 'fuerte') }
     $b.Add_Paint({ param($s, $e); $g = $e.Graphics; Suavizar $g; $st = $s.Tag
-      $r = RutaRedonda (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 9
-      if ($st.activo) { $c = if ($st.hover) { Mezclar $st.color 16 } else { $st.color }; $g.FillPath((Pinc $c), $r); $tc = $Blanco }
-      else { $c = if ($st.hover) { $Hover } else { $Tarjeta }; $g.FillPath((Pinc $c), $r); $g.DrawPath((New-Object System.Drawing.Pen($(if ($st.hover) { $st.color } else { $Borde }), 1.4)), $r); $tc = if ($st.hover) { $Texto } else { $st.color } }
+      $r = RutaRedonda (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 6
+      if ($st.seg) {
+        if ($st.activo) { $g.FillPath((Pinc $st.color), $r); $tc = $Blanco }
+        else { if ($st.hover) { $g.FillPath((Pinc $Hover), $r) }; $tc = if ($st.hover) { $Texto } else { $Suave } }
+      } elseif ($st.activo) { $c = if ($st.hover) { Mezclar $st.color 16 } else { $st.color }; $g.FillPath((Pinc $c), $r); $tc = $Blanco }
+      else { $c = if ($st.hover) { $Hover } else { $Tarjeta }; $g.FillPath((Pinc $c), $r); $g.DrawPath((New-Object System.Drawing.Pen($(if ($st.hover) { $st.color } else { $Borde }), 1)), $r); $tc = if ($st.hover) { $Texto } else { $st.color } }
       [System.Windows.Forms.TextRenderer]::DrawText($g, $st.t, $st.font, (New-Object System.Drawing.Rectangle(0, 0, $s.Width, $s.Height)), $tc, [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, SingleLine, EndEllipsis') })
     $b.Add_MouseEnter({ $this.Tag.hover = $true; $this.Invalidate() })
     $b.Add_MouseLeave({ $this.Tag.hover = $false; $this.Invalidate() })
     $padre.Controls.Add($b); $b }
+  # Controles de cada opción con la forma de los de VODKA (los colores son los del launcher):
+  #   pocas opciones cortas -> botones segmentados en una cápsula; muchas o largas -> lista desplegable con flecha.
+  #   La opción "para tu PC" lleva un destello (en la lista, el texto de siempre).
+  $control = { param($padre, $keys, $textos, $idx, $iRec)
+    $c = New-Object System.Windows.Forms.Panel; $c.BackColor = $Fondo; $c.Cursor = 'Hand'; DobleBuffer $c
+    $fs = F 9 'fuerte'; $anchos = @($textos | ForEach-Object { [System.Windows.Forms.TextRenderer]::MeasureText($_, $fs).Width + 22 })
+    $total = ($anchos | Measure-Object -Sum).Sum + 4 + 2 * ($anchos.Count - 1)
+    $seg = ($keys.Count -le 5) -and ($total -le 340) -and -not ($textos | Where-Object { $_.Length -gt 18 })
+    $c.Tag = @{ keys = $keys; textos = $textos; idx = $idx; rec = $iRec; seg = $seg; anchos = $anchos; hover = -1 }
+    $c.Size = New-Object System.Drawing.Size($(if ($seg) { [int]$total } else { 300 }), 32)
+    $c.Add_Paint({ param($s, $e); $g = $e.Graphics; Suavizar $g; $st = $s.Tag
+      $caja = RutaRedonda (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 6
+      $g.FillPath((Pinc $(if (-not $st.seg -and $st.hover -ge 0) { $Hover } else { $Tarjeta })), $caja)
+      $g.DrawPath((New-Object System.Drawing.Pen($(if (-not $st.seg -and $st.hover -ge 0) { C 176 120 255 140 } else { $Borde }), 1)), $caja)
+      $fl = [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, SingleLine, NoPadding'
+      if ($st.seg) {
+        $x = 3
+        for ($i = 0; $i -lt $st.keys.Count; $i++) {
+          $w = $st.anchos[$i]; $r = RutaRedonda (Rect $x 3 ($w - 1) 25) 4
+          if ($i -eq $st.idx) { $g.FillPath((Pinc $Violeta), $r); $tc = $Blanco }
+          elseif ($i -eq $st.hover) { $g.FillPath((Pinc $Hover), $r); $tc = $Texto } else { $tc = $Suave }
+          [System.Windows.Forms.TextRenderer]::DrawText($g, $st.textos[$i], (F 9 'fuerte'), (New-Object System.Drawing.Rectangle([int]$x, 3, [int]$w, 25)), $tc, $fl)
+          if ($i -eq $st.rec) { Destello $g ($x + $w - 6) 7 3.5 $Estrella }
+          $x += $w + 2
+        }
+      } else {
+        $t = $st.textos[$st.idx]; if ($st.idx -eq $st.rec) { $t = "$t · $(T 'para tu PC')" }
+        [System.Windows.Forms.TextRenderer]::DrawText($g, $t, (F 9.5), (New-Object System.Drawing.Rectangle(12, 0, ($s.Width - 40), $s.Height)), $Texto, [System.Windows.Forms.TextFormatFlags]'Left, VerticalCenter, SingleLine, EndEllipsis, NoPadding')
+        $pen = New-Object System.Drawing.Pen($Suave, 1.5); $pen.StartCap = 'Round'; $pen.EndCap = 'Round'
+        $cx = $s.Width - 18; $g.DrawLine($pen, ($cx - 4), 14, $cx, 18); $g.DrawLine($pen, $cx, 18, ($cx + 4), 14)
+      }
+    })
+    $c.Add_MouseMove({ param($s, $e); $st = $s.Tag; $h = 0
+      if ($st.seg) { $h = -1; $x = 3; for ($i = 0; $i -lt $st.anchos.Count; $i++) { if ($e.X -ge $x -and $e.X -lt $x + $st.anchos[$i]) { $h = $i }; $x += $st.anchos[$i] + 2 } }
+      if ($h -ne $st.hover) { $st.hover = $h; $s.Invalidate() } })
+    $c.Add_MouseLeave({ $this.Tag.hover = -1; $this.Invalidate() })
+    $c.Add_MouseClick({ param($s, $e); $st = $s.Tag
+      if ($st.seg) { if ($st.hover -ge 0) { $st.idx = $st.hover; $s.Invalidate() }; return }
+      $m = New-Object System.Windows.Forms.ContextMenuStrip
+      try { $m.Renderer = New-Object System.Windows.Forms.ToolStripProfessionalRenderer((New-Object ColoresNoche)) } catch {}
+      $m.BackColor = C 24 19 46; $m.ForeColor = $Texto; $m.Font = F 9.5; $m.ShowImageMargin = $false; $m.ShowCheckMargin = $true
+      for ($i = 0; $i -lt $st.keys.Count; $i++) {
+        $t = $st.textos[$i]; if ($i -eq $st.rec) { $t = "$t · $(T 'para tu PC')" }
+        $it = $m.Items.Add($t); $it.Checked = ($i -eq $st.idx); $it.ForeColor = $Texto; $it.Tag = @{ c = $s; i = $i }
+        $it.Add_Click({ $this.Tag.c.Tag.idx = $this.Tag.i; $this.Tag.c.Invalidate() })
+      }
+      $m.MinimumSize = New-Object System.Drawing.Size($s.Width, 0)
+      $m.Show($s, (New-Object System.Drawing.Point(0, ($s.Height + 2))))
+    })
+    $padre.Controls.Add($c); $c }
   & $lbl $d ((T "Las del {0} se guardan en el mismo archivo que usa el juego: lo que cambies acá o en el {1} es lo mismo. Las de arranque se pasan al abrirlo. `"Para tu PC`" marca lo recomendado; nada cambia hasta que toques Guardar.") -f $($em.menu), $($em.menu)) 20 8 ($W - 40) 36 (F 9) $Suave | Out-Null
   # Si falta la nota (emulador sin instalar), las pestañas bajan para que no se solapen con ella.
   $hayNota = -not $f10.Count
@@ -1444,7 +1563,11 @@ function Ventana-Opciones {
   $paneles = [ordered]@{}; $pestanas = @()
   $grupos = [ordered]@{ arr = (T 'Arranque'); picture = ((T "{0} · Imagen y juego") -f $($em.menu)); untested = ((T "{0} · Avanzadas (sin probar)") -f $($em.menu)) }
   $cbsF = [ordered]@{}; $cbsA = [ordered]@{}
-  $xTab = 20
+  $xTab = 3
+  $capsula = New-Object System.Windows.Forms.Panel; $capsula.Location = New-Object System.Drawing.Point(20, $yTabs); $capsula.Size = New-Object System.Drawing.Size(($W - 40), 40); $capsula.BackColor = $Fondo; DobleBuffer $capsula
+  $capsula.Add_Paint({ param($s, $e); $g = $e.Graphics; Suavizar $g; $r = RutaRedonda (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 7; $g.FillPath((Pinc $Tarjeta), $r); $g.DrawPath((New-Object System.Drawing.Pen($Borde, 1)), $r) })
+  $d.Controls.Add($capsula)
+  $anchoTab = [int](($W - 40 - 6 - 4) / 3)
   foreach ($g in $grupos.Keys) {
     $p = New-Object System.Windows.Forms.Panel; $p.Location = New-Object System.Drawing.Point(0, $yPanel); $p.Size = New-Object System.Drawing.Size($W, ($H - $yPanel - 64)); $p.AutoScroll = $true; $p.BackColor = $Fondo; $p.Visible = ($g -eq 'arr')
     $p.Add_HandleCreated({ [Win.Api]::SetWindowTheme($this.Handle, 'DarkMode_Explorer', $null) | Out-Null })
@@ -1452,36 +1575,34 @@ function Ventana-Opciones {
     $ops = if ($g -eq 'arr') { $arr } else { @($f10 | Where-Object { $_.grupo -eq $g }) }
     $y = 8
     if ($g -eq 'untested') { & $lbl $p (T 'Las lee el juego, pero su efecto con el emulador no se conoce: si algo se ve mal o se cierra, volvé a "Por defecto".') 20 $y ($W - 60) 20 (F 9) $Naranja | Out-Null; $y += 28 }
+    $nOp = 0
     foreach ($op in $ops) {
-      & $lbl $p $op.t 20 $y 450 22 (F 10.5 'fuerte') $Texto | Out-Null
-      # Alto real de la descripción (según cuánto ocupe al envolver): así cada opción reserva su espacio y no se solapan.
-      $dh = [System.Windows.Forms.TextRenderer]::MeasureText($op.n, (F 9), (New-Object System.Drawing.Size(450, 2000)), [System.Windows.Forms.TextFormatFlags]'WordBreak').Height
-      if ($dh -lt 18) { $dh = 18 }
-      & $lbl $p $op.n 20 ($y + 24) 450 ($dh + 4) (F 9) $Tenue | Out-Null
-      $keys = @($op.v.Keys); $textos = @($keys | ForEach-Object { $op.v[$_] })
+      $keys = @($op.v.Keys); $textos = @($keys | ForEach-Object { [string]$op.v[$_] })
       $r = if ($g -eq 'arr') { $rec.arr[$op.id] } else { $rec.f10[$op.id] }
-      for ($i = 0; $i -lt $keys.Count; $i++) {
-        $marcas = @(); if ($null -ne $r -and $keys[$i] -eq $r) { $marcas += (T 'para tu PC') }
-        if ($marcas) { $textos[$i] = "$($textos[$i]) · $($marcas -join ' · ')" }
-      }
-      $c = New-Object System.Windows.Forms.ComboBox; $c.DropDownStyle = 'DropDownList'; $c.FlatStyle = 'Flat'
-      $c.Location = New-Object System.Drawing.Point(490, ($y + 4)); $c.Size = New-Object System.Drawing.Size(290, 26)
-      $c.BackColor = $Tarjeta; $c.ForeColor = $Texto; $c.Font = F 10; foreach ($x in $textos) { [void]$c.Items.Add($x) }
+      $iRec = if ($null -ne $r) { [array]::IndexOf([string[]]$keys, [string]$r) } else { -1 }
       $actual = if ($g -eq 'arr') { $valA[$op.id] } else { $valF[$op.id] }
-      $c.Tag = $keys; $c.SelectedIndex = [Math]::Max(0, [array]::IndexOf([string[]]$keys, [string]$actual))
-      $p.Controls.Add($c)
+      $c = & $control $p $keys $textos ([Math]::Max(0, [array]::IndexOf([string[]]$keys, [string]$actual))) $iRec
+      $wTxt = 780 - $c.Width - 24 - 20
+      # Alto real de la descripción (según cuánto ocupe al envolver): así cada opción reserva su espacio y no se solapan.
+      $dh = [System.Windows.Forms.TextRenderer]::MeasureText($op.n, (F 9), (New-Object System.Drawing.Size($wTxt, 2000)), [System.Windows.Forms.TextFormatFlags]'WordBreak').Height
+      if ($dh -lt 18) { $dh = 18 }
+      $altoFila = [Math]::Max(64, 12 + 24 + $dh + 12)
+      & $lbl $p $op.t 20 ($y + 12) $wTxt 22 (F 10.5 'fuerte') $Texto | Out-Null
+      & $lbl $p $op.n 20 ($y + 36) $wTxt ($dh + 2) (F 9) $Tenue | Out-Null
+      $c.Location = New-Object System.Drawing.Point((780 - $c.Width), ($y + [int](($altoFila - $c.Height) / 2)))
       if ($g -eq 'arr') { $cbsA[$op.id] = $c } else { $cbsF[$op.id] = $c }
-      $y += [Math]::Max(64, 24 + $dh + 22)
+      $y += $altoFila; $nOp++
+      if ($nOp -lt $ops.Count) { $ln = New-Object System.Windows.Forms.Panel; $ln.Location = New-Object System.Drawing.Point(20, $y); $ln.Size = New-Object System.Drawing.Size(760, 1); $ln.BackColor = $Borde; $p.Controls.Add($ln) }
     }
     & $lbl $p '' 0 $y 10 10 (F 8.5) $Fondo | Out-Null
-    $b = & $botonLindo $d "$($grupos[$g]) ($($ops.Count))" $xTab $yTabs 250 36 $Violeta ($g -eq 'arr')
-    $b.Tag.grupo = $g
+    $b = & $botonLindo $capsula "$($grupos[$g]) ($($ops.Count))" $xTab 3 $anchoTab 34 $Violeta ($g -eq 'arr')
+    $b.BackColor = $Tarjeta; $b.Tag.seg = $true; $b.Tag.grupo = $g
     $b.Add_Click({ $sel = $this.Tag.grupo; foreach ($k in $script:op.paneles.Keys) { $script:op.paneles[$k].Visible = ($k -eq $sel) }; foreach ($t in $script:op.tabs) { $t.Tag.activo = ($t.Tag.grupo -eq $sel); $t.Invalidate() } })
-    $pestanas += $b; $xTab += 260
+    $pestanas += $b; $xTab += $anchoTab + 2
   }
   $script:op = @{ id = $id; f10 = $f10; arr = $arr; cbsF = $cbsF; cbsA = $cbsA; dlg = $d; paneles = $paneles; tabs = $pestanas; antesF = $valF }
-  $script:opPoner = { param($cbs, $vals) foreach ($k in $cbs.Keys) { if ($vals.ContainsKey($k)) { $c = $cbs[$k]; $i = [array]::IndexOf([string[]]@($c.Tag), [string]$vals[$k]); if ($i -ge 0) { $c.SelectedIndex = $i } } } }
-  $script:opLeer = { param($cbs) $v = @{}; foreach ($k in $cbs.Keys) { $c = $cbs[$k]; $v[$k] = [string]@($c.Tag)[$c.SelectedIndex] }; $v }
+  $script:opPoner = { param($cbs, $vals) foreach ($k in $cbs.Keys) { if ($vals.ContainsKey($k)) { $c = $cbs[$k]; $i = [array]::IndexOf([string[]]@($c.Tag.keys), [string]$vals[$k]); if ($i -ge 0) { $c.Tag.idx = $i; $c.Invalidate() } } } }
+  $script:opLeer = { param($cbs) $v = @{}; foreach ($k in $cbs.Keys) { $c = $cbs[$k]; $v[$k] = [string]@($c.Tag.keys)[$c.Tag.idx] }; $v }
   $yb = $H - 54
   $recB   = & $botonLindo $d (T 'Recomendado para tu PC') 20 $yb 210 38 $Violeta $true
   $def    = & $botonLindo $d (T 'Por defecto') 240 $yb 140 38 $Suave $false

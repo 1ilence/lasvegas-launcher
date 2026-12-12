@@ -537,5 +537,19 @@
  "Mods": "Mods",
  "Nueva pestaña Mods: instalá y quitá mods en LarpCity, larp-amd y VODKA con un clic (VISE, NoCompileBar, ViceMon y Kerosene). Se bajan de su página oficial y se verifican.": "New Mods tab: install and remove mods on LarpCity, larp-amd and VODKA in one click (VISE, NoCompileBar, ViceMon and Kerosene). They are downloaded from their official page and verified.",
  "Copias automáticas de partidas: antes de cada partida se guarda una copia (quedan las últimas 10) y desde Mods podés restaurar cualquiera.": "Automatic save backups: a backup is made before each session (the last 10 are kept) and you can restore any of them from Mods.",
- "El link a la web lleva a la página nueva de Las Vegas, con Nightcrawler: el ranking en vivo de qué emulador anda mejor.": "The website link now opens the new Las Vegas page, with Nightcrawler: the live ranking of which emulator runs best."
+ "El link a la web lleva a la página nueva de Las Vegas, con Nightcrawler: el ranking en vivo de qué emulador anda mejor.": "The website link now opens the new Las Vegas page, with Nightcrawler: the live ranking of which emulator runs best.",
+ "Arma los shaders y pipelines del juego sin abrirlo, igual que el botón Prepare Shaders del launcher de VODKA. La próxima vez que juegues no los arma y no se traba.\n\nTarda varios minutos y usa toda la PC. Si lo cortás, la próxima sigue desde donde quedó.\n\n¿Empiezo?": "Builds the game's shaders and pipelines without opening it, just like the Prepare Shaders button in the VODKA launcher. Next time you play it won't build them and won't stutter.\n\nIt takes several minutes and uses the whole PC. If you stop it, next time it picks up where it left off.\n\nStart?",
+ "Precargar shaders · {0}": "Preload shaders · {0}",
+ "Preparando shaders y pipelines…": "Preparing shaders and pipelines…",
+ "Arrancando…": "Starting…",
+ "{0} de {1} shaders · {2}%": "{0} of {1} shaders · {2}%",
+ "faltan unos {0} min": "about {0} min left",
+ "Buscando los shaders del juego…": "Looking for the game's shaders…",
+ "Precarga cortada": "Preload stopped",
+ "Lo que ya estaba armado queda guardado: la próxima vez sigue desde ahí.": "What was already built is kept: next time it continues from there.",
+ "✓ Shaders listos": "✓ Shaders ready",
+ "Preparados {0}. La próxima vez que juegues no se arman de nuevo.": "Prepared {0}. Next time you play they won't be built again.",
+ "La precarga se cortó": "The preload stopped",
+ "Volvé a correrla: lo armado queda guardado y sigue desde ahí. Si se corta siempre, mirá el registro (menú ⋯ → Ver registros).": "Run it again: what was built is kept and it continues from there. If it always stops, check the log (⋯ menu → View logs).",
+ "¿Corto la precarga? Lo que ya está armado queda guardado.": "Stop the preload? What's already built is kept."
 }

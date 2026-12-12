@@ -44,30 +44,27 @@ $EsJsonUrl = 'https://git.larpcity.xyz/larpcity/larp/raw/branch/main/locales/es.
 # carpeta: dentro de emulador\ · zip: carpeta raíz dentro del zip ('' = sin carpeta) · exe y dll: para saber si está
 # instalado · proceso: nombre del proceso del juego · menu: la tecla de opciones del juego · placas: para qué placas es.
 $Emuladores = [ordered]@{
+  # Orden: el del ranking de Nightcrawler (VODKA, LarpCity, MiniXS, larp-amd).
   # precarga (⋯ → Precargar shaders, como el launcher viejo), lo que trae cada uno:
   #   'preload'         LarpCity y MiniXS: LARP_PRELOAD=1 abre el juego, arma los shaders y pipelines que usaron las partidas
   #                     anteriores, los guarda y se cierra solo (hace falta haber jugado una vez).
-  #   'prepare-shaders' VODKA: "vodka.exe prepare-shaders --pipelines", sin abrir el juego.
-  #   'prepare-ps1'     VIctory Bogdy: su scripts\PREPARE_AMD.ps1, sin abrir el juego (hace falta haber jugado una vez).
+  #   'prepare-shaders' VODKA: "vodka.exe prepare-shaders <juego> --pipelines", sin abrir el juego,
+  #                     como el botón Prepare Shaders de su launcher (con barra de progreso en el launcher).
   #   larp-amd no trae precarga: arma todo en el primer arranque.
+  vodka = @{ id = 'vodka'; nombre = 'VODKA'; repo = 'skuza-oss/vodka'; carpeta = 'vodka'; zip = ''
+    # su código no tiene LARP_PRELOAD_THREADS, LARP_PIPELINE_WAIT_MS, LARP_DISPLAY_REFRESH, LARP_SKIP_INTRO ni LARP_CONTROLS
+    sinArranque = @('preload_threads', 'pipeline_wait', 'refresh', 'skip_intro', 'controls')
+    precarga = 'prepare-shaders'; exe = 'vodka.exe'; dll = 'D3D12\D3D12Core.dll'; proceso = 'vodka'; menu = 'F10'; placas = @('nvidia', 'amd'); tags = @('NVIDIA', 'AMD', 'Windows')
+    para = (T 'NVIDIA y AMD'); detalle = (T 'Variante de larp afinada para más FPS  ·  NVIDIA y AMD  ·  no trae el juego')
+    tarjeta = (T 'Variante afinada para más FPS')
+    fuente = 'crates/larp-game/src/settings.rs'
+    teclas = @(@('F10', (T 'Menú de opciones')), @('F9', (T 'Panel de rendimiento')), @('F7', (T 'Primera persona')), @('F8', (T 'Centrado del auto')), @((T 'Alt + Intro'), (T 'Pantalla completa'))) }
   larpcity = @{ id = 'larpcity'; nombre = 'LarpCity'; repo = 'larpcity/larp'; web = 'https://git.larpcity.xyz/larpcity/larp'; carpeta = 'larpcity'; zip = 'Larp'; compila = $true
     precarga = 'preload'; exe = 'src\target\release\larp.exe'; dll = 'src\target\release\D3D12\D3D12Core.dll'; proceso = 'larp'; menu = 'F10'; placas = @('nvidia', 'amd'); recomendado = $true; tags = @('NVIDIA', 'AMD', 'Windows')
     para = (T 'NVIDIA y AMD'); detalle = (T 'Xbox Series en tu PC  ·  NVIDIA y AMD  ·  no trae el juego')
     tarjeta = (T 'El recomendado: el más completo y probado')
     fuente = 'crates/larp-game/src/settings.rs'
     teclas = @(@('F10', (T 'Menú de opciones')), @('F9', (T 'Panel de rendimiento')), @('F7', (T 'Primera persona')), @('F8', (T 'Centrado del auto')), @((T 'Alt + Intro'), (T 'Pantalla completa'))) }
-  larpamd = @{ id = 'larpamd'; nombre = 'larp-amd'; repo = 'iceboerg00/larp-amd'; carpeta = 'larp-amd'; zip = ''
-    exe = 'bin\larp.exe'; dll = 'bin\D3D12\D3D12Core.dll'; proceso = 'larp'; menu = 'F10'; placas = @('amd', 'nvidia'); tags = @('AMD', 'NVIDIA', 'Windows')
-    para = (T 'AMD y NVIDIA'); detalle = (T 'Variante de larp afinada para AMD Radeon  ·  también NVIDIA  ·  no trae el juego')
-    tarjeta = (T 'Variante afinada para AMD Radeon')
-    fuente = 'crates/larp-game/src/settings.rs'
-    teclas = @(@('F10', (T 'Menú de opciones')), @('F9', (T 'Panel de rendimiento')), @((T 'Alt + Intro'), (T 'Pantalla completa'))) }
-  bogdy = @{ id = 'bogdy'; nombre = 'VIctory Bogdy'; repo = 'ByBogdy/victory-bogdy'; carpeta = 'victory-bogdy'; zip = ''
-    precarga = 'prepare-ps1'; exe = 'victory-amd.exe'; dll = 'D3D12\D3D12Core.dll'; proceso = 'victory-amd'; menu = 'F1'; placas = @('amd'); tags = @('AMD RX 6000+', 'Windows')
-    para = (T 'AMD Radeon RX 6000 o más nueva'); detalle = (T 'Hecho para AMD Ryzen y Radeon (RX 6000 o más nueva)  ·  no trae el juego')
-    tarjeta = (T 'Para AMD Radeon RX 6000 o más nueva')
-    fuente = 'crates/bogdy-game/src/settings.rs'
-    teclas = @(@('F1', (T 'Menú de opciones')), @('F2', 'Bogdy Menu'), @((T 'Alt + Intro'), (T 'Pantalla completa'))) }
   # MiniXS y VODKA: derivados de LarpCity que publican el exe listo. Se abren igual que LarpCity (run ... --execute).
   minixs = @{ id = 'minixs'; nombre = 'MiniXS'; repo = 'Androtim/MiniXS'; carpeta = 'minixs'; zip = ''
     teclaPanel = 'F3'; sinArranque = @('refresh')   # su código no tiene LARP_DISPLAY_REFRESH
@@ -76,14 +73,12 @@ $Emuladores = [ordered]@{
     tarjeta = (T 'Variante que gasta menos RAM y memoria de video')
     fuente = 'crates/larp-game/src/settings.rs'
     teclas = @(@('F10', (T 'Menú de opciones')), @('F3', (T 'Panel de rendimiento')), @((T 'Alt + Intro'), (T 'Pantalla completa'))) }
-  vodka = @{ id = 'vodka'; nombre = 'VODKA'; repo = 'skuza-oss/vodka'; carpeta = 'vodka'; zip = ''
-    # su código no tiene LARP_PRELOAD_THREADS, LARP_PIPELINE_WAIT_MS, LARP_DISPLAY_REFRESH, LARP_SKIP_INTRO ni LARP_CONTROLS
-    sinArranque = @('preload_threads', 'pipeline_wait', 'refresh', 'skip_intro', 'controls')
-    exe = 'vodka.exe'; dll = 'D3D12\D3D12Core.dll'; proceso = 'vodka'; menu = 'F10'; placas = @('nvidia', 'amd'); tags = @('NVIDIA', 'AMD', 'Windows')
-    para = (T 'NVIDIA y AMD'); detalle = (T 'Variante de larp afinada para más FPS  ·  NVIDIA y AMD  ·  no trae el juego')
-    tarjeta = (T 'Variante afinada para más FPS')
+  larpamd = @{ id = 'larpamd'; nombre = 'larp-amd'; repo = 'iceboerg00/larp-amd'; carpeta = 'larp-amd'; zip = ''
+    exe = 'bin\larp.exe'; dll = 'bin\D3D12\D3D12Core.dll'; proceso = 'larp'; menu = 'F10'; placas = @('amd', 'nvidia'); tags = @('AMD', 'NVIDIA', 'Windows')
+    para = (T 'AMD y NVIDIA'); detalle = (T 'Variante de larp afinada para AMD Radeon  ·  también NVIDIA  ·  no trae el juego')
+    tarjeta = (T 'Variante afinada para AMD Radeon')
     fuente = 'crates/larp-game/src/settings.rs'
-    teclas = @(@('F10', (T 'Menú de opciones')), @('F9', (T 'Panel de rendimiento')), @('F7', (T 'Primera persona')), @('F8', (T 'Centrado del auto')), @((T 'Alt + Intro'), (T 'Pantalla completa'))) }
+    teclas = @(@('F10', (T 'Menú de opciones')), @('F9', (T 'Panel de rendimiento')), @((T 'Alt + Intro'), (T 'Pantalla completa'))) }
 }
 foreach ($e in $Emuladores.Values) {
   $e.dir = Join-Path $EmuDir $e.carpeta

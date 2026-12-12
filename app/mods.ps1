@@ -324,8 +324,8 @@ foreach ($m in $ModsCat.Values) {
   $c.nombre = Etiqueta $m.nombre ($X0 + 24) ($yM + 14) 300 24 (F 11.5 'fuerte') $Texto 'mods'
   $c.nombre.AutoSize = $true
   $c.chip = Etiqueta $m.chip ($X0 + 24) ($yM + 19) 200 16 (F 7.5 'fuerte') $Lila 'mods'
-  $c.desc = Etiqueta $m.desc ($X0 + 24) ($yM + 42) 520 18 (F 9) $Suave 'mods'
-  $c.estado = Etiqueta '' ($X0 + 24) ($yM + 64) 520 18 (F 9 'fuerte') $Tenue 'mods'
+  $c.desc = Etiqueta $m.desc ($X0 + 24) ($yM + 42) 490 18 (F 9) $Suave 'mods'
+  $c.estado = Etiqueta '' ($X0 + 24) ($yM + 64) 490 18 (F 9 'fuerte') $Tenue 'mods'
   $c.boton = Boton (T 'Instalar') ($xd - 130) ($yM + 27) 130 38 $Violeta ([scriptblock]::Create("if (-not `$this.Tag.apagado) { Accion-Mod '$($m.id)' }")) 'mods'
   $c.web = Boton (T 'Página') ($xd - 230) ($yM + 27) 90 38 $Texto ([scriptblock]::Create("Start-Process 'https://github.com/$($m.repo)'")) 'mods' 'fantasma'
   $tip.SetToolTip($c.web, "github.com/$($m.repo)")
