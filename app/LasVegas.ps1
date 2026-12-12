@@ -22,6 +22,7 @@ try { [System.Windows.Forms.Application]::SetCompatibleTextRenderingDefault($fal
 Add-Type -Namespace Win -Name Api -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(System.IntPtr h, int a, ref int v, int s);
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool ReleaseCapture();
+[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool RedrawWindow(System.IntPtr h, System.IntPtr r, System.IntPtr rgn, uint flags);
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern int SendMessage(System.IntPtr h, int m, int w, int l);
 [System.Runtime.InteropServices.DllImport("uxtheme.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int SetWindowTheme(System.IntPtr h, string app, string id);
 [System.Runtime.InteropServices.DllImport("gdi32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int AddFontResourceEx(string path, uint flags, System.IntPtr pdv);
@@ -319,7 +320,7 @@ $DY = SY 12 28
 $azar = New-Object System.Random 1607
 $Cielo = for ($k = 0; $k -lt 80; $k++) { @{ x = $azar.Next(0, $AnchoV); y = $azar.Next(0, $AltoV); t = 0.8 + $azar.NextDouble() * 1.6; a = $azar.Next(40, 140); tw = ($k % 3 -eq 0); ph = $azar.NextDouble() * 6.28; vel = 0.05 + $azar.NextDouble() * 0.09 } }
 # Fondo con dos resplandores suaves (se ven a través de las tarjetas de vidrio). Se dibuja una vez.
-$FondoBmp = New-Object System.Drawing.Bitmap($AnchoV, $AltoV)
+$FondoBmp = New-Object System.Drawing.Bitmap($AnchoV, $AltoV, [System.Drawing.Imaging.PixelFormat]::Format32bppPArgb)
 & {
   $g = [System.Drawing.Graphics]::FromImage($FondoBmp); $g.SmoothingMode = 'AntiAlias'
   $g.Clear((C 10 8 22))
@@ -361,13 +362,15 @@ $tarjetas = @{
   ajustes   = @((Rect $X0 96 $ANCHO 92), (Rect $X0 200 $ANCHO 134), (Rect $X0 340 $ANCHO 84), (Rect $X0 436 $ANCHO 98), (Rect $X0 546 $ANCHO 130))
   preguntas = @((Rect $X0 96 $ANCHO 584))
 }
-$f.Add_Paint({
-  param($s, $e); $g = $e.Graphics; Suavizar $g
+# Todo lo quieto (fondo, barra, portada, tarjetas) se dibuja UNA vez en $script:cache; cada repintado solo copia esa imagen
+# y dibuja encima lo que se mueve (Pintar-Vida). Antes se redibujaba todo en PowerShell con cada estrella, chispa o botón: se trababa.
+$script:cache = $null; $script:cacheSucio = $true
+function Pintar-Fondo($g) {
   $g.DrawImage($FondoBmp, 0, 0, $AnchoV, $AltoV)
-  foreach ($st in $Cielo) { if ($st.x -gt $LAT) { $g.FillEllipse((Pinc (C 220 200 255 $(if ($st.av) { $st.av } else { $st.a }))), [float]$st.x, [float]$st.y, [float]$st.t, [float]$st.t) } }
+  foreach ($st in $Cielo) { if ($st.x -gt $LAT -and -not $st.tw) { $g.FillEllipse((Pinc (C 220 200 255 $st.a)), [float]$st.x, [float]$st.y, [float]$st.t, [float]$st.t) } }
   # barra lateral
   $g.FillRectangle((New-Object System.Drawing.Drawing2D.LinearGradientBrush((Rect 0 0 $LAT $AltoV), (C 20 14 42), $Lateral, 90.0)), 0, 0, $LAT, $AltoV)
-  foreach ($st in $Cielo) { if ($st.x -lt $LAT -and $st.y -lt (SY 520 560)) { $g.FillEllipse((Pinc (C 220 200 255 ([int]($(if ($st.av) { $st.av } else { $st.a }) * 0.7)))), [float]$st.x, [float]$st.y, [float]$st.t, [float]$st.t) } }
+  foreach ($st in $Cielo) { if ($st.x -lt $LAT -and $st.y -lt (SY 520 560) -and -not $st.tw) { $g.FillEllipse((Pinc (C 220 200 255 ([int]($st.a * 0.7)))), [float]$st.x, [float]$st.y, [float]$st.t, [float]$st.t) } }
   $g.DrawLine((New-Object System.Drawing.Pen($Borde, 1)), ($LAT - 1), 0, ($LAT - 1), $AltoV)
   # logo con un resplandor violeta detrás, título y versión con aire entre ellos
   $gp = New-Object System.Drawing.Drawing2D.GraphicsPath; $gp.AddEllipse(8, 8, 74, 74)
@@ -391,14 +394,7 @@ $f.Add_Paint({
     $gp = New-Object System.Drawing.Drawing2D.GraphicsPath; $gp.AddEllipse(($cx - 230), ($cy - 210), 460, 440)
     $pgb = New-Object System.Drawing.Drawing2D.PathGradientBrush($gp); $pgb.CenterColor = C 176 120 255 110; $pgb.SurroundColors = [System.Drawing.Color[]]@((C 176 120 255 0))
     $g.FillPath($pgb, $gp)
-    foreach ($st in $CieloPortada) { $g.FillEllipse((Pinc (C 235 225 255 $st.a)), [float]($R.X + $st.x * $R.Width), [float]($R.Y + $st.y * $R.Height), [float]$st.t, [float]$st.t) }
-    foreach ($q in $script:chispas) { if ($q.a -gt 2) { $g.FillEllipse((Pinc (C 255 232 196 ([int]$q.a))), [float]($R.X + $q.x), [float]($R.Y + $q.y), [float]$q.t, [float]$q.t) } }
-    if ($script:fugaz) {
-      $z = $script:fugaz; $hx = [float]($R.X + $z.x); $hy = [float]($R.Y + $z.y); $tx = [float]($hx - $z.dx * $z.largo); $ty = [float]($hy - $z.dy * $z.largo)
-      $lb = New-Object System.Drawing.Drawing2D.LinearGradientBrush((New-Object System.Drawing.PointF($tx, $ty)), (New-Object System.Drawing.PointF($hx, $hy)), (C 255 255 255 0), (C 255 244 222 ([int](230 * [Math]::Min(1, $z.vida / 8.0)))))
-      $pz = New-Object System.Drawing.Pen($lb, 1.8); $pz.StartCap = 'Round'; $pz.EndCap = 'Round'; $g.DrawLine($pz, $tx, $ty, $hx, $hy)
-      $g.FillEllipse((Pinc (C 255 250 235 ([int](220 * [Math]::Min(1, $z.vida / 8.0))))), ($hx - 1.6), ($hy - 1.6), 3.2, 3.2)
-    }
+    foreach ($st in $CieloPortada) { if (-not $st.tw) { $g.FillEllipse((Pinc (C 235 225 255 $st.a)), [float]($R.X + $st.x * $R.Width), [float]($R.Y + $st.y * $R.Height), [float]$st.t, [float]$st.t) } }
     Destello $g ($R.X + 520) ($R.Y + 46) 9 (C 255 236 200 220); Destello $g ($R.Right - 52) ($R.Y + 210) 7 (C 255 236 200 200); Destello $g ($R.X + 610) ($R.Y + 190) 5 (C 255 236 200 170)
     # luna
     $g.DrawImage($LunaBmp, [float]($cx - 64), [float]($cy - 64), 128, 128)
@@ -444,6 +440,59 @@ $f.Add_Paint({
     $pen = New-Object System.Drawing.Pen($Borde, 1)
     for ($k = 1; $k -lt 3; $k++) { $y = 102 + $k * 76; $g.DrawLine($pen, ($X0 + 24), $y, ($X0 + $ANCHO - 24), $y) }
   }
+}
+# Estrella viva: un halo suave que crece y se apaga con el brillo, el punto y, en las grandes, un destello en cruz.
+function Estrella-Viva($g, [float]$x, [float]$y, [float]$t, [int]$a) {
+  if ($a -lt 4) { return }
+  $cx = $x + $t / 2; $cy = $y + $t / 2; $hr = $t * 2.8
+  $g.FillEllipse((Pinc (C 190 165 255 ([int]($a * 0.16)))), ($cx - $hr), ($cy - $hr), (2 * $hr), (2 * $hr))
+  $hr2 = $t * 1.5; $g.FillEllipse((Pinc (C 225 210 255 ([int]($a * 0.32)))), ($cx - $hr2), ($cy - $hr2), (2 * $hr2), (2 * $hr2))
+  $g.FillEllipse((Pinc (C 250 246 255 $a)), $x, $y, $t, $t)
+  if ($t -ge 1.8 -and $a -gt 140) {
+    $l = $t * 3.2 * ($a - 140) / 115.0; $pc = New-Object System.Drawing.Pen((C 255 250 255 ([int](($a - 140) * 1.4))), 0.8)
+    $g.DrawLine($pc, ($cx - $l), $cy, ($cx + $l), $cy); $g.DrawLine($pc, $cx, ($cy - $l), $cx, ($cy + $l))
+  }
+}
+# Cada estrella que titila tiene 12 dibujos ya hechos (de apagada a plena, con su halo): en cada cuadro solo se pega uno.
+$NivelesE = 12
+function Sprites-Estrella($st, [float]$x, [float]$y, [int]$aMax) {
+  $t = [float]$st.t; $cx = $x + $t / 2; $cy = $y + $t / 2; $S = [int][Math]::Ceiling($t * 6.6) + 4
+  $st.sx = [int][Math]::Floor($cx - $S / 2); $st.sy = [int][Math]::Floor($cy - $S / 2); $st.S = $S
+  $st.caja = New-Object System.Drawing.Rectangle($st.sx, $st.sy, $S, $S)
+  $st.spr = for ($k = 0; $k -lt $NivelesE; $k++) {
+    $bm = New-Object System.Drawing.Bitmap($S, $S, [System.Drawing.Imaging.PixelFormat]::Format32bppPArgb)
+    $gs = [System.Drawing.Graphics]::FromImage($bm); $gs.SmoothingMode = 'AntiAlias'; $gs.PixelOffsetMode = 'HighQuality'
+    Estrella-Viva $gs ($x - $st.sx) ($y - $st.sy) $t ([int]($aMax * $k / ($NivelesE - 1))); $gs.Dispose(); $bm
+  }
+}
+# Lo que se mueve, encima de la imagen guardada: estrellas que titilan (fondo y portada), chispas y la estrella fugaz.
+function Pintar-Vida($g, $cr) {
+  foreach ($st in $script:vivas) {
+    if ($st.oculta -or ($st.portada -and $script:vista -ne 'inicio')) { continue }
+    if ($st.caja.IntersectsWith($cr) -and $st.lvl -gt 0) { $g.DrawImage($st.spr[$st.lvl], $st.caja) }
+  }
+  if ($script:vista -ne 'inicio') { return }
+  $R = $RectPortada; $sv = $g.Save(); $g.TranslateTransform(0, $DY); $g.SetClip((RutaRedonda $R 18), 'Intersect')
+  foreach ($q in $script:chispas) { if ($q.a -gt 2) { $g.FillEllipse((Pinc (C 255 232 196 ([int]$q.a))), [float]($R.X + $q.x), [float]($R.Y + $q.y), [float]$q.t, [float]$q.t) } }
+  if ($script:fugaz) {
+    $z = $script:fugaz; $hx = [float]($R.X + $z.x); $hy = [float]($R.Y + $z.y); $tx = [float]($hx - $z.dx * $z.largo); $ty = [float]($hy - $z.dy * $z.largo)
+    $lb = New-Object System.Drawing.Drawing2D.LinearGradientBrush((New-Object System.Drawing.PointF($tx, $ty)), (New-Object System.Drawing.PointF($hx, $hy)), (C 255 255 255 0), (C 255 244 222 ([int](230 * [Math]::Min(1, $z.vida / 8.0)))))
+    $pz = New-Object System.Drawing.Pen($lb, 1.8); $pz.StartCap = 'Round'; $pz.EndCap = 'Round'; $g.DrawLine($pz, $tx, $ty, $hx, $hy)
+    $g.FillEllipse((Pinc (C 255 250 235 ([int](220 * [Math]::Min(1, $z.vida / 8.0))))), ($hx - 1.6), ($hy - 1.6), 3.2, 3.2)
+  }
+  $g.Restore($sv)
+}
+$f.Add_Paint({
+  param($s, $e); $g = $e.Graphics
+  if ($script:cacheSucio -or -not $script:cache) {
+    if (-not $script:cache) { $script:cache = New-Object System.Drawing.Bitmap($AnchoV, $AltoV, [System.Drawing.Imaging.PixelFormat]::Format32bppPArgb) }
+    $gc = [System.Drawing.Graphics]::FromImage($script:cache); Suavizar $gc; Pintar-Fondo $gc; $gc.Dispose(); $script:cacheSucio = $false
+  }
+  $cr = $e.ClipRectangle
+  $g.CompositingMode = 'SourceCopy'; $g.InterpolationMode = 'NearestNeighbor'; $g.PixelOffsetMode = 'None'
+  $g.DrawImage($script:cache, $cr, $cr, [System.Drawing.GraphicsUnit]::Pixel)
+  $g.CompositingMode = 'SourceOver'; Suavizar $g
+  Pintar-Vida $g $cr
 })
 
 # ---------- controles ----------
@@ -787,7 +836,7 @@ function Elegir-Emu($id) {
   $script:sel = $id; $cfg.emu = $id; Guardar-Config
   foreach ($c in $tarjetasEmu.Values) { $c.Invalidate() }
   $script:heapMb = -1
-  $f.Invalidate(); Refrescar
+  $script:cacheSucio = $true; $f.Invalidate(); Refrescar
   if (-not (Emu-Para-Tu-Placa $id)) { Avisar ((T "{0} es para {1}: en tu placa puede no andar o andar lento.") -f $((Emu $id).nombre), $((Emu $id).para)) $Naranja }
 }$menu = New-Object System.Windows.Forms.ContextMenuStrip
 try { $menu.Renderer = New-Object System.Windows.Forms.ToolStripProfessionalRenderer((New-Object ColoresNoche)) } catch {}
@@ -1362,15 +1411,28 @@ function Abrir-Carpeta($p) { New-Item -ItemType Directory $p -Force | Out-Null; 
 function Mensaje($t) { [System.Windows.Forms.MessageBox]::Show($t, 'Las Vegas') | Out-Null }
 
 function Mostrar($v) {
-  $script:vista = $v
-  $f.SuspendLayout()
-  foreach ($k in $grupo.Keys) { foreach ($c in $grupo[$k]) { $c.Visible = ($k -eq $v) } }
-  $f.ResumeLayout()
-  foreach ($n in $nav) { $n.Invalidate() }
-  $f.Invalidate(); Refrescar
-  if ($v -in 'ajustes', 'instalar') { Leer-Heap }
-  if ($v -eq 'preguntas') { Cargar-Faq }
-  if ($v -eq 'mods') { $script:modsEmu = $script:sel; $panelMods.AutoScrollPosition = Punto 0 0; Refrescar-Mods }
+  # Cambiar de pestaña: se congela el dibujo (WM_SETREDRAW) mientras se esconden y muestran los controles,
+  # y después se pinta todo junto (antes aparecía por partes, cortado).
+  $congelar = $f.IsHandleCreated -and $f.Visible
+  if ($congelar) { [Win.Api]::SendMessage($f.Handle, 0x000B, 0, 0) | Out-Null }
+  try {
+    $script:vista = $v; $script:cacheSucio = $true
+    $f.SuspendLayout()
+    foreach ($k in $grupo.Keys) { foreach ($c in $grupo[$k]) { if ($k -ne $v) { $c.Visible = $false } } }
+    foreach ($c in $grupo[$v]) { $c.Visible = $true }
+    $f.ResumeLayout()
+    Refrescar
+    if ($v -in 'ajustes', 'instalar') { $btnHeap.Visible = $script:heapMb -gt 0 -and $script:heapMb -lt $MbHeap -and $v -eq 'ajustes' }
+    if ($v -eq 'preguntas') { Cargar-Faq }
+    if ($v -eq 'mods') { $script:modsEmu = $script:sel; $panelMods.AutoScrollPosition = Punto 0 0; Refrescar-Mods }
+  } finally {
+    # RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW | RDW_FRAME: la ventana y todos sus controles, ya
+    if ($congelar) { [Win.Api]::SendMessage($f.Handle, 0x000B, 1, 0) | Out-Null; [Win.Api]::RedrawWindow($f.Handle, [IntPtr]::Zero, [IntPtr]::Zero, 0x585) | Out-Null } else { $f.Invalidate($true) }
+  }
+  # La memoria de shaders se lee una sola vez (abre larp.exe y tardaba casi medio segundo en cada cambio de pestaña);
+  # se vuelve a leer al cambiar de emulador, al instalar o al ponerla.
+  if ($v -in 'ajustes', 'instalar' -and ($script:heapMb -eq -1 -or $script:heapMb -eq 0)) { Leer-Heap }
+  if ($script:vivas) { Marcar-Ocultas }
 }
 
 # Memoria de shaders de NVIDIA: "larp.exe nv-profile" la lee sin permisos; "--mb N" la pone como administrador.
@@ -2220,10 +2282,10 @@ function Refrescar {
   $hPre.Tag.late = $pend
   $hPre.Visible = ($script:vista -eq 'inicio') -and $inst -and $ok -and [bool](Sel).precarga -and -not $nuevaE
   if ($hPre.Visible -and $pend -and -not $timerPre.Enabled) { $timerPre.Start() }
-  if ($hLbl.Text -ne $script:hLblAntes) { $script:hLblAntes = $hLbl.Text; $f.Invalidate((New-Object System.Drawing.Rectangle($X0, (200 + $DY), $ANCHO, 40))) }
+  if ($hLbl.Text -ne $script:hLblAntes) { $script:hLblAntes = $hLbl.Text; $script:cacheSucio = $true; $f.Invalidate((New-Object System.Drawing.Rectangle($X0, (200 + $DY), $ANCHO, 40))) }
   # la portada (nombre y etiqueta de versión) se pinta en el formulario: se vuelve a pintar entera si cambió la versión
   $claveP = "$($script:sel)|$(Emu-Version $script:sel)|$nuevaE|$inst"
-  if ($claveP -ne $script:portadaAntes) { $script:portadaAntes = $claveP; $f.Invalidate((New-Object System.Drawing.Rectangle($X0, (52 + $DY), $ANCHO, 300))) }
+  if ($claveP -ne $script:portadaAntes) { $script:portadaAntes = $claveP; $script:cacheSucio = $true; $f.Invalidate((New-Object System.Drawing.Rectangle($X0, (52 + $DY), $ANCHO, 300))) }
   # tarjetas de los emuladores
   foreach ($id in $tarjetasEmu.Keys) {
     $c = $tarjetasEmu[$id]
@@ -2267,12 +2329,41 @@ foreach ($c in @($f.Controls)) { if ($c.Left -ge $LAT -and $c.Top -ge 44) { $c.T
 # Vida: estrellas que titilan, chispas en la portada, una estrella fugaz de vez en cuando y un brillo que cruza Jugar.
 # Solo con la ventana al frente (si estás jugando, no gasta nada).
 $script:vidaN = 0
+# Estrellas que titilan: las del fondo marcadas tw (en la barra, solo arriba de la línea) y, en la portada,
+# las del cielo que no tapan la luna ni la ciudad.
+$script:vivas = New-Object System.Collections.ArrayList
+foreach ($st in $Cielo) {
+  if (-not $st.tw) { continue }
+  if ($st.x -lt $LAT -and $st.y -ge (SY 520 560)) { $st.tw = $false; continue }
+  $am = [Math]::Min(255, $st.a + 100); if ($st.x -lt $LAT) { $am = [int]($am * 0.75) }
+  Sprites-Estrella $st $st.x $st.y $am; $st.lvl = 0; $st.portada = $false; [void]$script:vivas.Add($st)
+}
+$cxL = $RectPortada.Right - 150; $cyL = $RectPortada.Y + 118; $nP = 0
+foreach ($st in $CieloPortada) {
+  $px = [float]($RectPortada.X + $st.x * $RectPortada.Width); $py = [float]($RectPortada.Y + $st.y * $RectPortada.Height)
+  $lejos = [Math]::Sqrt([Math]::Pow($px - $cxL, 2) + [Math]::Pow($py - $cyL, 2)) -gt 100
+  $rx = $px - $RectPortada.X; $ry = $py - $RectPortada.Y
+  # ni sobre la luna, ni sobre la ciudad, ni sobre los textos (nombre, versión, detalle)
+  $st.tw = $lejos -and $ry -lt 172 -and $ry -gt 6 -and $rx -gt 6 -and $px -lt ($RectPortada.Right - 10) -and -not ($rx -lt 560 -and $ry -gt 22 -and $ry -lt 190)
+  if ($st.tw) { $st.ph = $azar.NextDouble() * 6.28; $st.vel = 0.05 + $azar.NextDouble() * 0.09; Sprites-Estrella $st $px ($py + $DY) ([Math]::Min(255, $st.a + 40)); $st.lvl = 0; $st.portada = $true; [void]$script:vivas.Add($st) }
+}
+# brillo suave: seno pasado por smoothstep (sube y baja sin saltos), de casi apagada a plena. Solo se repinta si cambió de nivel.
+function Brillo-Suave($st) {
+  if ($st.oculta) { return }
+  $st.ph += $st.vel * 2; $v = 0.5 + 0.5 * [Math]::Sin($st.ph); $v = $v * $v * (3 - 2 * $v)
+  $n = [int][Math]::Round((0.06 + 0.94 * $v) * ($NivelesE - 1)); if ($n -ne $st.lvl) { $st.lvl = $n; $f.Invalidate($st.caja) }
+}
+# Las que quedan detrás de un control (tarjetas, botones) no se animan: no se verían y el control no se repinta.
+function Marcar-Ocultas {
+  $vis = @($f.Controls | Where-Object { $_.Visible })
+  foreach ($st in $script:vivas) { $st.oculta = $false; foreach ($c in $vis) { if ($c.Bounds.IntersectsWith($st.caja)) { $st.oculta = $true; break } } }
+}
 $timerVida = New-Object System.Windows.Forms.Timer; $timerVida.Interval = 50
 $timerVida.Add_Tick({
   if ([System.Windows.Forms.Form]::ActiveForm -ne $f -or $f.WindowState -eq 'Minimized') { return }
   $script:vidaN++
   if ($script:vidaN % 2 -eq 0) {
-    foreach ($st in $Cielo) { if ($st.tw) { $st.ph += $st.vel * 2; $st.av = [int]($st.a * (0.45 + 0.55 * (0.5 + 0.5 * [Math]::Sin($st.ph)))); $f.Invalidate((New-Object System.Drawing.Rectangle(([int]$st.x - 2), ([int]$st.y - 2), ([int]$st.t + 5), ([int]$st.t + 5)))) } }
+    foreach ($st in $script:vivas) { if (-not $st.portada -or $script:vista -eq 'inicio') { Brillo-Suave $st } }
   }
   if ($script:vista -ne 'inicio') { return }
   $R = $RectPortada; $oy = $R.Y + $DY
