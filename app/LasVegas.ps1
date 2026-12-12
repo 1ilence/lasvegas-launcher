@@ -62,8 +62,8 @@ $Instalador = Join-Path $App 'instalar.ps1'
 # juego: carpeta del juego · debug: consola con el registro · pantallaCompleta: sin bordes al abrir.
 # emu: el emulador elegido (vodka, larpcity, minixs o larpamd).
 # idioma: en (por defecto) o es; lo lee emulador.ps1 ($Idioma) al cargar.
-$cfg = @{ juego = ''; debug = $false; pantallaCompleta = $true; emu = 'larpcity'; idioma = $Idioma; copias = $true; onlineSiempre = $false }
-if (Test-Path $CfgFile) { try { $j = Get-Content $CfgFile -Raw | ConvertFrom-Json; foreach ($k in 'juego', 'debug', 'pantallaCompleta', 'emu', 'idioma', 'copias', 'onlineSiempre') { if ($null -ne $j.$k) { $cfg[$k] = $j.$k } } } catch {} }
+$cfg = @{ juego = ''; debug = $false; pantallaCompleta = $true; emu = 'larpcity'; idioma = $Idioma; copias = $true; onlineSiempre = $false; precargar = @() }
+if (Test-Path $CfgFile) { try { $j = Get-Content $CfgFile -Raw | ConvertFrom-Json; foreach ($k in 'juego', 'debug', 'pantallaCompleta', 'emu', 'idioma', 'copias', 'onlineSiempre', 'precargar') { if ($null -ne $j.$k) { $cfg[$k] = $j.$k } } } catch {} }
 if (-not $Emuladores.Contains([string]$cfg.emu)) { $cfg.emu = 'larpcity' }
 # versiones.<id>: la versión elegida a mano en ⋯ → Versión (como el launcher clásico). Si no está, siempre la última.
 $cfg.versiones = @{}
@@ -420,6 +420,12 @@ function Boton($t, $x, $y, $w, $h, $color, $accion, $vista, $estilo = 'lleno', $
     } elseif ($st.estilo -eq 'vidrio') {
       $c = if ($st.abajo) { C 255 255 255 30 } elseif ($st.hover) { C 255 255 255 70 } else { C 255 255 255 40 }
       $g.FillPath((Pinc $c), $p); $tc = $Blanco; $gdi = $false
+    } elseif ($st.estilo -eq 'capsula') {
+      # 'capsula': violeta translúcido sobre la portada; si Tag.late, el relleno y el borde laten (timerPre).
+      $lat = if ($st.late) { [Math]::Abs(20 - [int]$st.fase) / 20.0 } else { 0 }
+      $g.FillPath((Pinc (C 150 92 255 $(if ($st.abajo) { 140 } elseif ($st.hover) { 115 } else { [int](56 + 64 * $lat) }))), $p)
+      $g.DrawPath((New-Object System.Drawing.Pen((C 200 165 255 $(if ($st.hover) { 255 } else { [int](150 + 105 * $lat) })), 1.4)), $p)
+      $tc = $Blanco; $gdi = $false
     } else {
       # 'fantasma': botón con relleno visible y borde claro (que se note que es un botón, no texto).
       $c = if ($st.abajo) { Mezclar $Hover -10 } elseif ($st.hover) { Mezclar $Hover 18 } else { $Hover }
@@ -607,6 +613,17 @@ $hBtn  = Boton (T 'Jugar') ($X0 + 30) $yb 220 54 $Violeta { Accion-Principal } '
 $hGear = Boton (T 'Opciones') ($X0 + 262) $yb 132 54 $Blanco { Ventana-Opciones } 'inicio' 'vidrio' $Nada (F 10.5 'fuerte')
 $hAct  = Boton $IcBuscar ($X0 + 406) $yb 54 54 $Blanco { Boton-Actualizacion } 'inicio' 'vidrio' $Nada (F 13 'icono')
 $hMas  = Boton $IcMas ($X0 + 472) $yb 54 54 $Blanco { Menu-Emulador $this } 'inicio' 'vidrio' $Nada (F 13 'icono')
+# Precargar shaders a la vista (como el Prepare Shaders de VODKA al lado de Play): una cápsula al lado de "Listo para jugar".
+# Después de instalar o actualizar el emulador late y dice "(recomendado)" hasta que la uses o juegues una vez.
+$hPre  = Boton ('⚡  ' + (T 'Precargar shaders')) ($X0 + 300) 211 170 28 $Blanco { Precargar-Shaders } 'inicio' 'capsula' $Nada (F 9 'fuerte')
+$hPre.Tag.late = $false; $hPre.Tag.fase = 0
+$tip.SetToolTip($hPre, (T 'Arma los shaders antes de jugar, así el juego no se traba armándolos'))
+$timerPre = New-Object System.Windows.Forms.Timer; $timerPre.Interval = 60
+$timerPre.Add_Tick({ if (-not ($hPre.Visible -and $hPre.Tag.late)) { $timerPre.Stop(); $hPre.Invalidate(); return }; $hPre.Tag.fase = ($hPre.Tag.fase + 1) % 40; $hPre.Invalidate() })
+function Marcar-Precarga($id, $pendiente) {
+  $l = @(@($cfg.precargar) | Where-Object { $_ -and $_ -ne $id }); if ($pendiente) { $l += $id }
+  $cfg.precargar = $l; Guardar-Config
+}
 $hLbl  = [pscustomobject]@{ Text = ''; ForeColor = $Verde }
 $tip.SetToolTip($hGear, (T 'Todas las opciones del emulador: las del menú del juego y las de su arranque')); $tip.SetToolTip($hAct, (T 'Buscar actualización del emulador')); $tip.SetToolTip($hMas, (T 'Más opciones'))
 # Los emuladores: una tarjeta por cada uno. Tocar una la elige (la portada pasa a ser la suya).
@@ -1006,6 +1023,9 @@ Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu pro
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.4.4'; fecha = '12/12/2026'; cambios = @(
+    (T 'Precargar shaders a la vista: un botón al lado de "Listo para jugar" (en VODKA, LarpCity y MiniXS). Después de instalar o actualizar el emulador late y dice "recomendado".'),
+    (T 'En Opciones, el botón Configuración de ilen ahora está destacado en dorado.')) }
   @{ v = 'v1.4.3'; fecha = '12/12/2026'; cambios = @(
     (T 'El mod online ya no se carga al tocar Jugar: solo al entrar con Online → Unirse al server. En la ventana Online podés dejarlo prendido siempre.'),
     (T 'Menú ⋯ más simple: Precargar shaders arriba, Archivos (carpeta y registros), Herramientas (versión, importar y reparar) y la página oficial.')) }
@@ -1319,6 +1339,7 @@ function Ventana-Progreso($accion, $version = '') {
   [void]$d.ShowDialog($f)
   Leer-Heap; Refrescar
   if ($script:prg.ok) {
+    if ($accion -in 'instalar', 'actualizar' -and $e.precarga) { Marcar-Precarga $e.id $true }
     $msg = switch ($accion) { 'reparar' { ((T "{0} reparado.") -f $($e.nombre)) } 'actualizar' { ((T "{0} actualizado a {1}.") -f $($e.nombre), $(Emu-Version $script:sel)) } 'online' { Preconfig-Online $script:sel; ((T "Modo online instalado en {0}: tocá `"Unirse al server`" en Online y, en el juego, {1} → Testing → Online → Join Server → Enter.") -f $($e.nombre), $TeclaOnline[$script:sel]) } default { ((T "{0} {1} instalado. Andá a Inicio y tocá Jugar.") -f $($e.nombre), $(Emu-Version $script:sel)) } }
     Avisar $msg $Verde
   } else { Avisar (T 'No se pudo completar. Probá de nuevo, o usá Reparar desde el menú ⋯.') $Rosa }
@@ -1407,7 +1428,7 @@ function Precargar-Shaders {
     default { (T "Arma los shaders y pipelines que el juego usó en partidas anteriores y los deja guardados, así el próximo arranque no los arma.`n`nSe abre el juego, arma todo y se cierra solo. Hace falta haber jugado al menos una vez.`n`n¿Empiezo?") }
   }
   $r = [System.Windows.Forms.MessageBox]::Show($txt, 'Las Vegas', 'YesNo')
-  if ($r -eq 'Yes') { Abrir-Emulador -Precarga }
+  if ($r -eq 'Yes') { Marcar-Precarga $script:sel $false; Abrir-Emulador -Precarga }
 }
 # VODKA → Precargar shaders: barra con el progreso que imprime "vodka.exe prepare-shaders" (PROGRESS n/total) y su
 # resumen final ("prepared n/total shaders ..."). Se lee el registro de a pedazos (lo nuevo desde la última vez).
@@ -1530,7 +1551,7 @@ function Abrir-Emulador([switch]$Precarga, [switch]$Online) {
   $tmp = Join-Path $Datos 'tmp'; New-Item -ItemType Directory -Force $tmp | Out-Null
   $ps = Join-Path $tmp 'abrir.ps1'
   [IO.File]::WriteAllText($ps, ($lineas -join "`r`n"), (New-Object System.Text.UTF8Encoding $true))
-  if (-not $Precarga) { Copia-Auto-Partidas $em.id }
+  if (-not $Precarga) { Copia-Auto-Partidas $em.id; if (@($cfg.precargar) -contains $em.id) { Marcar-Precarga $em.id $false } }
   $antes = @(Get-Process -Name $em.proceso -ErrorAction SilentlyContinue | ForEach-Object Id)
   Start-Process powershell -WindowStyle $(if ($verConsola) { 'Normal' } else { 'Hidden' }) -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $ps + '"'))
   $proc = $null
@@ -2063,6 +2084,14 @@ function Refrescar {
     if ($script:silAvisada -ne $script:silNueva.tag) { $script:silAvisada = $script:silNueva.tag; Avisar ((T "Hay una nueva versión de Las Vegas ({0}): tocá el botón que brilla para actualizar.") -f $($script:silNueva.tag)) $Violeta }
   }
   if ($nuevaS) { Poner $btnSilAct ((T "Nueva versión · {0}") -f $($script:silNueva.tag)) $Violeta $false 'lleno' } else { Poner $btnSilAct (T 'Buscar actualización') $Texto $false 'fantasma' }
+  # la cápsula de precarga: al lado del texto de estado, solo con el emulador listo para jugar
+  $pend = @($cfg.precargar) -contains $em.id
+  $tPre = '⚡  ' + $(if ($pend) { (T 'Precargar shaders (recomendado)') } else { (T 'Precargar shaders') })
+  if ($hPre.Tag.texto -ne $tPre) { $hPre.Tag.texto = $tPre; $hPre.Width = [System.Windows.Forms.TextRenderer]::MeasureText($tPre, (F 9 'fuerte')).Width + 30 }
+  $hPre.Left = $X0 + 31 + [System.Windows.Forms.TextRenderer]::MeasureText($hLbl.Text, (F 9.5 'fuerte')).Width + 14
+  $hPre.Tag.late = $pend
+  $hPre.Visible = ($script:vista -eq 'inicio') -and $inst -and $ok -and [bool](Sel).precarga -and -not $nuevaE
+  if ($hPre.Visible -and $pend -and -not $timerPre.Enabled) { $timerPre.Start() }
   if ($hLbl.Text -ne $script:hLblAntes) { $script:hLblAntes = $hLbl.Text; $f.Invalidate((New-Object System.Drawing.Rectangle($X0, 200, $ANCHO, 40))) }
   # tarjetas de los emuladores
   foreach ($id in $tarjetasEmu.Keys) {

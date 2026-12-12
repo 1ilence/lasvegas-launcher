@@ -582,5 +582,10 @@
  "Usar el mod también al tocar Jugar": "Also use the mod when pressing Play",
  "Apagado: con Jugar entrás sin el mod (solo se carga al unirte).": "Off: Play starts without the mod (it only loads when you join).",
  "El mod online ya no se carga al tocar Jugar: solo al entrar con Online → Unirse al server. En la ventana Online podés dejarlo prendido siempre.": "The online mod no longer loads when you press Play: only when you enter through Online → Join the server. In the Online window you can keep it always on.",
- "Menú ⋯ más simple: Precargar shaders arriba, Archivos (carpeta y registros), Herramientas (versión, importar y reparar) y la página oficial.": "Simpler ⋯ menu: Preload shaders at the top, Files (folder and logs), Tools (version, import and repair) and the official page."
+ "Menú ⋯ más simple: Precargar shaders arriba, Archivos (carpeta y registros), Herramientas (versión, importar y reparar) y la página oficial.": "Simpler ⋯ menu: Preload shaders at the top, Files (folder and logs), Tools (version, import and repair) and the official page.",
+ "Precargar shaders": "Preload shaders",
+ "Precargar shaders (recomendado)": "Preload shaders (recommended)",
+ "Arma los shaders antes de jugar, así el juego no se traba armándolos": "Builds the shaders before you play, so the game doesn't stutter building them",
+ "Precargar shaders a la vista: un botón al lado de \"Listo para jugar\" (en VODKA, LarpCity y MiniXS). Después de instalar o actualizar el emulador late y dice \"recomendado\".": "Preload shaders on screen: a button next to \"Ready to play\" (on VODKA, LarpCity and MiniXS). After installing or updating the emulator it pulses and says \"recommended\".",
+ "En Opciones, el botón Configuración de ilen ahora está destacado en dorado.": "In Options, the ilen config button is now highlighted in gold."
 }
