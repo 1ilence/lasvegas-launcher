@@ -423,7 +423,7 @@ function Contar-Mods {
 $selMods = New-Object System.Windows.Forms.Panel
 $selMods.Location = Punto $X0 96; $selMods.Size = Tam $ANCHO 44; $selMods.BackColor = $Nada; $selMods.Cursor = 'Hand'; DobleBuffer $selMods
 $selMods.Tag = @{ hover = -1 }
-$selMods.Add_Paint({
+Pintura $selMods {
   param($s, $e); $g = $e.Graphics; Suavizar $g
   Vidrio $g (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 9
   $w = ($s.Width - 8) / $ModsEmus.Count
@@ -439,17 +439,17 @@ $selMods.Add_Paint({
     $we = if ($extra) { [System.Windows.Forms.TextRenderer]::MeasureText($extra, $fc).Width + $(if ($n) { 8 } else { 0 }) } else { 0 }
     $x0 = [int]($x + ($w - $wn - $(if ($extra) { $we + 6 } else { 0 })) / 2); $ym = [int]($s.Height / 2)
     $cn = if ($act) { $Blanco } elseif ($hay) { $Texto } else { $Tenue }
-    [System.Windows.Forms.TextRenderer]::DrawText($g, $nom, $fn, (New-Object System.Drawing.Rectangle($x0, 0, ($wn + 2), $s.Height)), $cn, [System.Windows.Forms.TextFormatFlags]'Left, VerticalCenter, NoPadding, SingleLine')
+    Texto-Liso ($g) ($nom) ($fn) ((New-Object System.Drawing.Rectangle($x0, 0, ($wn + 2), $s.Height))) ($cn) ([System.Windows.Forms.TextFormatFlags]'Left, VerticalCenter, NoPadding, SingleLine')
     if ($n) {
       # la cantidad de mods en una pastilla
       $pr = Rect ($x0 + $wn + 6) ($ym - 9) ([Math]::Max(18, $we)) 18
       $g.FillPath((Pinc $(if ($act) { C 255 255 255 60 } else { C 150 92 255 80 })), (RutaRedonda $pr 9))
-      [System.Windows.Forms.TextRenderer]::DrawText($g, $extra, $fc, (New-Object System.Drawing.Rectangle([int]$pr.X, [int]$pr.Y, [int]$pr.Width, 18)), $Blanco, [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, NoPadding, SingleLine')
+      Texto-Liso ($g) ($extra) ($fc) ((New-Object System.Drawing.Rectangle([int]$pr.X, [int]$pr.Y, [int]$pr.Width, 18))) ($Blanco) ([System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, NoPadding, SingleLine')
     } elseif ($extra) {
-      [System.Windows.Forms.TextRenderer]::DrawText($g, $extra, $fc, (New-Object System.Drawing.Rectangle(($x0 + $wn + 6), 0, ($we + 2), $s.Height)), $(if ($act) { C 235 225 255 } else { $Tenue }), [System.Windows.Forms.TextFormatFlags]'Left, VerticalCenter, NoPadding, SingleLine')
+      Texto-Liso ($g) ($extra) ($fc) ((New-Object System.Drawing.Rectangle(($x0 + $wn + 6), 0, ($we + 2), $s.Height))) ($(if ($act) { C 235 225 255 } else { $Tenue })) ([System.Windows.Forms.TextFormatFlags]'Left, VerticalCenter, NoPadding, SingleLine')
     }
   }
-})
+}
 $selMods.Add_MouseMove({ $k = [Math]::Min($ModsEmus.Count - 1, [Math]::Max(0, [int][Math]::Floor(($_.X - 4) / (($this.Width - 8) / $ModsEmus.Count))))
   if ($this.Tag.hover -ne $k) { $this.Tag.hover = $k; $this.Invalidate() } })
 $selMods.Add_MouseLeave({ $this.Tag.hover = -1; $this.Invalidate() })
@@ -463,6 +463,7 @@ $lblModsInfo = Etiqueta '' $X0 148 $ANCHO 20 (F 9) $Tenue 'mods' $Fondo
 $panelMods = New-Object System.Windows.Forms.Panel
 $panelMods.Location = Punto $X0 176; $panelMods.Size = Tam $ANCHO ($AltoV - 176 - 12 - $DY); $panelMods.AutoScroll = $true; $panelMods.BackColor = $Fondo
 # Fondo: el mismo resplandor de la ventana (fijo aunque se baje), para que las tarjetas de vidrio se vean igual.
+$panelMods.Tag = @{ fondoVirtual = $true }
 $panelMods.Add_Paint({ param($s, $e); $e.Graphics.DrawImage($FondoBmp, (-$s.Left), (-$s.Top), $AnchoV, $AltoV) })
 $panelMods.Add_Scroll({ $this.Invalidate($true) }); $panelMods.Add_MouseWheel({ $this.Invalidate($true) })
 $panelMods.Add_HandleCreated({ [Win.Api]::SetWindowTheme($this.Handle, 'DarkMode_Explorer', $null) | Out-Null })
@@ -471,9 +472,9 @@ $AnchoTM = $ANCHO - 18   # lugar para la barra
 function Tarjeta-Mods($alto) {
   $p = New-Object System.Windows.Forms.Panel
   $p.Size = Tam $AnchoTM $alto; $p.BackColor = $Fondo; DobleBuffer $p
-  $p.Add_Paint({ param($s, $e); $g = $e.Graphics; Suavizar $g
-    $pp = $s.Parent; $g.DrawImage($FondoBmp, (-$s.Left - $pp.Left), (-$s.Top - $pp.Top), $AnchoV, $AltoV)
-    Vidrio $g (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 14 })
+  # su foto ya trae debajo el fondo de la ventana (ver Pintura)
+  Pintura $p { param($s, $e); $g = $e.Graphics; Suavizar $g
+    Vidrio $g (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 14 }
   $panelMods.Controls.Add($p); $p
 }
 $xdM = $AnchoTM - 24

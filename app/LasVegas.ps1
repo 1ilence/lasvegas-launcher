@@ -190,7 +190,7 @@ $timerAnim.Add_Tick({
   foreach ($c in @($script:animando)) {
     $obj = if ($c.Tag.hover) { 1.0 } else { 0.0 }; $h = [double]$c.Tag.h
     $h = if ($obj -gt $h) { [Math]::Min(1.0, $h + 0.17) } else { [Math]::Max(0.0, $h - 0.12) }
-    $c.Tag.h = $h; $c.Invalidate()
+    $c.Tag.h = $h; $c.Invalidate($true)
     if ($h -eq $obj) { $script:animando.Remove($c) }
   }
   if (-not $script:animando.Count) { $timerAnim.Stop() }
@@ -482,18 +482,108 @@ function Pintar-Vida($g, $cr) {
   }
   $g.Restore($sv)
 }
+# Una imagen guardada por pestaña: al volver a una pestaña no se redibuja nada. $script:cacheSucio las tira todas
+# (cambió el emulador elegido, el estado de la portada…). Cada una tiene su número (gen) para que los controles sepan
+# si su foto (ver Pintura) quedó vieja.
+$script:caches = @{}; $script:gens = @{}; $script:genN = 0
+function Asegurar-Cache {
+  if ($script:cacheSucio) { foreach ($bm in $script:caches.Values) { $bm.Dispose() }; $script:caches.Clear(); $script:cacheSucio = $false }
+  $v = $script:vista
+  if (-not $script:caches[$v]) {
+    $bm = New-Object System.Drawing.Bitmap($AnchoV, $AltoV, [System.Drawing.Imaging.PixelFormat]::Format32bppPArgb)
+    $gc = [System.Drawing.Graphics]::FromImage($bm); Suavizar $gc; Pintar-Fondo $gc; $gc.Dispose()
+    $script:caches[$v] = $bm; $script:gens[$v] = ++$script:genN
+  }
+  $script:cache = $script:caches[$v]
+}
 $f.Add_Paint({
   param($s, $e); $g = $e.Graphics
-  if ($script:cacheSucio -or -not $script:cache) {
-    if (-not $script:cache) { $script:cache = New-Object System.Drawing.Bitmap($AnchoV, $AltoV, [System.Drawing.Imaging.PixelFormat]::Format32bppPArgb) }
-    $gc = [System.Drawing.Graphics]::FromImage($script:cache); Suavizar $gc; Pintar-Fondo $gc; $gc.Dispose(); $script:cacheSucio = $false
-  }
+  Asegurar-Cache
   $cr = $e.ClipRectangle
   $g.CompositingMode = 'SourceCopy'; $g.InterpolationMode = 'NearestNeighbor'; $g.PixelOffsetMode = 'None'
   $g.DrawImage($script:cache, $cr, $cr, [System.Drawing.GraphicsUnit]::Pixel)
   $g.CompositingMode = 'SourceOver'; Suavizar $g
   Pintar-Vida $g $cr
 })
+
+# ---------- fotos de los controles ----------
+# Pintura: cada control dibuja UNA vez su imagen (con lo que tiene debajo incluido) y después solo la copia, mientras
+# no cambie su estado (su Tag) ni lo general que dibuja (emulador elegido, pestaña, mods). Así cambiar de pestaña,
+# bajar con el scroll o que un control de adentro pida su fondo es copiar una imagen. Antes cada control redibujaba
+# todo en PowerShell y los transparentes además hacían redibujar a su padre (una tarjeta con 2 botones: 3 veces).
+# Solo para la ventana principal; en las ventanitas (o si el padre no tiene foto) se dibuja como siempre.
+$SinClave = @('dibujar', 'fotos', 'foto', 'clave', 'listo', 'sinFoto', 'parts')
+$EstiloOpaco = [System.Windows.Forms.ControlStyles]::Opaque
+$SetStyle = [System.Windows.Forms.Control].GetMethod('SetStyle', [Reflection.BindingFlags]'Instance,NonPublic')
+function Con-Foto($c) { $c -eq $f -or ($c.Tag -is [hashtable] -and ($c.Tag.fondoVirtual -or ($c.Tag.dibujar -and -not $c.Tag.sinFoto))) }
+function Clave-Foto($s) {
+  $t = $s.Tag; $p = $s.Parent
+  $k = "$($s.Width)x$($s.Height)|$($script:sel)|$($script:vista)|$($script:modsEmu)|$(@($script:cuentaMods.Values) -join ',')|$(@($script:modsHay.Values) -join ',')"
+  $k += if ($p -eq $f) { "|F$($script:gens[$script:vista])" } elseif ($p.Tag.fondoVirtual) { "|V$($s.Left)|$($s.Top - $p.AutoScrollPosition.Y)|$($p.Tag.clave)" } else { "|P$($s.Left),$($s.Top)|$($p.Tag.clave)" }
+  foreach ($n in $t.Keys) { if ($SinClave -notcontains $n) { $k += "|$n=$($t[$n])" } }
+  # lo que se anima (brillo con partículas, latido, el destello de Jugar) no se guarda: se dibuja cada vez
+  if ($t.brillo -or $t.late -or $t.sweep -ge 0) { $k += "|vivo$([Environment]::TickCount)" }
+  $k
+}
+# Lo que el control tiene debajo, ya dibujado: la imagen de la pestaña o la foto de su padre.
+function Fondo-De($s, $g) {
+  $p = $s.Parent; $dst = New-Object System.Drawing.Rectangle(0, 0, $s.Width, $s.Height)
+  if ($p -eq $f) { Asegurar-Cache; $g.DrawImage($script:cache, $dst, $s.Left, $s.Top, $s.Width, $s.Height, [System.Drawing.GraphicsUnit]::Pixel); return }
+  if ($p.Tag.fondoVirtual) {
+    # en el panel con scroll: el fondo de la ventana en la posición del contenido (no cambia al bajar)
+    $g.Clear($Fondo); $g.DrawImage($FondoBmp, $dst, ($p.Left + $s.Left), ($p.Top + $s.Top - $p.AutoScrollPosition.Y), $s.Width, $s.Height, [System.Drawing.GraphicsUnit]::Pixel); return
+  }
+  $fp = Foto-De $p; if ($fp) { $g.DrawImage($fp, $dst, $s.Left, $s.Top, $s.Width, $s.Height, [System.Drawing.GraphicsUnit]::Pixel) }
+}
+function Foto-De($s) {
+  $t = $s.Tag
+  if (-not $t.listo) {
+    # la primera vez: ¿su padre tiene foto (o es la ventana)? Si no, se dibuja como siempre.
+    if (Con-Foto $s.Parent) { [void]$SetStyle.Invoke($s, @($EstiloOpaco, $true)) } else { $t.sinFoto = $true }
+    $t.listo = $true
+  }
+  if ($t.sinFoto -or $s.Width -lt 1 -or $s.Height -lt 1) { return $null }
+  if ($s.Parent -ne $f -and -not $s.Parent.Tag.fondoVirtual) { [void](Foto-De $s.Parent) }
+  $k = Clave-Foto $s
+  if ($t.clave -ne $k -or -not $t.foto) {
+    if (-not $t.fotos) { $t.fotos = @{} }
+    $bm = $t.fotos[$k]
+    if (-not $bm) {
+      if ($t.fotos.Count -ge 10) { foreach ($x in $t.fotos.Values) { $x.Dispose() }; $t.fotos.Clear() }
+      # 24 bits por píxel: opaca (el texto de GDI se ve bien, y copiarla es lo más rápido)
+      $bm = New-Object System.Drawing.Bitmap($s.Width, $s.Height, [System.Drawing.Imaging.PixelFormat]::Format32bppRgb)
+      $g = [System.Drawing.Graphics]::FromImage($bm)
+      Fondo-De $s $g; Suavizar $g
+      & $t.dibujar $s (New-Object System.Windows.Forms.PaintEventArgs($g, (New-Object System.Drawing.Rectangle(0, 0, $s.Width, $s.Height))))
+      $g.Dispose()
+      if ($k -notmatch '\|vivo') { $t.fotos[$k] = $bm }
+    }
+    $t.foto = $bm; $t.clave = $k
+  }
+  $t.foto
+}
+# Texto suave (GDI+) para lo que se dibuja sobre colores o vidrio dentro de una foto: el texto de GDI sin color de fondo
+# quedaba con un borde de colores sobre la foto.
+function Texto-Liso($g, $t, $font, $rect, $color, $flags) {
+  $fs = [string]$flags; $sf = New-Object System.Drawing.StringFormat; $sf.FormatFlags = 'NoWrap, NoClip'
+  $sf.Alignment = if ($fs -match 'HorizontalCenter') { 'Center' } elseif ($fs -match 'Right') { 'Far' } else { 'Near' }
+  $sf.LineAlignment = if ($fs -match 'VerticalCenter') { 'Center' } elseif ($fs -match 'Bottom') { 'Far' } else { 'Near' }
+  $h = $g.TextRenderingHint; $g.TextRenderingHint = 'AntiAliasGridFit'
+  $g.DrawString($t, $font, (Pinc $color), (New-Object System.Drawing.RectangleF($rect.X, $rect.Y, $rect.Width, $rect.Height)), $sf)
+  $g.TextRenderingHint = $h
+}
+function Pintura($c, [scriptblock]$dibujar) {
+  if ($c.Tag -isnot [hashtable]) { $c.Tag = @{} }
+  $c.Tag.dibujar = $dibujar
+  $c.Add_Paint({
+    param($s, $e)
+    $bm = Foto-De $s
+    if (-not $bm) { & $s.Tag.dibujar $s $e; return }
+    $g = $e.Graphics; $g.CompositingMode = 'SourceCopy'; $g.InterpolationMode = 'NearestNeighbor'; $g.PixelOffsetMode = 'None'
+    $g.DrawImage($bm, (New-Object System.Drawing.Rectangle(0, 0, $s.Width, $s.Height)), 0, 0, $s.Width, $s.Height, [System.Drawing.GraphicsUnit]::Pixel)
+    $g.CompositingMode = 'SourceOver'
+  })
+}
 
 # ---------- controles ----------
 $grupo = @{ inicio = New-Object System.Collections.ArrayList; instalar = New-Object System.Collections.ArrayList; ajustes = New-Object System.Collections.ArrayList; mods = New-Object System.Collections.ArrayList; preguntas = New-Object System.Collections.ArrayList }
@@ -513,7 +603,7 @@ function Boton($t, $x, $y, $w, $h, $color, $accion, $vista, $estilo = 'lleno', $
   $b.Location = Punto $x $y; $b.Size = Tam $w $h
   $b.BackColor = $fondo; $b.Cursor = 'Hand'; DobleBuffer $b
   $b.Tag = @{ texto = $t; color = $color; estilo = $estilo; fondo = $fondo; hover = $false; h = 0.0; sweep = -1.0; abajo = $false; apagado = $false; font = $(if ($font) { $font } else { F 10.5 'fuerte' }) }
-  $b.Add_Paint({
+  Pintura $b {
     param($s, $e); $g = $e.Graphics; Suavizar $g; $st = $s.Tag
     # margen: lugar alrededor del botón para el brillo (se pinta con el mismo degradé de la barra lateral, sin que se note el panel).
     $m = [float]$(if ($st.margen) { $st.margen } else { 0 })
@@ -599,7 +689,7 @@ function Boton($t, $x, $y, $w, $h, $color, $accion, $vista, $estilo = 'lleno', $
       $cb = New-Object System.Drawing.Drawing2D.ColorBlend; $cb.Colors = [System.Drawing.Color[]]@((C 255 255 255 0), (C 255 255 255 70), (C 255 255 255 0)); $cb.Positions = [single[]]@(0, 0.5, 1); $band.InterpolationColors = $cb
       $g.SetClip($p); $g.FillRectangle($band, ($sx - 45), 0, 90, $s.Height); $g.ResetClip()
     }
-  })
+  }
   $b.Add_MouseEnter({ $this.Tag.hover = $true; Animar $this })
   $b.Add_MouseLeave({ $this.Tag.hover = $false; $this.Tag.abajo = $false; Animar $this })
   $b.Add_MouseDown({ $this.Tag.abajo = $true; $this.Invalidate() })
@@ -614,25 +704,25 @@ function Circulo($n, $x, $y, $vista) {
   $p = New-Object System.Windows.Forms.Panel
   $p.Location = Punto $x $y; $p.Size = Tam 30 30; $p.BackColor = $Nada
   $p.Tag = @{ n = $n; estado = 'bloqueado' }; DobleBuffer $p
-  $p.Add_Paint({
+  Pintura $p {
     param($s, $e); $g = $e.Graphics; Suavizar $g; $st = $s.Tag; $r = Rect 1 1 27 27
     switch ($st.estado) {
       'listo'      { $g.FillEllipse((Pinc $Verde), $r); $g.DrawString('✓', (F 11 'fuerte'), [System.Drawing.Brushes]::White, (Rect 0 0 30 30), (Centrado)) }
       'disponible' { $g.DrawEllipse((New-Object System.Drawing.Pen($Violeta, 2)), $r); $g.DrawString("$($st.n)", (F 10 'fuerte'), (Pinc $Texto), (Rect 0 0 30 30), (Centrado)) }
       default      { $g.DrawEllipse((New-Object System.Drawing.Pen($Borde, 2)), $r); $g.DrawString("$($st.n)", (F 10 'fuerte'), (Pinc $Tenue), (Rect 0 0 30 30), (Centrado)) }
     }
-  })
+  }
   Agregar $p $vista
 }
 function Interruptor($x, $y, $prendido, $accion, $vista, $padre = $null) {
   $p = New-Object System.Windows.Forms.Panel
   $p.Location = Punto $x $y; $p.Size = Tam 46 26; $p.BackColor = $Nada; $p.Cursor = 'Hand'; DobleBuffer $p
   $p.Tag = @{ on = [bool]$prendido }
-  $p.Add_Paint({
+  Pintura $p {
     param($s, $e); $g = $e.Graphics; Suavizar $g
     $g.FillPath((Pinc $(if ($s.Tag.on) { $Violeta } else { C 58 50 92 })), (RutaRedonda (Rect 0.5 0.5 45 25) 12.5))
     $g.FillEllipse([System.Drawing.Brushes]::White, (Rect $(if ($s.Tag.on) { 23 } else { 3 }) 3 20 20))
-  })
+  }
   $p.Add_Click($accion)
   Agregar $p $vista $padre
 }
@@ -643,7 +733,7 @@ function Boton-Ventana($tipo, $x, $accion) {
   $b = New-Object System.Windows.Forms.Panel
   $b.Location = Punto $x 10; $b.Size = Tam 34 34; $b.BackColor = $Fondo; $b.Cursor = 'Hand'; DobleBuffer $b
   $b.Tag = @{ tipo = $tipo; hover = $false }
-  $b.Add_Paint({
+  Pintura $b {
     param($s, $e); $g = $e.Graphics; Suavizar $g; $st = $s.Tag
     $r = RutaRedonda (Rect 1 1 31 31) 10
     if ($st.hover) { $g.FillPath((Pinc $(if ($st.tipo -eq 'cerrar') { C 232 17 35 } else { $Hover })), $r) }
@@ -651,7 +741,7 @@ function Boton-Ventana($tipo, $x, $accion) {
     $pen = New-Object System.Drawing.Pen($(if ($st.hover) { $Blanco } else { $Suave }), 1.6); $pen.StartCap = 'Round'; $pen.EndCap = 'Round'
     if ($st.tipo -eq 'cerrar') { $g.DrawLine($pen, 12.5, 12.5, 21.5, 21.5); $g.DrawLine($pen, 21.5, 12.5, 12.5, 21.5) }
     else { $g.DrawLine($pen, 12, 17, 22, 17) }
-  })
+  }
   $b.Add_MouseEnter({ $this.Tag.hover = $true; $this.Invalidate() })
   $b.Add_MouseLeave({ $this.Tag.hover = $false; $this.Invalidate() })
   $b.Add_Click($accion)
@@ -666,7 +756,7 @@ function Nav($id, $texto, $icono, $y, $apagado = $false) {
   $p = New-Object System.Windows.Forms.Panel
   $p.Location = Punto 16 $y; $p.Size = Tam ($LAT - 32) 40; $p.BackColor = $Lateral; $p.Cursor = 'Hand'; DobleBuffer $p
   $p.Tag = @{ id = $id; texto = $texto; icono = $icono; hover = $false; h = 0.0; apagado = $apagado }
-  $p.Add_Paint({
+  Pintura $p {
     param($s, $e); $g = $e.Graphics; Suavizar $g; $st = $s.Tag; $sel = (-not $st.apagado) -and ($script:vista -eq $st.id)
     $g.Clear((C 17 12 36))
     $bg = if ($sel) { $Hover } else { Entre (C 17 12 36) (C 28 22 54) $st.h }
@@ -691,7 +781,7 @@ function Nav($id, $texto, $icono, $y, $apagado = $false) {
       [System.Windows.Forms.TextRenderer]::DrawText($g, $st.icono, (F 12 'icono'), (New-Object System.Drawing.Rectangle(16, 0, 26, 40)), $(if ($sel) { $Lila } else { $tc }), $bg, $flags)
       [System.Windows.Forms.TextRenderer]::DrawText($g, $st.texto, (F 10.5 'fuerte'), (New-Object System.Drawing.Rectangle(48, 0, 140, 40)), $tc, $bg, $flags)
     }
-  })
+  }
   $p.Add_MouseEnter({ $this.Tag.hover = $true; Animar $this })
   $p.Add_MouseLeave({ $this.Tag.hover = $false; Animar $this })
   if ($id -eq 'online') { $p.Add_Click({ Ventana-Online }); $tip.SetToolTip($p, (T 'Modo online de Las Vegas RP (co-op, beta)')) }
@@ -724,7 +814,7 @@ function Boton-Red($id, $x) {
   $b = New-Object System.Windows.Forms.Panel
   $b.Location = Punto $x (SY 486 518); $b.Size = Tam 40 40; $b.BackColor = (C 17 12 36); $b.Cursor = 'Hand'; DobleBuffer $b
   $b.Tag = @{ id = $id; hover = $false }
-  $b.Add_Paint({
+  Pintura $b {
     param($s, $e); $g = $e.Graphics; Suavizar $g; $st = $s.Tag; $rd = $Redes[$st.id]
     $c = if ($st.hover) { Mezclar $rd.color 28 } else { $rd.color }
     $g.FillEllipse((Pinc $c), 1, 1, 37, 37)
@@ -756,7 +846,7 @@ function Boton-Red($id, $x) {
         $g.FillPolygon([System.Drawing.Brushes]::Black, $k)
       }
     }
-  })
+  }
   $b.Add_MouseEnter({ $this.Tag.hover = $true; $this.Invalidate() })
   $b.Add_MouseLeave({ $this.Tag.hover = $false; $this.Invalidate() })
   $b.Add_Click({ Start-Process $Redes[$this.Tag.id].url })
@@ -798,7 +888,7 @@ function Tarjeta-Emu($id, $x, $y) {
   $p = New-Object System.Windows.Forms.Panel
   $p.Location = Punto $x $y; $p.Size = Tam 256 138; $p.BackColor = $Nada; $p.Cursor = 'Hand'; DobleBuffer $p
   $p.Tag = @{ id = $id; hover = $false; h = 0.0; estado = ''; color = $Tenue }
-  $p.Add_Paint({
+  Pintura $p {
     param($s, $e); $g = $e.Graphics; Suavizar $g; $st = $s.Tag; $em = Emu $st.id; $sel = $script:sel -eq $st.id
     $r = RutaRedonda (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 14
     if ($sel) {
@@ -817,7 +907,7 @@ function Tarjeta-Emu($id, $x, $y) {
       $wm = [System.Windows.Forms.TextRenderer]::MeasureText($tm, $fm).Width + 12
       $cp = RutaRedonda (Rect $xm 16 $wm 20) 10
       $g.FillPath((Pinc (C 150 92 255 70)), $cp); $g.DrawPath((New-Object System.Drawing.Pen((C 201 160 255 170), 1)), $cp)
-      [System.Windows.Forms.TextRenderer]::DrawText($g, $tm, $fm, (New-Object System.Drawing.Rectangle([int]$xm, 16, [int]$wm, 20)), $Lila, [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, NoPadding, SingleLine')
+      Texto-Liso ($g) ($tm) ($fm) ((New-Object System.Drawing.Rectangle([int]$xm, 16, [int]$wm, 20))) ($Lila) ([System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, NoPadding, SingleLine')
     }
     # etiquetas: placa y sistema (en el color de cada marca)
     $xt = 16; $ft = F 8 'fuerte'
@@ -826,12 +916,12 @@ function Tarjeta-Emu($id, $x, $y) {
       $wc = $g.MeasureString($tg, $ft).Width + 12
       $cp = RutaRedonda (Rect $xt 44 $wc 20) 10
       $g.FillPath((Pinc (C $cc.R $cc.G $cc.B 38)), $cp); $g.DrawPath((New-Object System.Drawing.Pen((C $cc.R $cc.G $cc.B 110), 1)), $cp)
-      [System.Windows.Forms.TextRenderer]::DrawText($g, $tg, $ft, (New-Object System.Drawing.Rectangle([int]$xt, 44, [int]$wc, 20)), $cc, [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, NoPadding, SingleLine')
+      Texto-Liso ($g) ($tg) ($ft) ((New-Object System.Drawing.Rectangle([int]$xt, 44, [int]$wc, 20))) ($cc) ([System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, NoPadding, SingleLine')
       $xt += $wc + 5
     }
     $g.DrawString($em.tarjeta, (F 9), (Pinc $Suave), (Rect 14 70 228 34))
     $g.DrawString($st.estado, (F 9 'fuerte'), (Pinc $st.color), (Rect 14 108 160 22))
-  })
+  }
   $p.Add_MouseEnter({ $this.Tag.hover = $true; Animar $this })
   $p.Add_MouseLeave({ $this.Tag.hover = $false; Animar $this })
   $p.Add_Click({ Elegir-Emu $this.Tag.id })
@@ -1443,7 +1533,7 @@ function Mostrar($v) {
   $congelar = $f.IsHandleCreated -and $f.Visible
   if ($congelar) { [Win.Api]::SendMessage($f.Handle, 0x000B, 0, 0) | Out-Null }
   try {
-    $script:vista = $v; $script:cacheSucio = $true
+    $script:vista = $v
     $f.SuspendLayout()
     foreach ($k in $grupo.Keys) { foreach ($c in $grupo[$k]) { if ($k -ne $v) { $c.Visible = $false } } }
     foreach ($c in $grupo[$v]) { $c.Visible = $true }
