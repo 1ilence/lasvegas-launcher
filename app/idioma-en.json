@@ -534,5 +534,8 @@
  "○  Apagadas": "○  Off",
  "●  Última copia: {0}  ·  {1} guardadas": "●  Last backup: {0}  ·  {1} kept",
  "●  Prendidas · la primera copia se hace al tocar Jugar": "●  On · the first backup is made when you press Play",
- "Mods": "Mods"
+ "Mods": "Mods",
+ "Nueva pestaña Mods: instalá y quitá mods en LarpCity, larp-amd y VODKA con un clic (VISE, NoCompileBar, ViceMon y Kerosene). Se bajan de su página oficial y se verifican.": "New Mods tab: install and remove mods on LarpCity, larp-amd and VODKA in one click (VISE, NoCompileBar, ViceMon and Kerosene). They are downloaded from their official page and verified.",
+ "Copias automáticas de partidas: antes de cada partida se guarda una copia (quedan las últimas 10) y desde Mods podés restaurar cualquiera.": "Automatic save backups: a backup is made before each session (the last 10 are kept) and you can restore any of them from Mods.",
+ "El link a la web lleva a la página nueva de Las Vegas, con Nightcrawler: el ranking en vivo de qué emulador anda mejor.": "The website link now opens the new Las Vegas page, with Nightcrawler: the live ranking of which emulator runs best."
 }

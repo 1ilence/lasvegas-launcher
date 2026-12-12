@@ -940,6 +940,10 @@ Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu pro
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.4.0'; fecha = '12/12/2026'; cambios = @(
+    (T 'Nueva pestaña Mods: instalá y quitá mods en LarpCity, larp-amd y VODKA con un clic (VISE, NoCompileBar, ViceMon y Kerosene). Se bajan de su página oficial y se verifican.'),
+    (T 'Copias automáticas de partidas: antes de cada partida se guarda una copia (quedan las últimas 10) y desde Mods podés restaurar cualquiera.'),
+    (T 'El link a la web lleva a la página nueva de Las Vegas, con Nightcrawler: el ranking en vivo de qué emulador anda mejor.')) }
   @{ v = 'v1.3.2'; fecha = '11/12/2026'; cambios = @(
     (T 'Con la escala de Windows en 125% o 150% (o en 1440p con DSR), la ventana ya no queda más grande que su contenido: mantiene su tamaño y se abre centrada.')) }
   @{ v = 'v1.3.1'; fecha = '11/12/2026'; cambios = @(
