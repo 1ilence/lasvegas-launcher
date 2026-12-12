@@ -12,6 +12,7 @@
   <style>
     :root { --fondo:#0a0816; --fondo2:#0e0a1e; --tarjeta:#15112a; --borde:#2a2350; --borde2:#3a3068; --texto:#f2eeff; --suave:#b7aede; --tenue:#7b72a6; --violeta:#965cff; --violeta2:#b98bff; --lila:#c9a0ff; --verde:#30d99a; --ancho:1120px; }
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     body { margin: 0; background: var(--fondo); color: var(--texto); font-family: "Inter", "Segoe UI", system-ui, sans-serif; line-height: 1.6; -webkit-font-smoothing: antialiased; }
     body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(900px 500px at 78% -5%, rgba(150,92,255,.14), transparent 70%); }
     a { color: var(--violeta2); text-decoration: none; } a:hover { color: var(--lila); }
@@ -141,6 +142,18 @@
       .entra { opacity: 1; transform: none; transition: none; } h2, .ov::before, .mega-marcas a, .radar, .rk-barra i::after, .mega-relleno::after { animation: none; }
       .rk-barra i { transition: none; } .brillo-mouse { display: none; }
     }
+    .msj { display: flex; gap: 14px; align-items: flex-start; background: rgba(21,17,42,.82); border: 1px solid var(--borde2); border-left: 3px solid var(--violeta);
+      border-radius: 14px; padding: 16px 18px; margin: -6px 0 22px; backdrop-filter: blur(6px); position: relative; transition: transform .25s, box-shadow .25s; }
+    .msj:hover { transform: translateY(-2px); box-shadow: 0 12px 30px rgba(150,92,255,.2); }
+    .msj-av { width: 44px; height: 44px; border-radius: 12px; flex: none; position: relative; overflow: hidden; background: var(--fondo2); border: 1px solid var(--borde2);
+      display: grid; place-items: center; font-weight: 800; color: var(--violeta2); }
+    .msj-av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .msj-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--tenue); }
+    .msj-cab b { color: var(--texto); font-size: 14.5px; }
+    .msj-tag { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--violeta2); background: rgba(150,92,255,.14); border-radius: 6px; padding: 2px 7px; }
+    .msj-txt { margin: 5px 0 0; color: var(--suave); font-size: 14.5px; white-space: pre-line; }
+    .msj-txt strong { color: var(--texto); }
+    .msj-pin { position: absolute; top: 12px; right: 14px; color: var(--violeta2); opacity: .7; font-size: 14px; }
     .rk-aviso { color: var(--suave); background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 14px; padding: 18px; }
     .rk-fuente { color: var(--tenue); font-size: 13px; margin-top: 22px; }
     @media (max-width: 760px) {
@@ -158,13 +171,19 @@
 
 <header class="barra">
   <a class="marca" href="./"><span class="radar"></span><span>Night<b>crawler</b></span></a>
-  <span class="en-vivo"><i></i>Se actualiza cada 15 minutos</span>
+  <span class="en-vivo" id="en-vivo" hidden><i></i><span id="hace"></span></span>
 </header>
 
 <main>
   <section>
     <div class="titulo-sec"><span class="kicker">Nightcrawler · emuladores</span><h2>¿Cuál anda mejor?</h2></div>
     <p class="rk-meta" id="rk-meta">Cargando los datos…</p>
+    <div class="msj" id="msj" hidden>
+      <div class="msj-av" id="msj-av"></div>
+      <div><div class="msj-cab"><b id="msj-nom"></b><span class="msj-tag">Creador</span><span id="msj-hace"></span></div>
+      <p class="msj-txt" id="msj-txt"></p></div>
+      <span class="msj-pin" aria-hidden="true">📌</span>
+    </div>
     <div class="ov" id="ov" hidden>
       <div class="ov-cab">
         <div>
@@ -210,6 +229,22 @@
   const CODE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.7 4.3 2 8l3.7 3.7-1 1L0 8l4.7-4.7zm4.6 0 1-1L16 8l-4.7 4.7-1-1L14 8z"/></svg>';
   const esGithub = (repo) => /^[\w.-]+\/[\w.-]+$/.test(repo || '');
   const enlace = (repo) => !repo ? null : /^[\w.-]+\/[\w.-]+$/.test(repo) ? 'https://github.com/' + repo : (/^[\w.-]+\.[a-z]{2,}\//i.test(repo) ? 'https://' + repo : null);
+  // "hace 5 minutos", "hace 2 horas"…
+  const hace = (iso) => { const s = Math.max(0, (Date.now() - new Date(iso)) / 1000);
+    const u = s < 60 ? [Math.floor(s), 'segundo'] : s < 3600 ? [Math.floor(s / 60), 'minuto'] : s < 86400 ? [Math.floor(s / 3600), 'hora'] : [Math.floor(s / 86400), 'día'];
+    return u[0] < 1 && u[1] === 'segundo' ? 'recién' : `hace ${u[0]} ${u[1]}${u[0] === 1 ? '' : 's'}`; };
+  // Mensaje del creador (mensaje.json, en esta misma carpeta).
+  fetch('mensaje.json', { cache: 'no-cache' }).then((r) => r.ok ? r.json() : null).then((m) => {
+    const txt = String(m?.text ?? '').trim().slice(0, 500);
+    if (!m || m.show === false || !txt) return;
+    const nom = String(m.name || '').slice(0, 40), gh = /^[\w-]+$/.test(m.github || '') ? m.github : '';
+    document.getElementById('msj-av').innerHTML = esc(nom.slice(0, 1)) + (gh ? `<img src="https://github.com/${gh}.png?size=88" alt="" onerror="this.remove()">` : '');
+    document.getElementById('msj-nom').textContent = nom;
+    document.getElementById('msj-hace').textContent = m.updated ? '· ' + hace(m.updated) : '';
+    document.getElementById('msj-txt').innerHTML = esc(txt).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/(https:\/\/[^\s<]+)/g, (u) => `<a href="${u}" target="_blank" rel="noopener nofollow">${u.replace(/^https:\/\/(www\.)?/, '')}</a>`);
+    document.getElementById('msj').hidden = false;
+  }).catch(() => {});
   let data;
   try {
     const r = await fetch(URL, { cache: 'no-cache' });
@@ -224,6 +259,10 @@
     .filter((b) => b.status === 'testing' && b.lab && Number.isFinite(+b.lab.score))
     .sort((a, b) => b.lab.score - a.lab.score);
   const t = data.totals || {};
+  if (data.updated) {
+    const poner = () => { document.getElementById('hace').textContent = 'Actualizado ' + hace(data.updated); };
+    poner(); setInterval(poner, 30000); document.getElementById('en-vivo').hidden = false;
+  }
   meta.textContent = `${builds.length} emuladores en prueba · ${(t.testers || 0).toLocaleString('es-AR')} personas probando`;
   // Progreso total: el puntaje del que va primero, con los hitos de la escala de PortWatch (Se juega en 30%).
   const HITOS = [['loads', 'Abre', 6], ['boots', 'Primera imagen', 12], ['menu', 'Menú', 18], ['world', 'En el mundo', 24], ['playable', 'Se juega', 30], ['complete', 'Completo', 100]];
