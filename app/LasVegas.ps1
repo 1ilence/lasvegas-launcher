@@ -1200,6 +1200,8 @@ Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu pro
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.4.10'; fecha = '12/12/2026'; cambios = @(
+    (T 'La memoria de shaders de NVIDIA se lee bien: con las versiones nuevas de LarpCity decía 512 MiB aunque ya estuviera en 2048.')) }
   @{ v = 'v1.4.9'; fecha = '12/12/2026'; cambios = @(
     (T 'El acceso directo Las Vegas (la luna) abre el launcher sin la ventana negra de consola.'),
     (T 'Después de actualizarse, Las Vegas se vuelve a abrir sin la ventana negra.')) }
@@ -1478,7 +1480,9 @@ function Leer-Heap {
     if (-not $p.HasExited) { try { $p.Kill() } catch {} }
   } catch {}
   $o = if (Test-Path $tmp) { Get-Content $tmp -Raw } else { '' }
-  $script:heapMb = if ($o -match 'not set') { 512 } elseif ($o -match 'shader heap (\d+) MiB') { [int]$Matches[1] } else { 0 }
+  # Primero el valor de "shader heap"; "not set" cuenta solo si es el de la memoria de shaders (las versiones nuevas
+  # también dicen "dxcache dir not set", y eso se leía como 512 MiB aunque estuviera en 2048).
+  $script:heapMb = if ($o -match 'shader heap\s+(\d+)\s*MiB') { [int]$Matches[1] } elseif ($o -match 'shader heap[^,\r\n]*not set' -or ($o -match 'larp\.exe:' -and $o -notmatch 'shader heap')) { 512 } else { 0 }
   if ($script:heapMb -eq 0) { $lblHeap.Text = (T 'Memoria de shaders de NVIDIA: no pude leerla.'); $lblHeap.ForeColor = $Tenue }
   elseif ($script:heapMb -ge $MbHeap) { $lblHeap.Text = ((T "●  Memoria de shaders de NVIDIA: {0} MiB (bien)") -f $($script:heapMb)); $lblHeap.ForeColor = $Verde }
   else { $lblHeap.Text = ((T "●  Memoria de shaders de NVIDIA: {0} MiB (puede cerrar el juego con 0x887A0005)") -f $($script:heapMb)); $lblHeap.ForeColor = $Rosa }

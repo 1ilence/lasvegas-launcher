@@ -620,5 +620,6 @@
  "El botón Configuración de ilen ahora también pone la consola en Series S (antes quedaba la que tenías).": "The ilen config button now also sets the console to Series S (before, it kept whatever you had).",
  "El texto del botón de Patreon queda centrado justo al medio.": "The Patreon button text is now centered exactly in the middle.",
  "El acceso directo Las Vegas (la luna) abre el launcher sin la ventana negra de consola.": "The Las Vegas shortcut (the moon) opens the launcher without the black console window.",
- "Después de actualizarse, Las Vegas se vuelve a abrir sin la ventana negra.": "After updating, Las Vegas reopens without the black window."
+ "Después de actualizarse, Las Vegas se vuelve a abrir sin la ventana negra.": "After updating, Las Vegas reopens without the black window.",
+ "La memoria de shaders de NVIDIA se lee bien: con las versiones nuevas de LarpCity decía 512 MiB aunque ya estuviera en 2048.": "NVIDIA shader memory is read correctly: with newer LarpCity versions it showed 512 MiB even when it was already set to 2048."
 }
