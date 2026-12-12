@@ -332,7 +332,12 @@
 
 <script>
 (async () => {
-  const URL = 'https://raw.githubusercontent.com/4lwayz/portwatch-vi/main/data/community.json';
+  // Los datos de PortWatch: nuestra copia (rama "datos", la actualiza cada 10 min .github/workflows/datos-nightcrawler.yml)
+  // y la de PortWatch en GitHub. Se usa la más nueva de las dos.
+  const FUENTES = [
+    'https://raw.githubusercontent.com/1ilence/lasvegas-launcher/datos/community.json',
+    'https://raw.githubusercontent.com/4lwayz/portwatch-vi/main/data/community.json',
+  ];
   const meta = document.getElementById('rk-meta'), lista = document.getElementById('rk-lista');
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // Sin el nombre del juego en lo que se muestra.
@@ -388,9 +393,10 @@
   })();
   let data;
   try {
-    const r = await fetch(URL, { cache: 'no-cache' });
-    if (!r.ok) throw new Error(r.status);
-    data = await r.json();
+    const leidos = await Promise.all(FUENTES.map((u) => fetch(u, { cache: 'no-cache' }).then((r) => r.ok ? r.json() : null).catch(() => null)));
+    const validos = leidos.filter((d) => d && d.builds && d.updated);
+    if (!validos.length) throw new Error('sin datos');
+    data = validos.sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated))[0];
   } catch (e) {
     meta.textContent = '';
     lista.innerHTML = '<li class="rk-aviso">No se pudieron leer los datos ahora. Probá de nuevo en un rato.</li>';

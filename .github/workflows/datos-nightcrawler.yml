@@ -1,0 +1,42 @@
+# Nightcrawler: copia los datos públicos de PortWatch (portwatch-vi.xyz/data/community.json) a la rama "datos",
+# porque PortWatch dejó de subirlos a GitHub y su página no permite leerlos desde otra página (sin CORS).
+# Corre cada 10 minutos y solo hace commit si cambiaron. La rama "datos" no publica la página (Pages sale de master/docs).
+name: Datos de Nightcrawler
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: datos-nightcrawler
+  cancel-in-progress: false
+
+jobs:
+  copiar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Bajar los datos de PortWatch
+        run: |
+          curl -fsS --max-time 60 -A 'Nightcrawler-sync (github.com/1ilence/lasvegas-launcher)' \
+            https://portwatch-vi.xyz/data/community.json -o community.json
+          # que sea el JSON esperado (con builds y fecha), si no, no se guarda nada
+          jq -e '.updated and (.builds | length > 0)' community.json > /dev/null
+      - name: Guardar en la rama datos (solo si cambió)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init -q repo && cd repo
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git fetch -q --depth 1 origin datos; then git checkout -q -b datos FETCH_HEAD; else git checkout -q --orphan datos; fi
+          cp ../community.json community.json
+          git add community.json
+          if git diff --cached --quiet; then echo 'sin cambios'; exit 0; fi
+          git commit -q -m "datos: $(jq -r .updated community.json)"
+          git push -q origin datos
