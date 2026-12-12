@@ -183,6 +183,156 @@ public static class Vida {
     g.Restore(sv);
   }
 }
+// Viborita: para jugar mientras se preparan los shaders. Con los colores del launcher (vidrio violeta, estrellas).
+public class Viborita : Control {
+  const int CEL = 18, COLS = 24, FILAS = 14, HUD = 30;
+  int X0 { get { return (Width - COLS * CEL) / 2; } }
+  List<Point> cuerpo = new List<Point>(), antes = new List<Point>();
+  List<Point> giros = new List<Point>(); Point dir = new Point(1, 0);
+  Point comida; Random azar = new Random(); Timer timer = new Timer();
+  System.Diagnostics.Stopwatch reloj = System.Diagnostics.Stopwatch.StartNew();
+  double ultimoPaso, paso = 130; int estado; // 0 espera, 1 jugando, 2 pausa, 3 perdió
+  class Chispa { public float x, y, vx, vy, vida; }
+  List<Chispa> chispas = new List<Chispa>(); List<PointF> cielo = new List<PointF>(); List<double> fases = new List<double>();
+  public int Puntos, Record; public bool NuevoRecord;
+  public string TxtPuntos = "Puntos", TxtRecord = "Récord", TxtEmpezar = "Tocá una flecha o Espacio para jugar",
+    TxtPausa = "Pausa · Espacio para seguir", TxtPerdiste = "¡Perdiste! · Espacio para jugar de nuevo", TxtNuevo = "¡Nuevo récord!";
+  public Font Fuente = new Font("Segoe UI", 10f, FontStyle.Bold, GraphicsUnit.Pixel), FuenteChica;
+  public Viborita() {
+    SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.Selectable, true);
+    TabStop = true; Size = new Size(COLS * CEL + 4, FILAS * CEL + HUD + 2); Cursor = Cursors.Hand;
+    for (int k = 0; k < 40; k++) { cielo.Add(new PointF((float)azar.NextDouble(), (float)azar.NextDouble())); fases.Add(azar.NextDouble() * 6.28); }
+    Reiniciar(); timer.Interval = 15; timer.Tick += delegate { Tic(); }; timer.Start();
+  }
+  protected override void Dispose(bool d) { if (d) timer.Dispose(); base.Dispose(d); }
+  void Reiniciar() {
+    cuerpo.Clear(); for (int k = 0; k < 4; k++) cuerpo.Add(new Point(8 - k, FILAS / 2));
+    antes = new List<Point>(cuerpo); dir = new Point(1, 0); giros.Clear(); Puntos = 0; paso = 130; NuevoRecord = false; Comida();
+  }
+  void Comida() {
+    for (int i = 0; i < 500; i++) { var p = new Point(azar.Next(COLS), azar.Next(FILAS)); if (!cuerpo.Contains(p)) { comida = p; return; } }
+  }
+  protected override bool IsInputKey(Keys k) {
+    var b = k & Keys.KeyCode; return b == Keys.Up || b == Keys.Down || b == Keys.Left || b == Keys.Right || b == Keys.Space || base.IsInputKey(k);
+  }
+  protected override void OnMouseDown(MouseEventArgs e) { Focus(); if (estado != 1) Empezar(); base.OnMouseDown(e); }
+  protected override void OnLostFocus(EventArgs e) { if (estado == 1) estado = 2; Invalidate(); base.OnLostFocus(e); }
+  void Empezar() { if (estado == 3 || estado == 0) Reiniciar(); estado = 1; ultimoPaso = reloj.Elapsed.TotalMilliseconds; }
+  protected override void OnKeyDown(KeyEventArgs e) {
+    Point d = Point.Empty;
+    switch (e.KeyCode) {
+      case Keys.Up: case Keys.W: d = new Point(0, -1); break;
+      case Keys.Down: case Keys.S: d = new Point(0, 1); break;
+      case Keys.Left: case Keys.A: d = new Point(-1, 0); break;
+      case Keys.Right: case Keys.D: d = new Point(1, 0); break;
+      case Keys.Space: case Keys.Enter: case Keys.P: case Keys.Escape:
+        if (estado == 1) estado = 2; else if (!(e.KeyCode == Keys.Escape)) Empezar(); e.Handled = true; e.SuppressKeyPress = true; Invalidate(); return;
+    }
+    if (d != Point.Empty) {
+      e.Handled = true; e.SuppressKeyPress = true;
+      if (estado != 1) { if (estado == 3 || estado == 0) Reiniciar(); estado = 1; ultimoPaso = reloj.Elapsed.TotalMilliseconds; }
+      Point ult = giros.Count > 0 ? giros[giros.Count - 1] : dir;
+      if (d.X != -ult.X || d.Y != -ult.Y) { if (d != ult && giros.Count < 3) giros.Add(d); }
+    }
+    base.OnKeyDown(e);
+  }
+  void Tic() {
+    double t = reloj.Elapsed.TotalMilliseconds;
+    if (estado == 1) while (t - ultimoPaso >= paso) { ultimoPaso += paso; Avanzar(); if (estado != 1) break; }
+    for (int i = chispas.Count - 1; i >= 0; i--) { var c = chispas[i]; c.x += c.vx; c.y += c.vy; c.vy += 0.05f; c.vida -= 0.03f; if (c.vida <= 0) chispas.RemoveAt(i); }
+    if (Visible) Invalidate();
+  }
+  void Avanzar() {
+    if (giros.Count > 0) { dir = giros[0]; giros.RemoveAt(0); }
+    antes = new List<Point>(cuerpo);
+    var cab = new Point(cuerpo[0].X + dir.X, cuerpo[0].Y + dir.Y);
+    bool come = cab == comida;
+    if (cab.X < 0 || cab.Y < 0 || cab.X >= COLS || cab.Y >= FILAS || cuerpo.GetRange(0, cuerpo.Count - (come ? 0 : 1)).Contains(cab)) {
+      estado = 3; antes = new List<Point>(cuerpo); Estallido(cuerpo[0], Color.FromArgb(255, 120, 140)); return;
+    }
+    cuerpo.Insert(0, cab);
+    if (come) {
+      Puntos++; if (Puntos > Record) { Record = Puntos; NuevoRecord = true; }
+      paso = Math.Max(68, paso - 3); Estallido(comida, Color.FromArgb(255, 214, 120)); Comida();
+      antes.Add(antes[antes.Count - 1]);
+    } else cuerpo.RemoveAt(cuerpo.Count - 1);
+  }
+  void Estallido(Point p, Color c) {
+    float cx = X0 + p.X * CEL + CEL / 2f, cy = HUD + p.Y * CEL + CEL / 2f;
+    for (int k = 0; k < 18; k++) { double a = azar.NextDouble() * 6.28, v = 0.8 + azar.NextDouble() * 2.2; chispas.Add(new Chispa { x = cx, y = cy, vx = (float)(Math.Cos(a) * v), vy = (float)(Math.Sin(a) * v), vida = 1 }); }
+    colorChispa = c;
+  }
+  Color colorChispa = Color.White;
+  static GraphicsPath Redonda(RectangleF r, float rad) { return Lv.Motor.Redonda(r, rad); }
+  protected override void OnPaint(PaintEventArgs e) {
+    var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+    g.Clear(BackColor);
+    double t = reloj.Elapsed.TotalMilliseconds, fr = estado == 1 ? Math.Min(1, (t - ultimoPaso) / paso) : 1;
+    var campo = new RectangleF(X0 - 1, HUD - 1, COLS * CEL + 2, FILAS * CEL + 2);
+    // campo de vidrio
+    using (var p = Redonda(campo, 12)) {
+      using (var b = new LinearGradientBrush(campo, Color.FromArgb(34, 26, 66), Color.FromArgb(18, 13, 38), 90f)) g.FillPath(b, p);
+      var sv = g.Save(); g.SetClip(p, CombineMode.Intersect);
+      for (int k = 0; k < cielo.Count; k++) {
+        double v = 0.5 + 0.5 * Math.Sin(fases[k] + t / 700.0); int a = (int)(30 + 110 * v * v);
+        using (var b = new SolidBrush(Color.FromArgb(a, 220, 200, 255))) g.FillEllipse(b, campo.X + cielo[k].X * campo.Width, campo.Y + cielo[k].Y * campo.Height, 1.6f, 1.6f);
+      }
+      using (var b = new SolidBrush(Color.FromArgb(14, 255, 255, 255)))
+        for (int x = 1; x < COLS; x++) for (int y = 1; y < FILAS; y++) g.FillRectangle(b, X0 + x * CEL - 1, HUD + y * CEL - 1, 2, 2);
+      // comida: estrella dorada que late
+      float s = (float)(1 + 0.12 * Math.Sin(t / 160.0)), fx = X0 + comida.X * CEL + CEL / 2f, fy = HUD + comida.Y * CEL + CEL / 2f;
+      using (var b = new SolidBrush(Color.FromArgb(46, 255, 214, 120))) g.FillEllipse(b, fx - 11 * s, fy - 11 * s, 22 * s, 22 * s);
+      Destello(g, fx, fy, 8 * s, Color.FromArgb(255, 222, 140));
+      // la viborita: de la cola a la cabeza, cada parte se desliza entre su casilla anterior y la nueva
+      int n = cuerpo.Count; var cs = new PointF[n];
+      for (int i = 0; i < n; i++) {
+        Point a0 = i < antes.Count ? antes[i] : cuerpo[i], a1 = cuerpo[i];
+        cs[i] = new PointF((float)(X0 + (a0.X + (a1.X - a0.X) * fr) * CEL + CEL / 2f), (float)(HUD + (a0.Y + (a1.Y - a0.Y) * fr) * CEL + CEL / 2f));
+      }
+      // cuerpo continuo: tramos de la cola a la cabeza, cada vez más claros y anchos
+      for (int i = n - 1; i >= 1; i--) {
+        double k = n > 1 ? (double)i / (n - 1) : 0;
+        Color c = estado == 3 ? Color.FromArgb((int)(220 - 40 * k), (int)(110 - 40 * k), (int)(150 - 30 * k)) : Color.FromArgb((int)(196 - 84 * k), (int)(160 - 96 * k), (int)(255 - 41 * k));
+        using (var pn = new Pen(c, (float)(CEL - 4 - 6 * k))) { pn.StartCap = LineCap.Round; pn.EndCap = LineCap.Round; g.DrawLine(pn, cs[i], cs[i - 1]); }
+      }
+      // cabeza con brillo y ojos mirando para donde va
+      { float hx = cs[0].X, hy = cs[0].Y;
+        using (var b = new SolidBrush(Color.FromArgb(55, 190, 150, 255))) g.FillEllipse(b, hx - CEL, hy - CEL, 2 * CEL, 2 * CEL);
+        using (var pp = Redonda(new RectangleF(hx - CEL / 2f + 1, hy - CEL / 2f + 1, CEL - 2, CEL - 2), 7))
+        using (var b = new SolidBrush(estado == 3 ? Color.FromArgb(235, 120, 150) : Color.FromArgb(206, 172, 255))) g.FillPath(b, pp);
+        float ex = hx + dir.X * 3, ey = hy + dir.Y * 3, ox = dir.Y * 3.6f, oy = dir.X * 3.6f;
+        g.FillEllipse(Brushes.White, ex + ox - 2.4f, ey + oy - 2.4f, 4.8f, 4.8f); g.FillEllipse(Brushes.White, ex - ox - 2.4f, ey - oy - 2.4f, 4.8f, 4.8f);
+        using (var b = new SolidBrush(Color.FromArgb(40, 24, 80))) { g.FillEllipse(b, ex + ox - 1.2f + dir.X, ey + oy - 1.2f + dir.Y, 2.4f, 2.4f); g.FillEllipse(b, ex - ox - 1.2f + dir.X, ey - oy - 1.2f + dir.Y, 2.4f, 2.4f); }
+      }
+      foreach (var c in chispas) using (var b = new SolidBrush(Color.FromArgb((int)(255 * Math.Max(0, c.vida)), colorChispa))) g.FillEllipse(b, c.x - 1.5f, c.y - 1.5f, 3, 3);
+      // cartel (esperando, pausa, perdió)
+      if (estado != 1) {
+        using (var b = new SolidBrush(Color.FromArgb(150, 14, 11, 30))) g.FillPath(b, p);
+        string tx = estado == 0 ? TxtEmpezar : estado == 2 ? TxtPausa : TxtPerdiste;
+        var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        var ft = FuenteChica ?? Fuente;
+        var sz = g.MeasureString(tx, ft); var pr = new RectangleF(campo.X + (campo.Width - sz.Width - 36) / 2, campo.Y + campo.Height / 2 - 20, sz.Width + 36, 40);
+        using (var pp = Redonda(pr, 20)) {
+          using (var b = new SolidBrush(Color.FromArgb(120, 150, 92, 255))) g.FillPath(b, pp);
+          using (var pn = new Pen(Color.FromArgb(220, 200, 165, 255), 1.4f)) g.DrawPath(pn, pp);
+        }
+        g.DrawString(tx, ft, Brushes.White, pr, sf);
+        if (estado == 3 && NuevoRecord) using (var b = new SolidBrush(Color.FromArgb(255, 222, 140))) g.DrawString(TxtNuevo, ft, b, new RectangleF(campo.X, pr.Bottom + 6, campo.Width, 24), sf);
+      }
+      g.Restore(sv);
+      using (var pn = new Pen(Color.FromArgb(Focused ? 150 : 80, 170, 130, 255), 1.2f)) g.DrawPath(pn, p);
+    }
+    // arriba: puntos y récord
+    using (var b = new SolidBrush(Color.FromArgb(241, 237, 255))) g.DrawString(TxtPuntos + "  " + Puntos, Fuente, b, X0 + 2, 5);
+    var sfr = new StringFormat { Alignment = StringAlignment.Far };
+    using (var b = new SolidBrush(Color.FromArgb(255, 222, 140))) g.DrawString("★ " + TxtRecord + "  " + Record, Fuente, b, new RectangleF(X0, 5, COLS * CEL - 2, 22), sfr);
+  }
+  static void Destello(Graphics g, float cx, float cy, float t, Color c) {
+    var pts = new PointF[8];
+    for (int k = 0; k < 8; k++) { double a = Math.PI / 4 * k - Math.PI / 2, r = k % 2 == 1 ? t * 0.3 : t; pts[k] = new PointF((float)(cx + r * Math.Cos(a)), (float)(cy + r * Math.Sin(a))); }
+    using (var b = new SolidBrush(c)) g.FillPolygon(b, pts);
+  }
+}
 }
 '@
 . (Join-Path $PSScriptRoot 'emulador.ps1')   # $Base, carpetas, placa, instalación y opciones del emulador
@@ -200,8 +350,8 @@ $Instalador = Join-Path $App 'instalar.ps1'
 # juego: carpeta del juego · debug: consola con el registro · pantallaCompleta: sin bordes al abrir.
 # emu: el emulador elegido (vodka, larpcity, minixs o larpamd).
 # idioma: en (por defecto) o es; lo lee emulador.ps1 ($Idioma) al cargar.
-$cfg = @{ juego = ''; debug = $false; pantallaCompleta = $true; emu = 'larpcity'; idioma = $Idioma; copias = $true; onlineSiempre = $false; precargar = @() }
-if (Test-Path $CfgFile) { try { $j = Get-Content $CfgFile -Raw | ConvertFrom-Json; foreach ($k in 'juego', 'debug', 'pantallaCompleta', 'emu', 'idioma', 'copias', 'onlineSiempre', 'precargar') { if ($null -ne $j.$k) { $cfg[$k] = $j.$k } } } catch {} }
+$cfg = @{ juego = ''; debug = $false; pantallaCompleta = $true; emu = 'larpcity'; idioma = $Idioma; copias = $true; onlineSiempre = $false; precargar = @(); recordViborita = 0 }
+if (Test-Path $CfgFile) { try { $j = Get-Content $CfgFile -Raw | ConvertFrom-Json; foreach ($k in 'juego', 'debug', 'pantallaCompleta', 'emu', 'idioma', 'copias', 'onlineSiempre', 'precargar', 'recordViborita') { if ($null -ne $j.$k) { $cfg[$k] = $j.$k } } } catch {} }
 if (-not $Emuladores.Contains([string]$cfg.emu)) { $cfg.emu = 'larpcity' }
 # versiones.<id>: la versión elegida a mano en ⋯ → Versión (como el launcher clásico). Si no está, siempre la última.
 $cfg.versiones = @{}
@@ -605,6 +755,8 @@ function Sprites-Estrella($st, [float]$x, [float]$y, [int]$aMax) {
 $script:caches = @{}; $script:gens = @{}; $script:genN = 0
 function Asegurar-Cache {
   if ($script:cacheSucio) { foreach ($bm in $script:caches.Values) { $bm.Dispose() }; $script:caches.Clear(); $script:cacheSucio = $false; if ($f.Visible) { Precalentar } }
+  # el texto de estado y la portada solo están en Inicio: se rehace solo esa
+  if ($script:sucioInicio) { $script:sucioInicio = $false; if ($script:caches['inicio']) { $script:caches['inicio'].Dispose(); $script:caches.Remove('inicio'); if ($f.Visible) { Precalentar } } }
   $v = $script:vista
   if (-not $script:caches[$v]) {
     $bm = New-Object System.Drawing.Bitmap($AnchoV, $AltoV, [System.Drawing.Imaging.PixelFormat]::Format32bppPArgb)
@@ -634,6 +786,7 @@ function Con-Foto($c) { $c -eq $f -or ($c.Tag -is [hashtable] -and ($c.Tag.fondo
 function Animado($c) { $c -ne $f -and $c.Tag -is [hashtable] -and $c.Tag.dibujar -and $c.Tag.Contains('h') }
 function Clave-Foto($s) {
   $t = $s.Tag; $p = $s.Parent
+  if ($p -eq $f) { Asegurar-Cache }   # que exista la imagen de la pestaña (y su número) antes de armar la clave
   $k = "$($s.Width)x$($s.Height)|$($script:sel)|$($script:vista)|$($script:modsEmu)|$(@($script:cuentaMods.Values) -join ',')|$(@($script:modsHay.Values) -join ',')"
   $k += if ($p -eq $f) { "|F$($script:gens[$script:vista])" } elseif ($p.Tag.fondoVirtual) { "|V$($s.Left)|$($s.Top - $p.AutoScrollPosition.Y)" } else { "|P$($s.Left),$($s.Top)|$($p.Tag.base)" }
   $anim = $t.Contains('h'); $ks = [string[]]@($t.Keys); [Array]::Sort($ks)
@@ -731,6 +884,8 @@ function Vista-De($c) {
 }
 function Precalentar {
   $script:cola.Clear()
+  # la lista de mods también se arma antes (revisar el disco era lo lento de entrar a Mods)
+  if ($script:vista -ne 'mods' -and ((Get-Date) - $script:modsVisto).TotalSeconds -gt 60) { $script:modsEmu = $script:sel; Refrescar-Mods; $script:modsVisto = Get-Date }
   $vistas = @($script:vista) + @($grupo.Keys | Where-Object { $_ -ne $script:vista })
   $de = @{}; foreach ($c in $script:pintados) { $de[$c] = Vista-De $c }
   foreach ($v in $vistas) { foreach ($c in $script:pintados) { if ($de[$c] -eq $v -or $de[$c] -eq '*') { $script:cola.Enqueue(@($v, $c)) } } }
@@ -739,7 +894,7 @@ function Precalentar {
 $timerCalor = New-Object System.Windows.Forms.Timer; $timerCalor.Interval = 60
 $timerCalor.Add_Tick({
   if (-not $script:cola.Count) { $timerCalor.Stop(); return }
-  if ([Lv.Motor]::Inactivo() -lt 250 -or [System.Windows.Forms.Form]::ActiveForm -ne $f) { return }
+  if ([Lv.Motor]::Inactivo() -lt 150 -or $f.WindowState -eq 'Minimized') { return }
   $sw = [Diagnostics.Stopwatch]::StartNew(); $antes = $script:vista
   try {
     while ($script:cola.Count -and $sw.ElapsedMilliseconds -lt 30) {
@@ -1458,6 +1613,7 @@ Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu pro
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.4.12'; fecha = '12/12/2026'; cambios = @((T 'Cambiar de pestaña ya no se traba: la memoria de shaders se lee en segundo plano y las pestañas se preparan antes de que entres.'), (T 'VODKA → Precargar shaders: mientras se preparan, podés jugar a la viborita (flechas o WASD). El récord queda guardado.')) }
   @{ v = 'v1.4.11'; fecha = '12/12/2026'; cambios = @((T 'Todo se mueve fluido: cambiar de pestaña, pasar el mouse por las tarjetas y bajar en Mods ya no se traba ni aparece por partes.'), (T 'Las estrellas, las chispas y el destello de Jugar ahora corren aparte y no frenan el resto del launcher.')) }
   @{ v = 'v1.4.10'; fecha = '12/12/2026'; cambios = @(
     (T 'La memoria de shaders de NVIDIA ahora se revisa y se pone en cada emulador (LarpCity, larp-amd, MiniXS y VODKA): el driver la guarda por programa, así que antes solo quedaba puesta en LarpCity.'),
@@ -1711,14 +1867,16 @@ function Mostrar($v) {
     if ($v -in 'ajustes', 'instalar') { $btnHeap.Visible = $v -eq 'ajustes' -and $null -ne $script:heapExes -and @($script:heapExes.Values | Where-Object { $_ -lt $HeapMinimo }).Count -gt 0 }
     # las preguntas se cargan una vez (rearmar el texto tardaba en cada entrada)
     if ($v -eq 'preguntas' -and $script:faqIdioma -ne $Idioma) { Cargar-Faq; $script:faqIdioma = $Idioma }
-    if ($v -eq 'mods') { $script:modsEmu = $script:sel; $panelMods.AutoScrollPosition = Punto 0 0; Refrescar-Mods }
+    # Mods: revisar el disco tarda; se hace si cambió el emulador o pasó un minuto (instalar o quitar ya lo refresca)
+    if ($v -eq 'mods') { $panelMods.AutoScrollPosition = Punto 0 0
+      if ($script:modsEmu -ne $script:sel -or ((Get-Date) - $script:modsVisto).TotalSeconds -gt 60) { $script:modsEmu = $script:sel; Refrescar-Mods; $script:modsVisto = Get-Date } }
   } finally {
     # RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW | RDW_FRAME: la ventana y todos sus controles, ya
     if ($congelar) { [Win.Api]::SendMessage($f.Handle, 0x000B, 1, 0) | Out-Null; [Win.Api]::RedrawWindow($f.Handle, [IntPtr]::Zero, [IntPtr]::Zero, 0x585) | Out-Null } else { $f.Invalidate($true) }
   }
   # La memoria de shaders se lee una sola vez (abre larp.exe y tardaba casi medio segundo en cada cambio de pestaña);
   # se vuelve a leer al cambiar de emulador, al instalar o al ponerla.
-  if ($v -in 'ajustes', 'instalar' -and ($null -eq $script:heapExes -or $script:heapMb -eq 0)) { Leer-Heap }
+  if ($v -in 'ajustes', 'instalar' -and ($null -eq $script:heapExes -or $script:heapMb -eq 0)) { Leer-Heap-Fondo }
   if ($script:vivas) { Marcar-Ocultas }
 }
 
@@ -1757,28 +1915,74 @@ function Salida-Oculta($exe, $argumentos) {
   ((@($tmp, $tmp2) | Where-Object { Test-Path $_ } | ForEach-Object { Get-Content $_ -Raw }) -join "`n")
 }
 function Nombres-Heap($exe) { (@($HeapExe.Keys | Where-Object { $HeapExe[$_] -eq $exe -and (Emu-Instalado $_) } | ForEach-Object { (Emu $_).nombre }) -join '/') }
-function Leer-Heap {
+# Leer: en el fondo (Leer-Heap-Fondo, sin congelar la ventana: abrir los emuladores para preguntar tarda de medio
+# segundo a varios la primera vez) o esperando (Leer-Heap, cuando el resultado hace falta ya, por ejemplo antes de jugar).
+function Heap-Previo {
   $btnHeap.Visible = $false
-  if ($Marca -ne 'nvidia') { $lblHeap.Text = (T 'Memoria de shaders de NVIDIA: solo hace falta en placas NVIDIA.'); $lblHeap.ForeColor = $Tenue; $script:heapMb = -2; Refrescar-Pasos; return }
+  if ($Marca -ne 'nvidia') { $lblHeap.Text = (T 'Memoria de shaders de NVIDIA: solo hace falta en placas NVIDIA.'); $lblHeap.ForeColor = $Tenue; $script:heapMb = -2; Refrescar-Pasos; return $null }
   $inst = @($HeapExe.Keys | Where-Object { Emu-Instalado $_ })
-  if (-not $inst.Count) { $lblHeap.Text = (T 'Memoria de shaders de NVIDIA: se revisa al instalar un emulador.'); $lblHeap.ForeColor = $Tenue; $script:heapExes = $null; $script:heapMb = -1; Refrescar-Pasos; return }
-  $lblHeap.Text = (T 'Memoria de shaders de NVIDIA: revisando…'); $lblHeap.ForeColor = $Tenue; [System.Windows.Forms.Application]::DoEvents()
+  if (-not $inst.Count) { $lblHeap.Text = (T 'Memoria de shaders de NVIDIA: se revisa al instalar un emulador.'); $lblHeap.ForeColor = $Tenue; $script:heapExes = $null; $script:heapMb = -1; Refrescar-Pasos; return $null }
+  $lblHeap.Text = (T 'Memoria de shaders de NVIDIA: revisando…'); $lblHeap.ForeColor = $Tenue
   $exes = @($inst | ForEach-Object { $HeapExe[$_] } | Select-Object -Unique)
-  $r = @{}
   $lector = @($inst | Where-Object { $_ -ne 'vodka' -and (Test-Path (Ruta-Exe-Heap $_)) }) | Select-Object -First 1
-  if ($lector) {
-    $o = Salida-Oculta (Ruta-Exe-Heap $lector) (@('nv-profile') + @($exes | ForEach-Object { '--exe', $_ }))
-    foreach ($l in ($o -split "`r?`n")) {
-      if ($l -notmatch '^\s*([\w.-]+\.exe):') { continue }; $n = $Matches[1]
-      # el valor de "shader heap"; "not set" solo si es el de la memoria (las versiones nuevas también dicen "dxcache dir not set")
-      if ($l -match 'shader heap\s+(\d+)\s*MiB') { $r[$n] = [int]$Matches[1] } elseif ($l -match 'shader heap[^,]*not set') { $r[$n] = 512 }
-    }
+  @{ exes = $exes; lector = $(if ($lector) { Ruta-Exe-Heap $lector }); argsL = (@('nv-profile') + @($exes | ForEach-Object { '--exe', $_ }))
+     vodka = $(if ($exes -contains 'vodka.exe' -and (Test-Path (Ruta-Exe-Heap 'vodka'))) { Ruta-Exe-Heap 'vodka' }) }
+}
+function Heap-Lector($o) {
+  $r = @{}
+  foreach ($l in ($o -split "`r?`n")) {
+    if ($l -notmatch '^\s*([\w.-]+\.exe):') { continue }; $n = $Matches[1]
+    # el valor de "shader heap"; "not set" solo si es el de la memoria (las versiones nuevas también dicen "dxcache dir not set")
+    if ($l -match 'shader heap\s+(\d+)\s*MiB') { $r[$n] = [int]$Matches[1] } elseif ($l -match 'shader heap[^,]*not set') { $r[$n] = 512 }
   }
-  if ($exes -contains 'vodka.exe' -and -not $r.ContainsKey('vodka.exe') -and (Test-Path (Ruta-Exe-Heap 'vodka'))) {
-    $o = Salida-Oculta (Ruta-Exe-Heap 'vodka') @('nvprofile')
-    if ($o -match '0x001abc0f\s*=\s*0x([0-9a-f]+)') { $r['vodka.exe'] = [int]([Convert]::ToInt64($Matches[1], 16) / 1MB) }
-    elseif ($o -match 'administrat|not set') { $r['vodka.exe'] = 512 }
+  $r
+}
+function Heap-Vodka($r, $o) {
+  if ($o -match '0x001abc0f\s*=\s*0x([0-9a-f]+)') { $r['vodka.exe'] = [int]([Convert]::ToInt64($Matches[1], 16) / 1MB) }
+  elseif ($o -match 'administrat|not set') { $r['vodka.exe'] = 512 }
+}
+function Leer-Heap {
+  if ($script:heapLeyendo) { $timerHeap.Stop(); try { $script:heapLeyendo.proc.Kill() } catch {}; $script:heapLeyendo = $null }
+  $pl = Heap-Previo; if (-not $pl) { return }
+  [System.Windows.Forms.Application]::DoEvents()
+  $r = if ($pl.lector) { Heap-Lector (Salida-Oculta $pl.lector $pl.argsL) } else { @{} }
+  if ($pl.vodka -and -not $r.ContainsKey('vodka.exe')) { Heap-Vodka $r (Salida-Oculta $pl.vodka @('nvprofile')) }
+  Heap-Aplicar $pl.exes $r
+}
+$script:modsVisto = [datetime]::MinValue
+$script:heapLeyendo = $null
+$timerHeap = New-Object System.Windows.Forms.Timer; $timerHeap.Interval = 120
+function Heap-Arrancar($exe, $argumentos) {
+  $x = $script:heapLeyendo; $x.n++
+  $x.o1 = Join-Path $env:TEMP "lasvegas-heapf$($x.n).txt"; $x.o2 = Join-Path $env:TEMP "lasvegas-heapf$($x.n)e.txt"
+  Remove-Item $x.o1, $x.o2 -Force -ErrorAction SilentlyContinue
+  $x.t0 = Get-Date
+  $x.proc = try { Start-Process -FilePath $exe -ArgumentList $argumentos -WorkingDirectory (Split-Path $exe) -WindowStyle Hidden -PassThru -RedirectStandardOutput $x.o1 -RedirectStandardError $x.o2 } catch { $null }
+}
+function Heap-Salida {
+  $x = $script:heapLeyendo
+  ((@($x.o1, $x.o2) | Where-Object { Test-Path $_ } | ForEach-Object { Get-Content $_ -Raw }) -join "`n")
+}
+function Leer-Heap-Fondo {
+  if ($script:heapLeyendo) { return }
+  $pl = Heap-Previo; if (-not $pl) { return }
+  $script:heapLeyendo = @{ pl = $pl; paso = 0; r = @{}; n = 0; proc = $null }
+  $timerHeap.Start()
+}
+$timerHeap.Add_Tick({
+  $x = $script:heapLeyendo; if (-not $x) { $timerHeap.Stop(); return }
+  if ($x.proc) {
+    if (-not $x.proc.HasExited -and ((Get-Date) - $x.t0).TotalSeconds -lt 15) { return }
+    if (-not $x.proc.HasExited) { try { $x.proc.Kill() } catch {} }
+    $o = Heap-Salida; $x.proc = $null
+    if ($x.paso -eq 1) { $x.r = Heap-Lector $o } else { Heap-Vodka $x.r $o }
   }
+  if ($x.paso -eq 0) { $x.paso = 1; if ($x.pl.lector) { Heap-Arrancar $x.pl.lector $x.pl.argsL; if ($x.proc) { return } } }
+  if ($x.paso -eq 1) { $x.paso = 2; if ($x.pl.vodka -and -not $x.r.ContainsKey('vodka.exe')) { Heap-Arrancar $x.pl.vodka @('nvprofile'); if ($x.proc) { return } } }
+  $timerHeap.Stop(); $script:heapLeyendo = $null
+  Heap-Aplicar $x.pl.exes $x.r
+})
+function Heap-Aplicar($exes, $r) {
   $script:heapExes = $r; $script:heapMb = Heap-Del-Elegido
   $partes = @(); $falta = $false; $leidas = 0
   foreach ($x in $exes) {
@@ -1968,7 +2172,7 @@ function Ventana-Shaders($em, $proc, $log) {
   $d = New-Object System.Windows.Forms.Form
   $d.Text = ((T "Precargar shaders · {0}") -f $($em.nombre))
   $d.StartPosition = 'CenterParent'; $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false; $d.ShowInTaskbar = $false
-  $d.AutoScaleMode = 'None'; $d.BackColor = $Fondo; $d.ForeColor = $Texto; $d.Font = F 9.5; $d.ClientSize = Tam 480 176
+  $d.AutoScaleMode = 'None'; $d.BackColor = $Fondo; $d.ForeColor = $Texto; $d.Font = F 9.5; $d.ClientSize = Tam 480 472
   try { $d.Icon = $f.Icon } catch {}
   $d.Add_HandleCreated({ $v = 1; [Win.Api]::DwmSetWindowAttribute($this.Handle, 20, [ref]$v, 4) | Out-Null })
   $t = New-Object System.Windows.Forms.Label; $t.Text = (T 'Preparando shaders y pipelines…'); $t.Location = Punto 22 18; $t.Size = Tam 436 26; $t.Font = F 12 'titulo'; $t.BackColor = $Fondo; $t.ForeColor = $Texto; $d.Controls.Add($t)
@@ -1979,7 +2183,7 @@ function Ventana-Shaders($em, $proc, $log) {
     if ($st.total -gt 0 -and $st.hecho -gt 0) { $w = [Math]::Max(12, $s.Width * [Math]::Min(1, $st.hecho / $st.total)); $g.FillPath((Pinc $Violeta), (RutaRedonda (Rect 0 0 $w $s.Height) 6)) } })
   $d.Controls.Add($barra)
   $e = New-Object System.Windows.Forms.Label; $e.Text = (T 'Arrancando…'); $e.Location = Punto 22 78; $e.Size = Tam 436 40; $e.Font = F 9; $e.BackColor = $Fondo; $e.ForeColor = $Suave; $d.Controls.Add($e)
-  $b = New-Object System.Windows.Forms.Button; $b.Text = (T 'Cancelar'); $b.Location = Punto 338 126; $b.Size = Tam 120 34; $b.FlatStyle = 'Flat'; $b.FlatAppearance.BorderColor = $Borde; $b.BackColor = $Tarjeta; $b.ForeColor = $Texto; $b.Font = F 9.5 'fuerte'; $b.Cursor = 'Hand'; $d.Controls.Add($b)
+  $b = New-Object System.Windows.Forms.Button; $b.Text = (T 'Cancelar'); $b.Location = Punto 338 422; $b.Size = Tam 120 34; $b.FlatStyle = 'Flat'; $b.FlatAppearance.BorderColor = $Borde; $b.BackColor = $Tarjeta; $b.ForeColor = $Texto; $b.Font = F 9.5 'fuerte'; $b.Cursor = 'Hand'; $d.Controls.Add($b)
   $script:shd = @{ d = $d; proc = $proc; log = $log; pos = 0L; resto = ''; hecho = 0; total = 0; resumen = ''; fin = $false; cancelado = $false; titulo = $t; estado = $e; barra = $barra; boton = $b; inicio = Get-Date }
   $b.Add_Click({ if ($script:shd.fin) { $script:shd.d.Close() } else { $script:shd.cancelado = $true; try { Stop-Process -Id $script:shd.proc.Id -Force -ErrorAction Stop } catch {} } })
   $tm = New-Object System.Windows.Forms.Timer; $tm.Interval = 500
@@ -2012,9 +2216,17 @@ function Ventana-Shaders($em, $proc, $log) {
     else { $x.titulo.Text = (T 'La precarga se cortó'); $x.estado.Text = (T 'Volvé a correrla: lo armado queda guardado y sigue desde ahí. Si se corta siempre, mirá el registro (menú ⋯ → Ver registros).'); $x.estado.ForeColor = $Naranja }
   })
   $d.Add_FormClosing({ param($s, $ev) if (-not $script:shd.fin) { $r = [System.Windows.Forms.MessageBox]::Show((T "¿Corto la precarga? Lo que ya está armado queda guardado."), 'Las Vegas', 'YesNo'); if ($r -eq 'Yes') { try { Stop-Process -Id $script:shd.proc.Id -Force } catch {} } else { $ev.Cancel = $true } } })
-  $d.Add_Shown({ $tm.Start() })
+  # La viborita, para jugar mientras se preparan (flechas o WASD; Espacio pausa). El récord queda guardado.
+  $juego = New-Object Lv.Viborita; $juego.Location = Punto 22 126; $juego.BackColor = $Fondo
+  $juego.Fuente = F 9 'fuerte'; $juego.FuenteChica = F 9.5 'fuerte'; $juego.Record = [int]$cfg.recordViborita
+  $juego.TxtPuntos = (T 'Puntos'); $juego.TxtRecord = (T 'Récord'); $juego.TxtEmpezar = (T 'Mientras tanto, la viborita: tocá una flecha para jugar')
+  $juego.TxtPausa = (T 'Pausa · Espacio para seguir'); $juego.TxtPerdiste = (T '¡Perdiste! · Espacio para jugar de nuevo'); $juego.TxtNuevo = (T '¡Nuevo récord!')
+  $d.Controls.Add($juego)
+  $d.Add_Shown({ $tm.Start(); $juego.Focus() })
   [void]$d.ShowDialog($f)
   $tm.Stop(); $tm.Dispose()
+  if ($juego.Record -gt [int]$cfg.recordViborita) { $cfg.recordViborita = $juego.Record; Guardar-Config }
+  $juego.Dispose()
 }
 # Jugar: instala, pide la carpeta del juego o abre el emulador, según haga falta.
 function Accion-Principal {
@@ -2638,10 +2850,10 @@ function Refrescar {
   $hPre.Tag.late = $pend
   $hPre.Visible = ($script:vista -eq 'inicio') -and $inst -and $ok -and [bool](Sel).precarga -and -not $nuevaE
   if ($hPre.Visible -and $pend -and -not $timerPre.Enabled) { $timerPre.Start() }
-  if ($hLbl.Text -ne $script:hLblAntes) { $script:hLblAntes = $hLbl.Text; $script:cacheSucio = $true; $f.Invalidate((New-Object System.Drawing.Rectangle($X0, (200 + $DY), $ANCHO, 40))) }
+  if ($hLbl.Text -ne $script:hLblAntes) { $script:hLblAntes = $hLbl.Text; $script:sucioInicio = $true; $f.Invalidate((New-Object System.Drawing.Rectangle($X0, (200 + $DY), $ANCHO, 40))) }
   # la portada (nombre y etiqueta de versión) se pinta en el formulario: se vuelve a pintar entera si cambió la versión
   $claveP = "$($script:sel)|$(Emu-Version $script:sel)|$nuevaE|$inst"
-  if ($claveP -ne $script:portadaAntes) { $script:portadaAntes = $claveP; $script:cacheSucio = $true; $f.Invalidate((New-Object System.Drawing.Rectangle($X0, (52 + $DY), $ANCHO, 300))) }
+  if ($claveP -ne $script:portadaAntes) { $script:portadaAntes = $claveP; $script:sucioInicio = $true; $f.Invalidate((New-Object System.Drawing.Rectangle($X0, (52 + $DY), $ANCHO, 300))) }
   # tarjetas de los emuladores
   foreach ($id in $tarjetasEmu.Keys) {
     $c = $tarjetasEmu[$id]
@@ -2719,7 +2931,7 @@ $f.Add_Shown({
   $f.Activate(); $f.BringToFront()
   [Win.Api]::SetForegroundWindow($f.Handle) | Out-Null
   Mostrar $(if ((Emu-Instalado $script:sel) -and (Tiene-Juego)) { 'inicio' } else { 'instalar' })
-  $timerEstado.Start(); $timerSil.Start(); [Lv.Vida]::Iniciar(); Precalentar
+  $timerEstado.Start(); $timerSil.Start(); [Lv.Vida]::Iniciar(); Precalentar; if ($Marca -eq 'nvidia') { Leer-Heap-Fondo }
   Buscar-En-Segundo-Plano
   Acceso-Directo
 })

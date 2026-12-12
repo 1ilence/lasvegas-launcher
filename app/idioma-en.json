@@ -633,5 +633,13 @@
  "{0} tiene {1} MiB: hace falta {2}.": "{0} has {1} MiB: it needs {2}.",
  "La memoria de shaders de NVIDIA ahora se revisa y se pone en cada emulador (LarpCity, larp-amd, MiniXS y VODKA): el driver la guarda por programa, así que antes solo quedaba puesta en LarpCity.": "NVIDIA shader memory is now checked and set for every emulator (LarpCity, larp-amd, MiniXS and VODKA): the driver stores it per program, so before it was only set for LarpCity.",
   "Todo se mueve fluido: cambiar de pestaña, pasar el mouse por las tarjetas y bajar en Mods ya no se traba ni aparece por partes.": "Everything moves smoothly: switching tabs, hovering the cards and scrolling in Mods no longer stutters or draws in pieces.",
-  "Las estrellas, las chispas y el destello de Jugar ahora corren aparte y no frenan el resto del launcher.": "The stars, sparks and the Play shine now run separately and no longer slow down the rest of the launcher."
+  "Las estrellas, las chispas y el destello de Jugar ahora corren aparte y no frenan el resto del launcher.": "The stars, sparks and the Play shine now run separately and no longer slow down the rest of the launcher.",
+  "Puntos": "Score",
+  "Récord": "Best",
+  "Mientras tanto, la viborita: tocá una flecha para jugar": "Meanwhile, play snake: press an arrow key to start",
+  "Pausa · Espacio para seguir": "Paused · Space to continue",
+  "¡Perdiste! · Espacio para jugar de nuevo": "Game over! · Space to play again",
+  "¡Nuevo récord!": "New best!",
+  "Cambiar de pestaña ya no se traba: la memoria de shaders se lee en segundo plano y las pestañas se preparan antes de que entres.": "Switching tabs no longer freezes: the shader memory is read in the background and tabs are prepared before you open them.",
+  "VODKA → Precargar shaders: mientras se preparan, podés jugar a la viborita (flechas o WASD). El récord queda guardado.": "VODKA → Preload shaders: while they get ready you can play snake (arrow keys or WASD). Your best score is saved."
 }
