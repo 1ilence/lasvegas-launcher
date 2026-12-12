@@ -421,12 +421,11 @@ function Contar-Mods {
 }
 # Selector de emulador: una cápsula con un segmento por emulador y cuántos mods tiene.
 $selMods = New-Object System.Windows.Forms.Panel
-$selMods.Location = Punto $X0 96; $selMods.Size = Tam $ANCHO 44; $selMods.BackColor = $Fondo; $selMods.Cursor = 'Hand'; DobleBuffer $selMods
+$selMods.Location = Punto $X0 96; $selMods.Size = Tam $ANCHO 44; $selMods.BackColor = $Nada; $selMods.Cursor = 'Hand'; DobleBuffer $selMods
 $selMods.Tag = @{ hover = -1 }
 $selMods.Add_Paint({
   param($s, $e); $g = $e.Graphics; Suavizar $g
-  $r = RutaRedonda (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 9
-  $g.FillPath((Pinc $Tarjeta), $r); $g.DrawPath((New-Object System.Drawing.Pen($Borde, 1)), $r)
+  Vidrio $g (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 9
   $w = ($s.Width - 8) / $ModsEmus.Count
   $fn = F 10 'fuerte'; $fc = F 8 'fuerte'
   for ($k = 0; $k -lt $ModsEmus.Count; $k++) {
@@ -462,15 +461,19 @@ $tip.SetToolTip($selMods, (T 'Cada emulador tiene sus propios mods. Elegir uno a
 $lblModsInfo = Etiqueta '' $X0 148 $ANCHO 20 (F 9) $Tenue 'mods' $Fondo
 # Las tarjetas van en un panel con barra para bajar (los mods de un emulador pueden ser muchos).
 $panelMods = New-Object System.Windows.Forms.Panel
-$panelMods.Location = Punto $X0 176; $panelMods.Size = Tam $ANCHO ($AltoV - 176 - 8); $panelMods.AutoScroll = $true; $panelMods.BackColor = $Fondo
+$panelMods.Location = Punto $X0 176; $panelMods.Size = Tam $ANCHO ($AltoV - 176 - 12 - $DY); $panelMods.AutoScroll = $true; $panelMods.BackColor = $Fondo
+# Fondo: el mismo resplandor de la ventana (fijo aunque se baje), para que las tarjetas de vidrio se vean igual.
+$panelMods.Add_Paint({ param($s, $e); $e.Graphics.DrawImage($FondoBmp, (-$s.Left), (-$s.Top), $AnchoV, $AltoV) })
+$panelMods.Add_Scroll({ $this.Invalidate($true) }); $panelMods.Add_MouseWheel({ $this.Invalidate($true) })
 $panelMods.Add_HandleCreated({ [Win.Api]::SetWindowTheme($this.Handle, 'DarkMode_Explorer', $null) | Out-Null })
 Agregar $panelMods 'mods' | Out-Null
 $AnchoTM = $ANCHO - 18   # lugar para la barra
 function Tarjeta-Mods($alto) {
   $p = New-Object System.Windows.Forms.Panel
   $p.Size = Tam $AnchoTM $alto; $p.BackColor = $Fondo; DobleBuffer $p
-  $p.Add_Paint({ param($s, $e); $g = $e.Graphics; Suavizar $g; $r = RutaRedonda (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 14
-    $g.FillPath((Pinc $Tarjeta), $r); $g.DrawPath((New-Object System.Drawing.Pen($Borde, 1)), $r) })
+  $p.Add_Paint({ param($s, $e); $g = $e.Graphics; Suavizar $g
+    $pp = $s.Parent; $g.DrawImage($FondoBmp, (-$s.Left - $pp.Left), (-$s.Top - $pp.Top), $AnchoV, $AltoV)
+    Vidrio $g (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 14 })
   $panelMods.Controls.Add($p); $p
 }
 $xdM = $AnchoTM - 24

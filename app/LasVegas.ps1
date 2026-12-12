@@ -163,6 +163,38 @@ function Punto($x, $y) { New-Object System.Drawing.Point($x, $y) }
 function Tam($w, $h) { New-Object System.Drawing.Size($w, $h) }
 
 # Estrella de cuatro puntas.
+function Entre($a, $b, $t) { $t = [Math]::Max(0.0, [Math]::Min(1.0, [double]$t)); C ([int]($a.R + ($b.R - $a.R) * $t)) ([int]($a.G + ($b.G - $a.G) * $t)) ([int]($a.B + ($b.B - $a.B) * $t)) ([int]($a.A + ($b.A - $a.A) * $t)) }
+# Vidrio: relleno violeta translúcido (deja ver el resplandor de atrás), un brillo arriba y el borde claro arriba que se apaga abajo.
+$VidrioFill = C 34 27 70 175
+function Vidrio($g, $r, $rad, [switch]$Opaco, $h = 0) {
+  $p = RutaRedonda $r $rad
+  $g.FillPath((Pinc $(if ($Opaco) { $Tarjeta } else { Entre $VidrioFill (C 48 38 96 200) $h })), $p)
+  $st = $g.Save(); $g.SetClip($p, 'Intersect')
+  $alto = [Math]::Min(70, $r.Height)
+  $g.FillRectangle((New-Object System.Drawing.Drawing2D.LinearGradientBrush((Rect $r.X ($r.Y - 1) $r.Width ($alto + 1)), (C 255 255 255 $(if ($Opaco) { 8 } else { 16 })), (C 255 255 255 0), 90.0)), $r.X, $r.Y, $r.Width, $alto)
+  $g.Restore($st)
+  $lb = New-Object System.Drawing.Drawing2D.LinearGradientBrush((Rect $r.X ($r.Y - 1) $r.Width ($r.Height + 2)), (C 255 255 255 ([int](64 + 40 * $h))), (C 150 110 255 ([int](36 + 40 * $h))), 90.0)
+  $g.DrawPath((New-Object System.Drawing.Pen($lb, 1.2)), $p)
+}
+function Sombra($g, $r, $rad) { for ($k = 3; $k -ge 1; $k--) { $g.FillPath((Pinc (C 0 0 0 (10 + 4 * (3 - $k)))), (RutaRedonda (Rect ($r.X - $k) ($r.Y - $k + 3) ($r.Width + 2 * $k) ($r.Height + 2 * $k)) ($rad + $k))) } }
+function Corazon($g, $cx, $cy, $t, $color) {
+  $b = Pinc $color; $r = $t / 2
+  $g.FillEllipse($b, [float]($cx - $t * 0.98), [float]($cy - $t * 0.72), [float]$t, [float]$t); $g.FillEllipse($b, [float]($cx - $t * 0.02), [float]($cy - $t * 0.72), [float]$t, [float]$t)
+  $g.FillPolygon($b, [System.Drawing.PointF[]]@((New-Object System.Drawing.PointF(($cx - $t * 0.93), ($cy - $t * 0.02))), (New-Object System.Drawing.PointF(($cx + $t * 0.93), ($cy - $t * 0.02))), (New-Object System.Drawing.PointF($cx, ($cy + $t * 1.0)))))
+}
+# Hover suave: cada control tiene Tag.h (0 a 1) y este timer lo lleva hacia 1 (mouse encima) o 0.
+$script:animando = New-Object System.Collections.ArrayList
+$timerAnim = New-Object System.Windows.Forms.Timer; $timerAnim.Interval = 15
+$timerAnim.Add_Tick({
+  foreach ($c in @($script:animando)) {
+    $obj = if ($c.Tag.hover) { 1.0 } else { 0.0 }; $h = [double]$c.Tag.h
+    $h = if ($obj -gt $h) { [Math]::Min(1.0, $h + 0.17) } else { [Math]::Max(0.0, $h - 0.12) }
+    $c.Tag.h = $h; $c.Invalidate()
+    if ($h -eq $obj) { $script:animando.Remove($c) }
+  }
+  if (-not $script:animando.Count) { $timerAnim.Stop() }
+})
+function Animar($c) { if ($null -eq $c.Tag.h) { $c.Tag.h = 0.0 }; if (-not $script:animando.Contains($c)) { [void]$script:animando.Add($c) }; $timerAnim.Start() }
 function Destello($g, $cx, $cy, $t, $color) {
   $pts = for ($k = 0; $k -lt 8; $k++) { $a = [Math]::PI / 4 * $k - [Math]::PI / 2; $r = if ($k % 2) { $t * 0.28 } else { $t }; New-Object System.Drawing.PointF(($cx + $r * [Math]::Cos($a)), ($cy + $r * [Math]::Sin($a))) }
   $g.FillPolygon((Pinc $color), [System.Drawing.PointF[]]$pts)
@@ -275,13 +307,35 @@ function Bitmap-Ciudad($AnchoC, $AltoC) {
 }
 $CiudadBmp = Bitmap-Ciudad 792 120
 
-# Cielo de fondo: estrellas fijas (la misma semilla siempre).
+# Tamaño de la ventana: hasta 760 de alto si entra en la pantalla (en una notebook de 768 queda más baja, mínimo 700).
+# La barra lateral reparte el lugar que sobra (SY: la posición con 720 y con 760 de alto) y el contenido baja $DY.
+$AltoPant = try { [System.Windows.Forms.Screen]::FromPoint([System.Windows.Forms.Cursor]::Position).WorkingArea.Height } catch { 1040 }
+$AltoV = [Math]::Max(700, [Math]::Min(760, $AltoPant - 24)); $LAT = 248; $X0 = 276; $ANCHO = 792; $AnchoV = $X0 + $ANCHO + 28
+$KV = ($AltoV - 720) / 40.0
+function SY($a, $b) { [int][Math]::Round($a + ($b - $a) * $KV) }
+$DY = SY 12 28
+
+# Cielo de fondo: estrellas fijas (la misma semilla siempre); un tercio titila (tw).
 $azar = New-Object System.Random 1607
-$Cielo = for ($k = 0; $k -lt 70; $k++) { @{ x = $azar.Next(0, 1060); y = $azar.Next(0, 700); t = 0.8 + $azar.NextDouble() * 1.6; a = $azar.Next(40, 140) } }
+$Cielo = for ($k = 0; $k -lt 80; $k++) { @{ x = $azar.Next(0, $AnchoV); y = $azar.Next(0, $AltoV); t = 0.8 + $azar.NextDouble() * 1.6; a = $azar.Next(40, 140); tw = ($k % 3 -eq 0); ph = $azar.NextDouble() * 6.28; vel = 0.05 + $azar.NextDouble() * 0.09 } }
+# Fondo con dos resplandores suaves (se ven a través de las tarjetas de vidrio). Se dibuja una vez.
+$FondoBmp = New-Object System.Drawing.Bitmap($AnchoV, $AltoV)
+& {
+  $g = [System.Drawing.Graphics]::FromImage($FondoBmp); $g.SmoothingMode = 'AntiAlias'
+  $g.Clear((C 10 8 22))
+  foreach ($r in @(@(($X0 + 600), 560, 520, 380, 150, 92, 255, 60), @(($X0 + 80), 470, 420, 320, 236, 72, 153, 34), @(($X0 + 330), 760, 640, 260, 110, 80, 255, 40))) {
+    $gp = New-Object System.Drawing.Drawing2D.GraphicsPath; $gp.AddEllipse(($r[0] - $r[2] / 2), ($r[1] - $r[3] / 2), $r[2], $r[3])
+    $pg = New-Object System.Drawing.Drawing2D.PathGradientBrush($gp); $pg.CenterColor = C $r[4] $r[5] $r[6] $r[7]; $pg.SurroundColors = [System.Drawing.Color[]]@((C $r[4] $r[5] $r[6] 0))
+    $g.FillPath($pg, $gp)
+  }
+  $g.Dispose()
+}
+# Chispas que suben dentro de la portada y una estrella fugaz de vez en cuando (las mueve $timerVida).
+$script:chispas = for ($k = 0; $k -lt 16; $k++) { @{ x = $azar.NextDouble() * 792; y = 60 + $azar.NextDouble() * 230; v = 0.25 + $azar.NextDouble() * 0.6; t = 1.2 + $azar.NextDouble() * 1.6; ph = $azar.NextDouble() * 6.28; a = 0 } }
+$script:fugaz = $null
 $CieloPortada = for ($k = 0; $k -lt 90; $k++) { @{ x = $azar.NextDouble(); y = $azar.NextDouble() * 0.8; t = 0.7 + $azar.NextDouble() * 1.8; a = $azar.Next(70, 230) } }
 
 # ---------- ventana ----------
-$AnchoV = 1060; $AltoV = 700; $LAT = 220; $X0 = 244; $ANCHO = 792
 $f = New-Object System.Windows.Forms.Form
 $f.Text = 'Las Vegas'
 $f.AutoScaleMode = 'None'
@@ -309,15 +363,23 @@ $tarjetas = @{
 }
 $f.Add_Paint({
   param($s, $e); $g = $e.Graphics; Suavizar $g
-  foreach ($st in $Cielo) { if ($st.x -gt $LAT) { $g.FillEllipse((Pinc (C 220 200 255 $st.a)), [float]$st.x, [float]$st.y, [float]$st.t, [float]$st.t) } }
+  $g.DrawImage($FondoBmp, 0, 0, $AnchoV, $AltoV)
+  foreach ($st in $Cielo) { if ($st.x -gt $LAT) { $g.FillEllipse((Pinc (C 220 200 255 $(if ($st.av) { $st.av } else { $st.a }))), [float]$st.x, [float]$st.y, [float]$st.t, [float]$st.t) } }
   # barra lateral
   $g.FillRectangle((New-Object System.Drawing.Drawing2D.LinearGradientBrush((Rect 0 0 $LAT $AltoV), (C 20 14 42), $Lateral, 90.0)), 0, 0, $LAT, $AltoV)
-  foreach ($st in $Cielo) { if ($st.x -lt $LAT -and $st.y -lt 500) { $g.FillEllipse((Pinc (C 220 200 255 ([int]($st.a * 0.7)))), [float]$st.x, [float]$st.y, [float]$st.t, [float]$st.t) } }
+  foreach ($st in $Cielo) { if ($st.x -lt $LAT -and $st.y -lt (SY 520 560)) { $g.FillEllipse((Pinc (C 220 200 255 ([int]($(if ($st.av) { $st.av } else { $st.a }) * 0.7)))), [float]$st.x, [float]$st.y, [float]$st.t, [float]$st.t) } }
   $g.DrawLine((New-Object System.Drawing.Pen($Borde, 1)), ($LAT - 1), 0, ($LAT - 1), $AltoV)
-  if ($iconoBmp) { $g.DrawImage($iconoBmp, 20, 20, 36, 36) }
-  $g.DrawString('Las Vegas', (F 14 'titulo'), (Pinc $Texto), 62, 17)
-  $g.DrawString(((T "por 1lence  ·  v{0}") -f $VersionLasVegas), (F 9), (Pinc $Lila), 64, 42)
-  $g.DrawLine((New-Object System.Drawing.Pen($Borde, 1)), 20, 520, ($LAT - 20), 520)
+  # logo con un resplandor violeta detrás, título y versión con aire entre ellos
+  $gp = New-Object System.Drawing.Drawing2D.GraphicsPath; $gp.AddEllipse(8, 8, 74, 74)
+  $pg = New-Object System.Drawing.Drawing2D.PathGradientBrush($gp); $pg.CenterColor = C 150 92 255 70; $pg.SurroundColors = [System.Drawing.Color[]]@((C 150 92 255 0)); $g.FillPath($pg, $gp)
+  if ($iconoBmp) { $g.DrawImage($iconoBmp, 24, 24, 42, 42) }
+  $g.DrawString('Las Vegas', (F 15 'titulo'), (Pinc $Texto), 76, 20)
+  $g.DrawString(((T "por 1lence  ·  v{0}") -f $VersionLasVegas), (F 9), (Pinc $Lila), 78, 50)
+  $yl = SY 546 582
+  $g.DrawLine((New-Object System.Drawing.Pen((New-Object System.Drawing.Drawing2D.LinearGradientBrush((Rect 24 $yl ($LAT - 48) 1), (C 46 38 84 0), $Borde, 0.0)), 1)), 24, $yl, ($LAT / 2), $yl)
+  $g.DrawLine((New-Object System.Drawing.Pen((New-Object System.Drawing.Drawing2D.LinearGradientBrush((Rect ($LAT / 2) $yl ($LAT / 2 - 24) 1), $Borde, (C 46 38 84 0), 0.0)), 1)), ($LAT / 2), $yl, ($LAT - 24), $yl)
+  # todo lo de la derecha baja $DY (más aire arriba)
+  $g.TranslateTransform(0, $DY)
   $tit = @{ inicio = ''; instalar = (T 'Instalar'); ajustes = (T 'Ajustes'); mods = (T 'Mods'); preguntas = (T 'Preguntas frecuentes') }[$script:vista]
   $g.DrawString($tit, (F 20 'titulo'), (Pinc $Texto), ($X0 - 3), 42)
   if ($script:vista -eq 'inicio') {
@@ -330,6 +392,13 @@ $f.Add_Paint({
     $pgb = New-Object System.Drawing.Drawing2D.PathGradientBrush($gp); $pgb.CenterColor = C 176 120 255 110; $pgb.SurroundColors = [System.Drawing.Color[]]@((C 176 120 255 0))
     $g.FillPath($pgb, $gp)
     foreach ($st in $CieloPortada) { $g.FillEllipse((Pinc (C 235 225 255 $st.a)), [float]($R.X + $st.x * $R.Width), [float]($R.Y + $st.y * $R.Height), [float]$st.t, [float]$st.t) }
+    foreach ($q in $script:chispas) { if ($q.a -gt 2) { $g.FillEllipse((Pinc (C 255 232 196 ([int]$q.a))), [float]($R.X + $q.x), [float]($R.Y + $q.y), [float]$q.t, [float]$q.t) } }
+    if ($script:fugaz) {
+      $z = $script:fugaz; $hx = [float]($R.X + $z.x); $hy = [float]($R.Y + $z.y); $tx = [float]($hx - $z.dx * $z.largo); $ty = [float]($hy - $z.dy * $z.largo)
+      $lb = New-Object System.Drawing.Drawing2D.LinearGradientBrush((New-Object System.Drawing.PointF($tx, $ty)), (New-Object System.Drawing.PointF($hx, $hy)), (C 255 255 255 0), (C 255 244 222 ([int](230 * [Math]::Min(1, $z.vida / 8.0)))))
+      $pz = New-Object System.Drawing.Pen($lb, 1.8); $pz.StartCap = 'Round'; $pz.EndCap = 'Round'; $g.DrawLine($pz, $tx, $ty, $hx, $hy)
+      $g.FillEllipse((Pinc (C 255 250 235 ([int](220 * [Math]::Min(1, $z.vida / 8.0))))), ($hx - 1.6), ($hy - 1.6), 3.2, 3.2)
+    }
     Destello $g ($R.X + 520) ($R.Y + 46) 9 (C 255 236 200 220); Destello $g ($R.Right - 52) ($R.Y + 210) 7 (C 255 236 200 200); Destello $g ($R.X + 610) ($R.Y + 190) 5 (C 255 236 200 170)
     # luna
     $g.DrawImage($LunaBmp, [float]($cx - 64), [float]($cy - 64), 128, 128)
@@ -354,11 +423,7 @@ $f.Add_Paint({
     $g.DrawString($se.detalle, (F 10.5 'display'), (Pinc $Suave), ($R.X + 31), ($R.Y + 132))
     $g.DrawString($hLbl.Text, (F 9.5 'fuerte'), (Pinc $hLbl.ForeColor), ($R.X + 31), ($R.Y + 164))
   }
-  foreach ($t in $tarjetas[$script:vista]) {
-    $p = RutaRedonda $t 14
-    $g.FillPath((Pinc $Tarjeta), $p)
-    $g.DrawPath((New-Object System.Drawing.Pen($Borde, 1)), $p)
-  }
+  foreach ($t in $tarjetas[$script:vista]) { Sombra $g $t 14; Vidrio $g $t 14 -Opaco:($script:vista -eq 'preguntas') }
   if ($script:vista -eq 'inicio') {
     $T = $RectTeclas
     $g.DrawString((T 'TECLAS EN EL JUEGO'), (F 7.5 'fuerte'), (Pinc $Tenue), ($T.X + 14), ($T.Y + 12))
@@ -387,6 +452,7 @@ $tip = New-Object System.Windows.Forms.ToolTip
 function Agregar($ctrl, $vista, $padre = $null) { if ($padre) { $padre.Controls.Add($ctrl) } else { $f.Controls.Add($ctrl) }; if ($vista) { [void]$grupo[$vista].Add($ctrl) }; $ctrl }
 function Etiqueta($t, $x, $y, $w, $h, $font, $color, $vista, $fondo = $Tarjeta, $padre = $null) {
   $l = New-Object System.Windows.Forms.Label
+  if ($fondo -eq $Tarjeta -or (-not $padre -and $fondo -eq $script:Fondo)) { $fondo = $Nada }
   $l.Text = $t; $l.Location = Punto $x $y; $l.Size = Tam $w ([Math]::Max($h, $font.Height + 2))
   $l.Font = $font; $l.ForeColor = $color; $l.BackColor = $fondo; $l.AutoEllipsis = $true; $l.UseMnemonic = $false
   Agregar $l $vista $padre
@@ -394,9 +460,10 @@ function Etiqueta($t, $x, $y, $w, $h, $font, $color, $vista, $fondo = $Tarjeta, 
 # estilo: 'lleno', 'fantasma' (borde fino) o 'vidrio' (blanco transparente, sobre la portada).
 function Boton($t, $x, $y, $w, $h, $color, $accion, $vista, $estilo = 'lleno', $fondo = $Tarjeta, $font = $null, $padre = $null) {
   $b = New-Object System.Windows.Forms.Panel
+  if ($fondo -eq $Tarjeta -or (-not $padre -and $fondo -eq $script:Fondo)) { $fondo = $Nada }
   $b.Location = Punto $x $y; $b.Size = Tam $w $h
   $b.BackColor = $fondo; $b.Cursor = 'Hand'; DobleBuffer $b
-  $b.Tag = @{ texto = $t; color = $color; estilo = $estilo; fondo = $fondo; hover = $false; abajo = $false; apagado = $false; font = $(if ($font) { $font } else { F 10.5 'fuerte' }) }
+  $b.Tag = @{ texto = $t; color = $color; estilo = $estilo; fondo = $fondo; hover = $false; h = 0.0; sweep = -1.0; abajo = $false; apagado = $false; font = $(if ($font) { $font } else { F 10.5 'fuerte' }) }
   $b.Add_Paint({
     param($s, $e); $g = $e.Graphics; Suavizar $g; $st = $s.Tag
     # margen: lugar alrededor del botón para el brillo (se pinta con el mismo degradé de la barra lateral, sin que se note el panel).
@@ -415,11 +482,13 @@ function Boton($t, $x, $y, $w, $h, $color, $accion, $vista, $estilo = 'lleno', $
       $c = if ($st.estilo -eq 'vidrio') { C 255 255 255 40 } else { C 30 25 52 }
       $g.FillPath((Pinc $c), $p); $tc = if ($st.estilo -eq 'vidrio') { C 255 255 255 150 } else { $Tenue }; $gdi = $st.estilo -ne 'vidrio'
     } elseif ($st.estilo -eq 'lleno') {
-      $c = $st.color; if ($st.abajo) { $c = Mezclar $c -18 } elseif ($st.hover) { $c = Mezclar $c 18 }
-      $g.FillPath((Pinc $c), $p); $tc = $Blanco
+      $c = $st.color; if ($st.abajo) { $c = Mezclar $c -18 } else { $c = Mezclar $c ([int](20 * $st.h)) }
+      # relleno con un leve degradé (más claro arriba) y brillo de vidrio en el borde
+      $g.FillPath((New-Object System.Drawing.Drawing2D.LinearGradientBrush((Rect 0 0 $s.Width ($s.Height + 1)), (Mezclar $c 16), (Mezclar $c -10), 90.0)), $p)
+      $g.DrawPath((New-Object System.Drawing.Pen((C 255 255 255 ([int](50 + 40 * $st.h))), 1)), $p); $tc = $Blanco
     } elseif ($st.estilo -eq 'vidrio') {
-      $c = if ($st.abajo) { C 255 255 255 30 } elseif ($st.hover) { C 255 255 255 70 } else { C 255 255 255 40 }
-      $g.FillPath((Pinc $c), $p); $tc = $Blanco; $gdi = $false
+      $c = if ($st.abajo) { C 255 255 255 30 } else { C 255 255 255 ([int](40 + 32 * $st.h)) }
+      $g.FillPath((Pinc $c), $p); $g.DrawPath((New-Object System.Drawing.Pen((C 255 255 255 ([int](60 + 60 * $st.h))), 1)), $p); $tc = $Blanco; $gdi = $false
     } elseif ($st.estilo -eq 'capsula') {
       # 'capsula': violeta translúcido sobre la portada; si Tag.late, el relleno y el borde laten (timerPre).
       $lat = if ($st.late) { [Math]::Abs(20 - [int]$st.fase) / 20.0 } else { 0 }
@@ -436,12 +505,25 @@ function Boton($t, $x, $y, $w, $h, $color, $accion, $vista, $estilo = 'lleno', $
         $g.DrawString($st.texto, $st.font, (Pinc $tc), [float]34, [float](($s.Height - $ht) / 2), $fmt)
         return
       }
+    } elseif ($st.estilo -eq 'patreon') {
+      # como el de la página: rojo translúcido, borde rojo y el corazón que se agranda con el mouse encima
+      $hh = [double]$st.h
+      $g.FillPath((Pinc (C 255 66 77 ([int]$(if ($st.abajo) { 60 } else { 22 + 26 * $hh })))), $p)
+      $g.DrawPath((New-Object System.Drawing.Pen((C 255 66 77 ([int](95 + 80 * $hh))), 1.2)), $p)
+      $g.TextRenderingHint = 'AntiAliasGridFit'
+      $tx = $st.texto -replace '^♥\s*', ''
+      $wT = $g.MeasureString($tx, $st.font).Width; $tam = 6.2 + 1.6 * $hh
+      $x0 = ($s.Width - (16 + 6 + $wT)) / 2
+      Corazon $g ($x0 + 8) ($s.Height / 2 - 1) $tam (C 255 90 99)
+      $fmt = New-Object System.Drawing.StringFormat; $fmt.LineAlignment = 'Center'
+      $g.DrawString($tx, $st.font, (Pinc (Entre $Suave $Texto $hh)), (Rect ($x0 + 20) 0 ($wT + 6) $s.Height), $fmt)
+      return
     } else {
       # 'fantasma': botón con relleno visible y borde claro (que se note que es un botón, no texto).
-      $c = if ($st.abajo) { Mezclar $Hover -10 } elseif ($st.hover) { Mezclar $Hover 18 } else { $Hover }
+      $c = if ($st.abajo) { Mezclar $Hover -10 } else { Entre $Hover (Mezclar $Hover 18) $st.h }
       $g.FillPath((Pinc $c), $p)
-      $g.DrawPath((New-Object System.Drawing.Pen($(if ($st.hover) { $Violeta } else { Mezclar $Borde 22 }), 1.4)), $p)
-      $tc = if ($st.hover) { $Texto } else { $st.color }
+      $g.DrawPath((New-Object System.Drawing.Pen((Entre (Mezclar $Borde 22) $Violeta $st.h), 1.4)), $p)
+      $tc = Entre $st.color $Texto $st.h
     }
     if ($gdi) {
       $flags = [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, SingleLine, EndEllipsis, NoPadding'
@@ -450,9 +532,15 @@ function Boton($t, $x, $y, $w, $h, $color, $accion, $vista, $estilo = 'lleno', $
       $g.TextRenderingHint = 'AntiAliasGridFit'
       $g.DrawString($st.texto, $st.font, (Pinc $tc), (Rect 0 0 $s.Width $s.Height), (Centrado))
     }
+    if ($st.sweep -ge 0 -and -not $st.apagado) {
+      $sx = -50 + ($s.Width + 100) * $st.sweep
+      $band = New-Object System.Drawing.Drawing2D.LinearGradientBrush((Rect ($sx - 45) 0 90 $s.Height), (C 255 255 255 0), (C 255 255 255 0), 0.0)
+      $cb = New-Object System.Drawing.Drawing2D.ColorBlend; $cb.Colors = [System.Drawing.Color[]]@((C 255 255 255 0), (C 255 255 255 70), (C 255 255 255 0)); $cb.Positions = [single[]]@(0, 0.5, 1); $band.InterpolationColors = $cb
+      $g.SetClip($p); $g.FillRectangle($band, ($sx - 45), 0, 90, $s.Height); $g.ResetClip()
+    }
   })
-  $b.Add_MouseEnter({ $this.Tag.hover = $true; $this.Invalidate() })
-  $b.Add_MouseLeave({ $this.Tag.hover = $false; $this.Tag.abajo = $false; $this.Invalidate() })
+  $b.Add_MouseEnter({ $this.Tag.hover = $true; Animar $this })
+  $b.Add_MouseLeave({ $this.Tag.hover = $false; $this.Tag.abajo = $false; Animar $this })
   $b.Add_MouseDown({ $this.Tag.abajo = $true; $this.Invalidate() })
   $b.Add_MouseUp({ $this.Tag.abajo = $false; $this.Invalidate() })
   $b.Add_Click($accion)
@@ -463,7 +551,7 @@ function Poner($b, $texto, $color, $apagado = $false, $estilo = $null) {
 }
 function Circulo($n, $x, $y, $vista) {
   $p = New-Object System.Windows.Forms.Panel
-  $p.Location = Punto $x $y; $p.Size = Tam 30 30; $p.BackColor = $Tarjeta
+  $p.Location = Punto $x $y; $p.Size = Tam 30 30; $p.BackColor = $Nada
   $p.Tag = @{ n = $n; estado = 'bloqueado' }; DobleBuffer $p
   $p.Add_Paint({
     param($s, $e); $g = $e.Graphics; Suavizar $g; $st = $s.Tag; $r = Rect 1 1 27 27
@@ -477,7 +565,7 @@ function Circulo($n, $x, $y, $vista) {
 }
 function Interruptor($x, $y, $prendido, $accion, $vista, $padre = $null) {
   $p = New-Object System.Windows.Forms.Panel
-  $p.Location = Punto $x $y; $p.Size = Tam 46 26; $p.BackColor = $Tarjeta; $p.Cursor = 'Hand'; DobleBuffer $p
+  $p.Location = Punto $x $y; $p.Size = Tam 46 26; $p.BackColor = $Nada; $p.Cursor = 'Hand'; DobleBuffer $p
   $p.Tag = @{ on = [bool]$prendido }
   $p.Add_Paint({
     param($s, $e); $g = $e.Graphics; Suavizar $g
@@ -515,42 +603,49 @@ Boton-Ventana 'cerrar' ($AnchoV - 46) { $f.Close() }
 $nav = New-Object System.Collections.ArrayList
 function Nav($id, $texto, $icono, $y, $apagado = $false) {
   $p = New-Object System.Windows.Forms.Panel
-  $p.Location = Punto 14 $y; $p.Size = Tam 192 40; $p.BackColor = $Lateral; $p.Cursor = 'Hand'; DobleBuffer $p
-  $p.Tag = @{ id = $id; texto = $texto; icono = $icono; hover = $false; apagado = $apagado }
+  $p.Location = Punto 16 $y; $p.Size = Tam ($LAT - 32) 40; $p.BackColor = $Lateral; $p.Cursor = 'Hand'; DobleBuffer $p
+  $p.Tag = @{ id = $id; texto = $texto; icono = $icono; hover = $false; h = 0.0; apagado = $apagado }
   $p.Add_Paint({
     param($s, $e); $g = $e.Graphics; Suavizar $g; $st = $s.Tag; $sel = (-not $st.apagado) -and ($script:vista -eq $st.id)
     $g.Clear((C 17 12 36))
-    $bg = if ($sel) { $Hover } elseif ($st.hover) { C 26 21 50 } else { C 17 12 36 }
-    $g.FillPath((Pinc $bg), (RutaRedonda (Rect 0.5 0.5 191 39) 10))
-    if ($sel) { $g.FillPath((Pinc $Violeta), (RutaRedonda (Rect 0 11 4 18) 2)) }
+    $bg = if ($sel) { $Hover } else { Entre (C 17 12 36) (C 28 22 54) $st.h }
+    $rr = RutaRedonda (Rect 0.5 0.5 ($s.Width - 1) 39) 10
+    if ($sel) {
+      # elegido: vidrio violeta con borde claro y la barrita violeta
+      $g.FillPath((New-Object System.Drawing.Drawing2D.LinearGradientBrush((Rect 0 0 $s.Width 40), (C 58 40 112), (C 32 25 64), 0.0)), $rr)
+      $g.DrawPath((New-Object System.Drawing.Pen((C 255 255 255 34), 1)), $rr)
+      $g.FillPath((Pinc $Violeta), (RutaRedonda (Rect 0 11 4 18) 2))
+      $bg = C 45 33 88
+    } else { $g.FillPath((Pinc $bg), $rr) }
     $flags = [System.Windows.Forms.TextFormatFlags]'Left, VerticalCenter, SingleLine, NoPadding'
     if ($st.apagado) {
       $tc = $Tenue
       [System.Windows.Forms.TextRenderer]::DrawText($g, $st.icono, (F 12 'icono'), (New-Object System.Drawing.Rectangle(16, 0, 26, 40)), $tc, $bg, $flags)
       [System.Windows.Forms.TextRenderer]::DrawText($g, $st.texto, (F 10.5 'fuerte'), (New-Object System.Drawing.Rectangle(48, 0, 76, 40)), $tc, $bg, $flags)
       # chip PRONTO
-      $g.FillPath((Pinc (C 150 92 255 46)), (RutaRedonda (Rect 126 11 58 18) 9))
-      [System.Windows.Forms.TextRenderer]::DrawText($g, 'BETA', (F 7.5 'fuerte'), (New-Object System.Drawing.Rectangle(126, 11, 58, 18)), $Lila, (C 26 21 50), [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, SingleLine, NoPadding')
+      $g.FillPath((Pinc (C 150 92 255 46)), (RutaRedonda (Rect ($s.Width - 70) 11 58 18) 9))
+      [System.Windows.Forms.TextRenderer]::DrawText($g, 'BETA', (F 7.5 'fuerte'), (New-Object System.Drawing.Rectangle(($s.Width - 70), 11, 58, 18)), $Lila, (C 26 21 50), [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, SingleLine, NoPadding')
     } else {
       $tc = if ($sel -or $st.hover) { $Texto } else { $Suave }
       [System.Windows.Forms.TextRenderer]::DrawText($g, $st.icono, (F 12 'icono'), (New-Object System.Drawing.Rectangle(16, 0, 26, 40)), $(if ($sel) { $Lila } else { $tc }), $bg, $flags)
       [System.Windows.Forms.TextRenderer]::DrawText($g, $st.texto, (F 10.5 'fuerte'), (New-Object System.Drawing.Rectangle(48, 0, 140, 40)), $tc, $bg, $flags)
     }
   })
-  $p.Add_MouseEnter({ $this.Tag.hover = $true; $this.Invalidate() })
-  $p.Add_MouseLeave({ $this.Tag.hover = $false; $this.Invalidate() })
+  $p.Add_MouseEnter({ $this.Tag.hover = $true; Animar $this })
+  $p.Add_MouseLeave({ $this.Tag.hover = $false; Animar $this })
   if ($id -eq 'online') { $p.Add_Click({ Ventana-Online }); $tip.SetToolTip($p, (T 'Modo online de Las Vegas RP (co-op, beta)')) }
   elseif ($apagado) { $p.Add_Click({ Avisar (T 'El modo online de Las Vegas RP llega pronto. Entrá al Discord para enterarte.') $Lila }); $tip.SetToolTip($p, (T 'Las Vegas RP — el modo online llega pronto')) }
   else { $p.Add_Click([scriptblock]::Create("Mostrar '$id'")) }
   $f.Controls.Add($p); [void]$nav.Add($p)
 }
-Nav 'inicio' (T 'Inicio') $IcInicio 100
-Nav 'instalar' (T 'Instalar') $IcBajar 146
-Nav 'ajustes' (T 'Ajustes') $IcAjustes 192
-Nav 'mods' (T 'Mods') $IcMods 238
-Nav 'preguntas' (T 'Preguntas') $IcAyuda 284
+$yN = SY 138 150; $pN = SY 44 46
+Nav 'inicio' (T 'Inicio') $IcInicio $yN
+Nav 'instalar' (T 'Instalar') $IcBajar ($yN + $pN)
+Nav 'ajustes' (T 'Ajustes') $IcAjustes ($yN + 2 * $pN)
+Nav 'mods' (T 'Mods') $IcMods ($yN + 3 * $pN)
+Nav 'preguntas' (T 'Preguntas') $IcAyuda ($yN + 4 * $pN)
 # El online de Las Vegas RP: todavía no está, se muestra apagado para ir avisando.
-Nav 'online' 'Online' $IcOnline 330 $true
+Nav 'online' 'Online' $IcOnline ($yN + 5 * $pN) $true
 # Apoyo y redes de 1lence (barra lateral, siempre a la vista).
 $Patreon = 'https://www.patreon.com/c/ilence'
 $Redes = [ordered]@{
@@ -559,14 +654,14 @@ $Redes = [ordered]@{
   discord = @{ nombre = 'Discord'; url = $DiscordLasVegas; color = (C 88 101 242) }
   kick    = @{ nombre = 'Kick'; url = 'https://kick.com/1lence'; color = (C 83 252 24) }
 }
-$btnPatreon = Boton (T '♥  Apoyame en Patreon') 14 384 192 38 (C 255 66 77) { Start-Process $Patreon } $null 'lleno' (C 17 12 36) (F 9.5 'fuerte')
+$btnPatreon = Boton (T '♥  Apoyame en Patreon') 16 (SY 412 438) ($LAT - 32) 40 (C 255 66 77) { Start-Process $Patreon } $null 'patreon' (C 17 12 36) (F 9.5 'fuerte')
 $tip.SetToolTip($btnPatreon, (T 'Donar a 1lence en Patreon'))
-Etiqueta (T 'MIS REDES') 24 436 180 16 (F 7.5 'fuerte') $Tenue $null (C 17 12 36) | Out-Null
+Etiqueta (T 'MIS REDES') 28 (SY 468 498) 180 16 (F 7.5 'fuerte') $Tenue $null (C 17 12 36) | Out-Null
 # Cada red: un círculo con su color y su ícono dibujado.
 function Boton-Red($id, $x) {
   $r = $Redes[$id]
   $b = New-Object System.Windows.Forms.Panel
-  $b.Location = Punto $x 454; $b.Size = Tam 40 40; $b.BackColor = (C 17 12 36); $b.Cursor = 'Hand'; DobleBuffer $b
+  $b.Location = Punto $x (SY 486 518); $b.Size = Tam 40 40; $b.BackColor = (C 17 12 36); $b.Cursor = 'Hand'; DobleBuffer $b
   $b.Tag = @{ id = $id; hover = $false }
   $b.Add_Paint({
     param($s, $e); $g = $e.Graphics; Suavizar $g; $st = $s.Tag; $rd = $Redes[$st.id]
@@ -607,15 +702,15 @@ function Boton-Red($id, $x) {
   $tip.SetToolTip($b, ((T "{0} de 1lence") -f $($r.nombre)))
   $f.Controls.Add($b)
 }
-$xr = 20; foreach ($id in $Redes.Keys) { Boton-Red $id $xr; $xr += 46 }
+$xr = [int](($LAT - (4 * 40 + 3 * 14)) / 2); foreach ($id in $Redes.Keys) { Boton-Red $id $xr; $xr += 54 }
 # Aviso de versión nueva de Las Vegas (aparece solo si hay).
 # Estado rápido abajo de la barra.
-Etiqueta (T 'JUEGO') 24 534 180 16 (F 7.5 'fuerte') $Tenue $null $Lateral | Out-Null
-$lblJuegoLat = Boton (T 'Elegir carpeta') 22 550 184 32 $Lila { Elegir-Juego } $null 'fantasma' $Lateral (F 9 'fuerte')
+Etiqueta (T 'JUEGO') 28 (SY 560 598) 180 16 (F 7.5 'fuerte') $Tenue $null $Lateral | Out-Null
+$lblJuegoLat = Boton (T 'Elegir carpeta') 26 (SY 578 616) ($LAT - 52) 32 $Lila { Elegir-Juego } $null 'fantasma' $Lateral (F 9 'fuerte')
 $tip.SetToolTip($lblJuegoLat, (T 'Elegir o cambiar la carpeta del juego'))
-Etiqueta (T 'EMULADOR') 24 598 180 16 (F 7.5 'fuerte') $Tenue $null $Lateral | Out-Null
-$lblEmuLat = Etiqueta '' 24 615 180 20 (F 9.5) $Suave $null $Lateral
-Etiqueta ((T "{0}`n{1} núcleos · {2} GB de RAM") -f $PlacaCorta, $NucleosPC, $RamGB) 24 652 180 36 (F 8.5) $Tenue $null $Lateral | Out-Null
+Etiqueta (T 'EMULADOR') 28 (SY 624 662) 180 16 (F 7.5 'fuerte') $Tenue $null $Lateral | Out-Null
+$lblEmuLat = Etiqueta '' 28 (SY 641 679) 200 20 (F 9.5) $Suave $null $Lateral
+Etiqueta ((T "{0}`n{1} núcleos · {2} GB de RAM") -f $PlacaCorta, $NucleosPC, $RamGB) 28 (SY 676 712) 200 36 (F 8.5) $Tenue $null $Lateral | Out-Null
 
 # ---------- vista: Inicio ----------
 $yb = 52 + 214
@@ -640,14 +735,15 @@ $tip.SetToolTip($hGear, (T 'Todas las opciones del emulador: las del menú del j
 $tarjetasEmu = [ordered]@{}
 function Tarjeta-Emu($id, $x, $y) {
   $p = New-Object System.Windows.Forms.Panel
-  $p.Location = Punto $x $y; $p.Size = Tam 256 138; $p.BackColor = $Fondo; $p.Cursor = 'Hand'; DobleBuffer $p
-  $p.Tag = @{ id = $id; hover = $false; estado = ''; color = $Tenue }
+  $p.Location = Punto $x $y; $p.Size = Tam 256 138; $p.BackColor = $Nada; $p.Cursor = 'Hand'; DobleBuffer $p
+  $p.Tag = @{ id = $id; hover = $false; h = 0.0; estado = ''; color = $Tenue }
   $p.Add_Paint({
     param($s, $e); $g = $e.Graphics; Suavizar $g; $st = $s.Tag; $em = Emu $st.id; $sel = $script:sel -eq $st.id
     $r = RutaRedonda (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 14
-    if ($sel) { $g.FillPath((New-Object System.Drawing.Drawing2D.LinearGradientBrush((Rect 0 0 $s.Width $s.Height), (C 52 30 104), (C 26 19 52), 120.0)), $r) }
-    else { $g.FillPath((Pinc $(if ($st.hover) { $Hover } else { $Tarjeta })), $r) }
-    $g.DrawPath((New-Object System.Drawing.Pen($(if ($sel) { $Violeta } elseif ($st.hover) { C 176 120 255 140 } else { $Borde }), $(if ($sel) { 2 } else { 1 }))), $r)
+    if ($sel) {
+      $g.FillPath((New-Object System.Drawing.Drawing2D.LinearGradientBrush((Rect 0 0 $s.Width $s.Height), (C 70 40 140 220), (C 30 22 62 200), 120.0)), $r)
+      $g.DrawPath((New-Object System.Drawing.Pen($Violeta, 2)), $r)
+    } else { Vidrio $g (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 14 -h $st.h }
     # luna chica si es el elegido, estrella si es el recomendado
     if ($sel) { $g.DrawImage($LunaBmp, [float]($s.Width - 40), 14, 22, 22) }
     $g.DrawString($em.nombre, (F 13 'titulo'), (Pinc $Texto), 14, 12)
@@ -675,8 +771,8 @@ function Tarjeta-Emu($id, $x, $y) {
     $g.DrawString($em.tarjeta, (F 9), (Pinc $Suave), (Rect 14 70 228 34))
     $g.DrawString($st.estado, (F 9 'fuerte'), (Pinc $st.color), (Rect 14 108 160 22))
   })
-  $p.Add_MouseEnter({ $this.Tag.hover = $true; $this.Invalidate() })
-  $p.Add_MouseLeave({ $this.Tag.hover = $false; $this.Invalidate() })
+  $p.Add_MouseEnter({ $this.Tag.hover = $true; Animar $this })
+  $p.Add_MouseLeave({ $this.Tag.hover = $false; Animar $this })
   $p.Add_Click({ Elegir-Emu $this.Tag.id })
   Agregar $p 'inicio' | Out-Null
   $tarjetasEmu[$id] = $p
@@ -1231,7 +1327,7 @@ $lnkWeb = Etiqueta (T 'Página de Las Vegas') ($X0 + 230) 640 180 20 (F 9 'fuert
 $lnkNovedades = Etiqueta (T 'Novedades') ($X0 + 420) 640 120 20 (F 9 'fuerte') $Lila 'ajustes'; $lnkNovedades.Cursor = 'Hand'; $lnkNovedades.Add_Click({ Ventana-Changelog })
 # "Buscar actualización" del launcher va en la barra lateral, arriba (siempre visible, sin tapar el hero). La versión se pinta en la cabecera.
 # Con versión nueva el mismo botón brilla (contorno y partículas, en un margen de 5 px alrededor) y abre la actualización.
-$btnSilAct = Boton (T 'Buscar actualización') 9 61 202 40 $Texto { if ($this.Tag.brillo) { Ventana-Lanzador } else { Buscar-Lanzador $true } } $null 'fantasma' $Lateral (F 9 'fuerte')
+$btnSilAct = Boton (T 'Buscar actualización') 11 ((SY 86 92) - 5) ($LAT - 22) 46 $Texto { if ($this.Tag.brillo) { Ventana-Lanzador } else { Buscar-Lanzador $true } } $null 'fantasma' $Lateral (F 9 'fuerte')
 $btnSilAct.Tag.margen = 5; $btnSilAct.Tag.brillo = $false; $btnSilAct.Tag.fase = 0; $btnSilAct.Tag.parts = New-Object System.Collections.ArrayList
 
 # ---------- vista: Preguntas ----------
@@ -1301,7 +1397,7 @@ function Leer-Heap {
   elseif ($script:heapMb -ge $MbHeap) { $lblHeap.Text = ((T "●  Memoria de shaders de NVIDIA: {0} MiB (bien)") -f $($script:heapMb)); $lblHeap.ForeColor = $Verde }
   else { $lblHeap.Text = ((T "●  Memoria de shaders de NVIDIA: {0} MiB (puede cerrar el juego con 0x887A0005)") -f $($script:heapMb)); $lblHeap.ForeColor = $Rosa }
   Poner $btnHeap ((T "Poner {0} MiB") -f $MbHeap) $Violeta
-  $btnHeap.Visible = $script:heapMb -gt 0 -and $script:heapMb -lt $MbHeap
+  $btnHeap.Visible = $script:heapMb -gt 0 -and $script:heapMb -lt $MbHeap -and $script:vista -eq 'ajustes'
   Refrescar-Pasos
 }
 function Poner-Heap {
@@ -2124,10 +2220,10 @@ function Refrescar {
   $hPre.Tag.late = $pend
   $hPre.Visible = ($script:vista -eq 'inicio') -and $inst -and $ok -and [bool](Sel).precarga -and -not $nuevaE
   if ($hPre.Visible -and $pend -and -not $timerPre.Enabled) { $timerPre.Start() }
-  if ($hLbl.Text -ne $script:hLblAntes) { $script:hLblAntes = $hLbl.Text; $f.Invalidate((New-Object System.Drawing.Rectangle($X0, 200, $ANCHO, 40))) }
+  if ($hLbl.Text -ne $script:hLblAntes) { $script:hLblAntes = $hLbl.Text; $f.Invalidate((New-Object System.Drawing.Rectangle($X0, (200 + $DY), $ANCHO, 40))) }
   # la portada (nombre y etiqueta de versión) se pinta en el formulario: se vuelve a pintar entera si cambió la versión
   $claveP = "$($script:sel)|$(Emu-Version $script:sel)|$nuevaE|$inst"
-  if ($claveP -ne $script:portadaAntes) { $script:portadaAntes = $claveP; $f.Invalidate((New-Object System.Drawing.Rectangle($X0, 52, $ANCHO, 300))) }
+  if ($claveP -ne $script:portadaAntes) { $script:portadaAntes = $claveP; $f.Invalidate((New-Object System.Drawing.Rectangle($X0, (52 + $DY), $ANCHO, 300))) }
   # tarjetas de los emuladores
   foreach ($id in $tarjetasEmu.Keys) {
     $c = $tarjetasEmu[$id]
@@ -2166,6 +2262,39 @@ $f.Add_Activated({ Refrescar })
 # Con escala de Windows (125%, 150%) o al pasar a otro monitor, Windows agranda la ventana pero el contenido está
 # en píxeles fijos y quedaba chiquito en un rincón: la ventana vuelve siempre a su tamaño.
 $f.Add_Resize({ if ($f.WindowState -eq 'Normal' -and ($f.ClientSize.Width -ne $AnchoV -or $f.ClientSize.Height -ne $AltoV)) { $f.ClientSize = Tam $AnchoV $AltoV } })
+# Todo lo de la derecha de la barra baja $DY (más aire arriba). Los botones de la ventana y el aviso quedan arriba.
+foreach ($c in @($f.Controls)) { if ($c.Left -ge $LAT -and $c.Top -ge 44) { $c.Top += $DY } }
+# Vida: estrellas que titilan, chispas en la portada, una estrella fugaz de vez en cuando y un brillo que cruza Jugar.
+# Solo con la ventana al frente (si estás jugando, no gasta nada).
+$script:vidaN = 0
+$timerVida = New-Object System.Windows.Forms.Timer; $timerVida.Interval = 50
+$timerVida.Add_Tick({
+  if ([System.Windows.Forms.Form]::ActiveForm -ne $f -or $f.WindowState -eq 'Minimized') { return }
+  $script:vidaN++
+  if ($script:vidaN % 2 -eq 0) {
+    foreach ($st in $Cielo) { if ($st.tw) { $st.ph += $st.vel * 2; $st.av = [int]($st.a * (0.45 + 0.55 * (0.5 + 0.5 * [Math]::Sin($st.ph)))); $f.Invalidate((New-Object System.Drawing.Rectangle(([int]$st.x - 2), ([int]$st.y - 2), ([int]$st.t + 5), ([int]$st.t + 5)))) } }
+  }
+  if ($script:vista -ne 'inicio') { return }
+  $R = $RectPortada; $oy = $R.Y + $DY
+  foreach ($q in $script:chispas) {
+    $f.Invalidate((New-Object System.Drawing.Rectangle(([int]($R.X + $q.x) - 3), ([int]($oy + $q.y) - 3), ([int]$q.t + 7), ([int]$q.t + 7))))
+    $q.y -= $q.v; $q.ph += 0.06; $q.x += [Math]::Sin($q.ph) * 0.35
+    $q.a = [Math]::Max(0, [Math]::Min(1, ($q.y - 30) / 60.0)) * [Math]::Min(1, (300 - $q.y) / 40.0) * 190
+    if ($q.y -lt 26) { $q.y = 250 + $azar.NextDouble() * 40; $q.x = $azar.NextDouble() * 792; $q.a = 0 }
+    $f.Invalidate((New-Object System.Drawing.Rectangle(([int]($R.X + $q.x) - 3), ([int]($oy + $q.y) - 3), ([int]$q.t + 7), ([int]$q.t + 7))))
+  }
+  $z = $script:fugaz
+  if (-not $z -and $azar.NextDouble() -lt 0.005) { $z = @{ x = 280 + $azar.NextDouble() * 420; y = 10 + $azar.NextDouble() * 60; dx = -0.86; dy = 0.5; largo = 110; vida = 26 }; $script:fugaz = $z }
+  if ($z) {
+    $caja = { $hx = $R.X + $z.x; $hy = $oy + $z.y; $tx = $hx - $z.dx * $z.largo; $ty = $hy - $z.dy * $z.largo
+      New-Object System.Drawing.Rectangle(([int][Math]::Min($hx, $tx) - 5), ([int][Math]::Min($hy, $ty) - 5), ([int][Math]::Abs($hx - $tx) + 10), ([int][Math]::Abs($hy - $ty) + 10)) }
+    $f.Invalidate((& $caja)); $z.x += $z.dx * 15; $z.y += $z.dy * 15; $z.vida--
+    if ($z.vida -le 0 -or $z.y -gt 290) { $script:fugaz = $null } else { $f.Invalidate((& $caja)) }
+  }
+  # brillo que cruza Jugar cada ~7 segundos
+  if ($hBtn.Tag.sweep -ge 0) { $hBtn.Tag.sweep += 0.045; if ($hBtn.Tag.sweep -gt 1) { $hBtn.Tag.sweep = -1.0 }; $hBtn.Invalidate() }
+  elseif ($script:vidaN % 140 -eq 0 -and -not $hBtn.Tag.apagado) { $hBtn.Tag.sweep = 0.0 }
+})
 $f.Add_Shown({
   # El .cmd abre PowerShell oculto, así que la ventana no recibe foco sola: la traigo al frente.
   $f.WindowState = 'Normal'
@@ -2178,7 +2307,7 @@ $f.Add_Shown({
   $f.Activate(); $f.BringToFront()
   [Win.Api]::SetForegroundWindow($f.Handle) | Out-Null
   Mostrar $(if ((Emu-Instalado $script:sel) -and (Tiene-Juego)) { 'inicio' } else { 'instalar' })
-  $timerEstado.Start(); $timerSil.Start()
+  $timerEstado.Start(); $timerSil.Start(); $timerVida.Start()
   Buscar-En-Segundo-Plano
   Acceso-Directo
 })
