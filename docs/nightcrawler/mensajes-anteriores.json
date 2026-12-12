@@ -1,0 +1,10 @@
+{
+  "_nota": "Mensajes fijados anteriores de Nightcrawler (el actual está en mensaje.json). Lo más nuevo arriba.",
+  "mensajes": [
+    {
+      "text": "Bienvenidos a **Nightcrawler**: acá ves en vivo qué emulador anda mejor, según las pruebas de la comunidad. Elegí tu placa arriba del ranking para ver los FPS en la tuya.",
+      "desde": "2026-12-12T02:10:51Z",
+      "hasta": "2026-12-12T11:20:42Z"
+    }
+  ]
+}
