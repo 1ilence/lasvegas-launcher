@@ -27,6 +27,8 @@
     :root { --fondo:#0a0816; --fondo2:#0e0a1e; --tarjeta:#15112a; --borde:#2a2350; --borde2:#3a3068; --texto:#f2eeff; --suave:#b7aede; --tenue:#7b72a6; --violeta:#965cff; --violeta2:#b98bff; --lila:#c9a0ff; --verde:#30d99a; --ancho:1120px; }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
+    html, body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    img { -webkit-user-drag: none; user-drag: none; }
     body { margin: 0; background: var(--fondo); color: var(--texto); font-family: "Inter", "Segoe UI", system-ui, sans-serif; line-height: 1.6; -webkit-font-smoothing: antialiased; }
     .cielo { position: fixed; inset: 0; z-index: -3; pointer-events: none; overflow: hidden; background: linear-gradient(160deg, #2a1660 0%, #170d38 38%, #0b0820 72%, #08061a 100%); }
     .cielo .halo { position: absolute; right: -6vw; top: -18vh; width: min(1100px, 90vw); height: min(1000px, 90vh); border-radius: 50%;
@@ -43,11 +45,17 @@
     .marca b { color: var(--violeta2); }
     .patreon { margin-left: 16px; display: inline-flex; align-items: center; gap: 7px; padding: 8px 15px; border-radius: 10px; background: #ff424d; color: #110c24;
       font-size: 13.5px; font-weight: 700; text-decoration: none; white-space: nowrap; box-shadow: 0 6px 18px rgba(255,66,77,.35); transition: transform .15s, box-shadow .15s, filter .15s; }
-    .en-vivo[hidden] + .patreon { margin-left: auto; }
+    .discord { margin-left: 16px; display: inline-flex; align-items: center; gap: 8px; padding: 8px 15px; border-radius: 10px; background: #5865f2; color: #fff;
+      font-size: 13.5px; font-weight: 700; text-decoration: none; white-space: nowrap; box-shadow: 0 6px 18px rgba(88,101,242,.4); transition: transform .15s, box-shadow .15s, filter .15s; }
+    .discord svg { width: 18px; height: 18px; fill: currentColor; transition: transform .2s; }
+    .discord:hover { transform: translateY(-2px); filter: brightness(1.08); box-shadow: 0 10px 26px rgba(88,101,242,.6); }
+    .discord:hover svg { transform: rotate(-10deg) scale(1.15); }
+    .discord + .patreon { margin-left: 10px; }
+    .en-vivo[hidden] + .discord { margin-left: auto; }
     .patreon:hover { transform: translateY(-2px); filter: brightness(1.06); box-shadow: 0 10px 26px rgba(255,66,77,.55); }
     .patreon b { font-size: 14px; transition: transform .2s; }
     .patreon:hover b { transform: scale(1.25); }
-    @media (max-width: 600px) { .patreon { margin-left: 10px; padding: 8px 11px; } .patreon span { display: none; } .en-vivo { font-size: 12px; } }
+    @media (max-width: 600px) { .patreon, .discord { margin-left: 8px; padding: 8px 10px; } .discord + .patreon { margin-left: 8px; } .patreon span, .discord span { display: none; } .en-vivo { font-size: 12px; } }
     .en-vivo { margin-left: auto; display: inline-flex; align-items: center; gap: 9px; color: var(--suave); font-size: 13.5px; }
     .en-vivo i { width: 9px; height: 9px; border-radius: 50%; background: var(--verde); box-shadow: 0 0 0 0 rgba(48,217,154,.6); animation: latido 2s ease-out infinite; }
     @keyframes latido { 0% { box-shadow: 0 0 0 0 rgba(48,217,154,.55); } 70% { box-shadow: 0 0 0 9px rgba(48,217,154,0); } 100% { box-shadow: 0 0 0 0 rgba(48,217,154,0); } }
@@ -243,6 +251,7 @@
 <header class="barra">
   <a class="marca" href="./"><span class="radar"></span><span>Night<b>crawler</b></span></a>
   <span class="en-vivo" id="en-vivo" hidden><i></i><span id="hace"></span></span>
+  <a class="discord" href="https://discord.gg/GcxA5tbbwY" target="_blank" rel="noopener" title="Unite al Discord"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.32 4.37A19.8 19.8 0 0 0 15.39 2.84a13.8 13.8 0 0 0-.63 1.29 18.4 18.4 0 0 0-5.52 0 13 13 0 0 0-.64-1.29 19.7 19.7 0 0 0-4.93 1.53C.53 9.05-.32 13.6.1 18.09a19.9 19.9 0 0 0 6.04 3.05 14.7 14.7 0 0 0 1.29-2.1 12.9 12.9 0 0 1-2.03-.97c.17-.12.34-.25.5-.38a14.2 14.2 0 0 0 12.2 0c.16.13.33.26.5.38-.65.39-1.33.71-2.04.98.37.74.8 1.44 1.29 2.1a19.8 19.8 0 0 0 6.05-3.06c.5-5.2-.84-9.71-3.58-13.72ZM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42s.96-2.42 2.16-2.42c1.21 0 2.18 1.09 2.16 2.42 0 1.34-.96 2.42-2.16 2.42Zm7.97 0c-1.18 0-2.16-1.08-2.16-2.42s.96-2.42 2.16-2.42c1.21 0 2.18 1.09 2.16 2.42 0 1.34-.95 2.42-2.16 2.42Z"/></svg><span>Unite al Discord</span></a>
   <a class="patreon" href="https://www.patreon.com/c/ilence" target="_blank" rel="noopener" title="Donar a 1lence en Patreon"><b aria-hidden="true">♥</b><span>Apoyame en Patreon</span></a>
 </header>
 
