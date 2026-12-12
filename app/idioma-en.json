@@ -611,5 +611,7 @@
  "Mods por emulador: arriba elegís de qué emulador ves los mods, con cuántos tiene cada uno. Cada tarjeta de Inicio muestra una etiqueta con sus mods.": "Mods per emulator: pick at the top which emulator you see the mods for, with how many each has. Each emulator card on Home shows a tag with its mods.",
  "Mods nuevos: SumoNoir Achievements (logros), Modmee Character Editor (editor de personaje) y Protagonist Swap (solo VODKA).": "New mods: SumoNoir Achievements, Modmee Character Editor and Protagonist Swap (VODKA only).",
  "Los mods que no pueden ir juntos se avisan solos en cada tarjeta, y al prender uno se apaga el otro (queda instalado).": "Mods that can't be used together are flagged on each card, and turning one on turns the other off (it stays installed).",
- "Precargar shaders: rayo más grande y el botón más alto, con el contenido centrado.": "Preload shaders: bigger bolt and a taller button with centered content."
+ "Precargar shaders: rayo más grande y el botón más alto, con el contenido centrado.": "Preload shaders: bigger bolt and a taller button with centered content.",
+ "Al actualizar un emulador, la etiqueta de versión de la portada ahora cambia enseguida.": "After you update an emulator, the version tag on the home banner now changes right away.",
+ "Mientras está abierto, Las Vegas vuelve a buscar versiones nuevas de los emuladores cada 30 minutos.": "While it is open, Las Vegas checks for new emulator versions again every 30 minutes."
 }

@@ -1043,6 +1043,9 @@ Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu pro
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.4.6'; fecha = '12/12/2026'; cambios = @(
+    (T 'Al actualizar un emulador, la etiqueta de versión de la portada ahora cambia enseguida.'),
+    (T 'Mientras está abierto, Las Vegas vuelve a buscar versiones nuevas de los emuladores cada 30 minutos.')) }
   @{ v = 'v1.4.5'; fecha = '12/12/2026'; cambios = @(
     (T 'Mods por emulador: arriba elegís de qué emulador ves los mods, con cuántos tiene cada uno. Cada tarjeta de Inicio muestra una etiqueta con sus mods.'),
     (T 'Mods nuevos: SumoNoir Achievements (logros), Modmee Character Editor (editor de personaje) y Protagonist Swap (solo VODKA).'),
@@ -1931,7 +1934,11 @@ function Buscar-En-Segundo-Plano {
   }
   $script:pedidos.sil = Pedido-Web "https://api.github.com/repos/$RepoLanzador/releases/latest"
   $timerWeb.Start()
+  $timerBuscar.Start()
 }
+# Mientras el launcher está abierto, vuelve a buscar versiones nuevas cada 30 minutos (sin ventanas: solo cambia el estado).
+$timerBuscar = New-Object System.Windows.Forms.Timer; $timerBuscar.Interval = 30 * 60 * 1000
+$timerBuscar.Add_Tick({ if (-not $script:pedidos.Count) { Buscar-En-Segundo-Plano } })
 $timerWeb = New-Object System.Windows.Forms.Timer; $timerWeb.Interval = 300
 $timerWeb.Add_Tick({
   foreach ($k in @($script:pedidos.Keys)) {
