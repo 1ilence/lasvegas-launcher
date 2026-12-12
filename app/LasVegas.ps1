@@ -885,7 +885,7 @@ function Vista-De($c) {
 function Precalentar {
   $script:cola.Clear()
   # la lista de mods también se arma antes (revisar el disco era lo lento de entrar a Mods)
-  if ($script:vista -ne 'mods' -and ((Get-Date) - $script:modsVisto).TotalSeconds -gt 60) { $script:modsEmu = $script:sel; Refrescar-Mods; $script:modsVisto = Get-Date }
+  $script:modsPend = ((Get-Date) - $script:modsVisto).TotalSeconds -gt 60
   $vistas = @($script:vista) + @($grupo.Keys | Where-Object { $_ -ne $script:vista })
   $de = @{}; foreach ($c in $script:pintados) { $de[$c] = Vista-De $c }
   foreach ($v in $vistas) { foreach ($c in $script:pintados) { if ($de[$c] -eq $v -or $de[$c] -eq '*') { $script:cola.Enqueue(@($v, $c)) } } }
@@ -893,8 +893,10 @@ function Precalentar {
 }
 $timerCalor = New-Object System.Windows.Forms.Timer; $timerCalor.Interval = 60
 $timerCalor.Add_Tick({
-  if (-not $script:cola.Count) { $timerCalor.Stop(); return }
+  if (-not $script:cola.Count -and -not $script:modsPend) { $timerCalor.Stop(); return }
   if ([Lv.Motor]::Inactivo() -lt 150 -or $f.WindowState -eq 'Minimized') { return }
+  # la lista de mods también se arma antes, con el mouse quieto (revisar el disco era lo lento de entrar a Mods)
+  if ($script:modsPend) { $script:modsPend = $false; if ($script:vista -ne 'mods') { $script:modsEmu = $script:sel; Refrescar-Mods; $script:modsVisto = Get-Date }; return }
   $sw = [Diagnostics.Stopwatch]::StartNew(); $antes = $script:vista
   try {
     while ($script:cola.Count -and $sw.ElapsedMilliseconds -lt 30) {
@@ -1613,7 +1615,7 @@ Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu pro
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
-  @{ v = 'v1.4.12'; fecha = '12/12/2026'; cambios = @((T 'Cambiar de pestaña ya no se traba: la memoria de shaders se lee en segundo plano y las pestañas se preparan antes de que entres.'), (T 'VODKA → Precargar shaders: mientras se preparan, podés jugar a la viborita (flechas o WASD). El récord queda guardado.')) }
+  @{ v = 'v1.4.12'; fecha = '12/12/2026'; cambios = @((T 'Al abrir, la ventana aparece entera con un fundido suave (antes se dibujaba por partes y se trababa).'), (T 'Cambiar de pestaña ya no se traba: la memoria de shaders se lee en segundo plano y las pestañas se preparan antes de que entres.'), (T 'VODKA → Precargar shaders: mientras se preparan, podés jugar a la viborita (flechas o WASD). El récord queda guardado.')) }
   @{ v = 'v1.4.11'; fecha = '12/12/2026'; cambios = @((T 'Todo se mueve fluido: cambiar de pestaña, pasar el mouse por las tarjetas y bajar en Mods ya no se traba ni aparece por partes.'), (T 'Las estrellas, las chispas y el destello de Jugar ahora corren aparte y no frenan el resto del launcher.')) }
   @{ v = 'v1.4.10'; fecha = '12/12/2026'; cambios = @(
     (T 'La memoria de shaders de NVIDIA ahora se revisa y se pone en cada emulador (LarpCity, larp-amd, MiniXS y VODKA): el driver la guarda por programa, así que antes solo quedaba puesta en LarpCity.'),
@@ -1949,7 +1951,7 @@ function Leer-Heap {
   if ($pl.vodka -and -not $r.ContainsKey('vodka.exe')) { Heap-Vodka $r (Salida-Oculta $pl.vodka @('nvprofile')) }
   Heap-Aplicar $pl.exes $r
 }
-$script:modsVisto = [datetime]::MinValue
+$script:modsVisto = [datetime]::MinValue; $script:modsPend = $false
 $script:heapLeyendo = $null
 $timerHeap = New-Object System.Windows.Forms.Timer; $timerHeap.Interval = 120
 function Heap-Arrancar($exe, $argumentos) {
@@ -2930,9 +2932,35 @@ $f.Add_Shown({
   $f.TopMost = $true; $f.TopMost = $false
   $f.Activate(); $f.BringToFront()
   [Win.Api]::SetForegroundWindow($f.Handle) | Out-Null
-  Mostrar $(if ((Emu-Instalado $script:sel) -and (Tiene-Juego)) { 'inicio' } else { 'instalar' })
-  $timerEstado.Start(); $timerSil.Start(); [Lv.Vida]::Iniciar(); Precalentar; if ($Marca -eq 'nvidia') { Leer-Heap-Fondo }
-  Buscar-En-Segundo-Plano
-  Acceso-Directo
+  # Aparece con un fundido y subiendo un poco (ya está todo dibujado); las estrellas arrancan desde el principio.
+  [Lv.Vida]::Iniciar()
+  $script:abrir = @{ reloj = [Diagnostics.Stopwatch]::StartNew(); top = $f.Top; listo = $false }
+  $f.Top = $script:abrir.top + 14
+  $timerAbrir.Start()
 })
+# Abrir fluido: antes de mostrar la ventana se arma la pestaña con la que abre y se dibujan sus controles (con la
+# ventana todavía invisible). Después aparece de una, entera, con animación. Lo que tarda (precalentar las otras
+# pestañas, leer la memoria de shaders, buscar novedades) va cuando la animación terminó.
+$timerAbrir = New-Object System.Windows.Forms.Timer; $timerAbrir.Interval = 15
+$timerAbrir.Add_Tick({
+  $x = $script:abrir; $ms = $x.reloj.ElapsedMilliseconds
+  if (-not $x.listo) {
+    $p = [Math]::Min(1.0, $ms / 320.0); $e = 1 - [Math]::Pow(1 - $p, 3)
+    $f.Top = $x.top + [int][Math]::Round(14 * (1 - $e))
+    if ($p -lt 1) { $f.Opacity = [Math]::Min(0.99, $e); return }
+    $f.Opacity = 1.0; $f.Top = $x.top; $x.listo = $true; $x.fin = $ms; return
+  }
+  # de a una tarea por vez, separadas, para que ninguna se junte con otra
+  $tareas = @({ $timerEstado.Start(); $timerSil.Start() }, { Precalentar }, { if ($Marca -eq 'nvidia') { Leer-Heap-Fondo } }, { Buscar-En-Segundo-Plano }, { Acceso-Directo })
+  if (-not $x.n) { $x.n = 0 }
+  if ($ms - $x.fin -lt 400 + 250 * $x.n) { return }
+  & $tareas[$x.n]; $x.n++
+  if ($x.n -ge $tareas.Count) { $timerAbrir.Stop() }
+})
+$f.Opacity = 0
+Mostrar $(if ((Emu-Instalado $script:sel) -and (Tiene-Juego)) { 'inicio' } else { 'instalar' })
+foreach ($c in $script:pintados) {
+  $v = Vista-De $c; if ($v -ne $script:vista -and $v -ne '*') { continue }
+  $base = Base-De $c; if ($base) { [void](Foto-Var $c $base 0 0) }
+}
 [void]$f.ShowDialog()

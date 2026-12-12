@@ -641,5 +641,6 @@
   "¡Perdiste! · Espacio para jugar de nuevo": "Game over! · Space to play again",
   "¡Nuevo récord!": "New best!",
   "Cambiar de pestaña ya no se traba: la memoria de shaders se lee en segundo plano y las pestañas se preparan antes de que entres.": "Switching tabs no longer freezes: the shader memory is read in the background and tabs are prepared before you open them.",
-  "VODKA → Precargar shaders: mientras se preparan, podés jugar a la viborita (flechas o WASD). El récord queda guardado.": "VODKA → Preload shaders: while they get ready you can play snake (arrow keys or WASD). Your best score is saved."
+  "VODKA → Precargar shaders: mientras se preparan, podés jugar a la viborita (flechas o WASD). El récord queda guardado.": "VODKA → Preload shaders: while they get ready you can play snake (arrow keys or WASD). Your best score is saved.",
+  "Al abrir, la ventana aparece entera con un fundido suave (antes se dibujaba por partes y se trababa).": "On launch, the window appears complete with a smooth fade-in (before, it drew in pieces and stuttered)."
 }
