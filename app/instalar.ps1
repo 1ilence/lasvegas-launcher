@@ -145,6 +145,8 @@ try {
 
   $e = Emu $Emu
   Titulo "$($e.nombre) · $(@{ instalar = 'instalar'; reparar = (T 'reparar la instalación'); actualizar = 'actualizar' }[$Accion])"
+  # abierto, Windows no deja reemplazar sus archivos (solo cuenta si tiene ventana: no las consultas ocultas de Las Vegas)
+  if ($e.proceso -and @(Get-Process -Name $e.proceso -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }).Count) { Fin $false ((T "{0} está abierto: cerralo y probá de nuevo.") -f $($e.nombre)) }
   if ($Emu -eq 'larpcity' -and $Marca -eq 'intel') { Fin $false (T 'Para placas Intel Arc LarpCity solo tiene versiones de prueba: todavía no se instala desde Las Vegas.') }
   if (-not (Emu-Para-Tu-Placa $Emu)) { Write-Host ((T "  ! {0} es para {1} y tu placa es {2}: puede no andar o andar lento.") -f $($e.nombre), $($e.para), $(if ($PlacaVideo) { $PlacaVideo } else { 'otra' })) -ForegroundColor Yellow }
   if ($Emu -eq 'larpcity' -and -not $Marca) { Write-Host (T '  ! No se detectó una placa NVIDIA o AMD: se instala la versión para NVIDIA.') -ForegroundColor Yellow }
@@ -191,7 +193,11 @@ try {
   Paso ((T "Bajando la lista de opciones del {0} de esta versión…") -f $($e.menu))
   Emu-Bajar-Fuente $Emu $rel.tag
   Set-Content $e.version "$($rel.tag)|$(if ($Marca) { $Marca } else { 'nvidia' })|$tipo|$((Get-Date).ToString('yyyy-MM-dd HH:mm'))" -Encoding UTF8
-  if (-not (Emu-Instalado $Emu)) { throw ((T "el paquete se descomprimió pero falta {0} o D3D12Core.dll") -f $($e.exe)) }
+  if (-not (Emu-Instalado $Emu)) {
+    # qué falta dice por qué: el exe lo suele borrar el antivirus; el D3D12Core.dll sale de nuget.org (red o firewall)
+    if (-not (Test-Path (Join-Path $e.dir $e.exe))) { throw ((T "se descomprimió pero falta {0}. Casi siempre es el antivirus, que lo borró o lo puso en cuarentena: en Seguridad de Windows → Protección contra virus → Historial de protección, permitilo y usá Reparar.") -f $([IO.Path]::GetFileName($e.exe))) }
+    throw (T 'falta D3D12Core.dll: no se pudo bajar el componente de DirectX 12 de nuget.org. Revisá la conexión o el firewall (o una VPN) y usá Reparar.')
+  }
   # VODKA: la misma configuración gráfica de ilen que LarpCity (sus valores, con las claves de VODKA) si todavía no hay settings.ini.
   $cfgVodka = Join-Path $App 'config-vodka.ini'
   if ($Emu -eq 'vodka' -and (Test-Path $cfgVodka) -and -not (Test-Path $e.ini)) {

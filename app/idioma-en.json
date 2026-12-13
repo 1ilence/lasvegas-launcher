@@ -642,5 +642,15 @@
   "¡Nuevo récord!": "New best!",
   "Cambiar de pestaña ya no se traba: la memoria de shaders se lee en segundo plano y las pestañas se preparan antes de que entres.": "Switching tabs no longer freezes: the shader memory is read in the background and tabs are prepared before you open them.",
   "VODKA → Precargar shaders: mientras se preparan, podés jugar a la viborita (flechas o WASD). El récord queda guardado.": "VODKA → Preload shaders: while they get ready you can play snake (arrow keys or WASD). Your best score is saved.",
-  "Al abrir, la ventana aparece entera con un fundido suave (antes se dibujaba por partes y se trababa).": "On launch, the window appears complete with a smooth fade-in (before, it drew in pieces and stuttered)."
+  "Al abrir, la ventana aparece entera con un fundido suave (antes se dibujaba por partes y se trababa).": "On launch, the window appears complete with a smooth fade-in (before, it drew in pieces and stuttered).",
+  "GitHub no respondió ({0}). Suele ser el límite de consultas por hora de tu conexión: esperá un rato y probá de nuevo.": "GitHub didn't answer ({0}). It's usually your connection's hourly request limit: wait a while and try again.",
+  "  ! GitHub no respondió la consulta: se baja por el enlace directo de la última versión.": "  ! GitHub didn't answer the request: downloading through the latest version's direct link.",
+  "  ! GitHub no respondió la consulta: se baja por el enlace directo de esa versión.": "  ! GitHub didn't answer the request: downloading through that version's direct link.",
+  "{0} está abierto: cerralo y probá de nuevo.": "{0} is open: close it and try again.",
+  "se descomprimió pero falta {0}. Casi siempre es el antivirus, que lo borró o lo puso en cuarentena: en Seguridad de Windows → Protección contra virus → Historial de protección, permitilo y usá Reparar.": "it was extracted but {0} is missing. It's almost always the antivirus, which deleted or quarantined it: in Windows Security → Virus protection → Protection history, allow it and use Repair.",
+  "falta D3D12Core.dll: no se pudo bajar el componente de DirectX 12 de nuget.org. Revisá la conexión o el firewall (o una VPN) y usá Reparar.": "D3D12Core.dll is missing: the DirectX 12 component couldn't be downloaded from nuget.org. Check your connection or firewall (or a VPN) and use Repair.",
+  "No se pudo completar.": "Couldn't complete.",
+  "No se pudo completar.\n\n{0}\n\nSi no se arregla, probá de nuevo o usá Reparar desde el menú ⋯.": "Couldn't complete.\n\n{0}\n\nIf it doesn't get fixed, try again or use Repair from the ⋯ menu.",
+  "Instalar ya no falla cuando GitHub limita las consultas de tu conexión: VODKA y MiniXS se bajan por su enlace directo y se verifican igual.": "Installing no longer fails when GitHub limits your connection's requests: VODKA and MiniXS download through their direct link and are still verified.",
+  "Si instalar falla, ahora dice por qué (por ejemplo, el antivirus borró el exe o el emulador está abierto) en vez de un mensaje genérico.": "If installing fails, it now says why (for example, the antivirus deleted the exe or the emulator is open) instead of a generic message."
 }

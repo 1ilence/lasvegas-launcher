@@ -159,12 +159,44 @@ function Emu-Paquete($id, $rel, $tipo = 'FULL') {
     'vodka'   { $todos | Where-Object { $_.name -eq 'vodka-win64.zip' } | Select-Object -First 1 }
   }
 }
+# Sin la API de GitHub: la API deja 60 consultas por hora por dirección de internet, y muchas compañías ponen a
+# muchos clientes detrás de la misma, así que se gasta entre todos y responde 403. El enlace directo de una versión
+# no tiene ese límite. Solo para los que publican un archivo de nombre fijo; la huella sale de su archivo de sumas.
+$PaqueteFijo = @{ vodka = @{ nombre = 'vodka-win64.zip'; sumas = 'SHA256SUMS.txt' }; minixs = @{ nombre = 'MiniXS.exe'; sumas = 'MiniXS.exe.sha256' } }
+function Emu-Directo($id, $tag) {
+  $e = Emu $id; $pf = $PaqueteFijo[$id]; if (-not $pf) { return $null }
+  if (-not $tag) {
+    # releases/latest redirige a releases/tag/<versión>
+    $q = [Net.HttpWebRequest]::Create("https://github.com/$($e.repo)/releases/latest"); $q.AllowAutoRedirect = $false; $q.Method = 'HEAD'; $q.UserAgent = 'LasVegas-Lanzador'; $q.Timeout = 15000
+    $r = $q.GetResponse(); $loc = [string]$r.Headers['Location']; $r.Close()
+    if ($loc -notmatch '/releases/tag/([^/?#]+)') { return $null }
+    $tag = [Uri]::UnescapeDataString($Matches[1])
+  }
+  $base = "https://github.com/$($e.repo)/releases/download/$tag"
+  $huella = $null
+  try {
+    $txt = (Invoke-WebRequest "$base/$($pf.sumas)" -UseBasicParsing -TimeoutSec 20 -Headers $CabeceraWeb).Content
+    if ($txt -is [byte[]]) { $txt = [Text.Encoding]::UTF8.GetString($txt) }
+    foreach ($l in ($txt -split "`r?`n")) {
+      if ($l.Trim() -match '^([0-9a-fA-F]{64})(\s+\*?(.+))?$' -and (-not $Matches[3] -or $Matches[3].Trim() -eq $pf.nombre)) { $huella = 'sha256:' + $Matches[1]; break }
+    }
+  } catch {}
+  @{ tag = $tag; nombre = $tag; fecha = (Get-Date); notas = ''; web = "https://github.com/$($e.repo)/releases/tag/$tag"
+     archivos = @([pscustomobject]@{ name = $pf.nombre; browser_download_url = "$base/$($pf.nombre)"; digest = $huella; size = 0 }) }
+}
+function Error-Api($e, $err) {
+  (T "GitHub no respondió ({0}). Suele ser el límite de consultas por hora de tu conexión: esperá un rato y probá de nuevo.") -f $($err.Exception.Message)
+}
 # La última versión publicada del emulador (no las de prueba, y en VIctory Bogdy no las de su propio launcher):
 # tag, fecha, notas y archivos.
 function Emu-Ultima($id) {
   $e = Emu $id
   # 50: MiniXS publica muchas versiones de prueba seguidas y la estable puede quedar más abajo.
-  $rels = @(Invoke-RestMethod "https://api.github.com/repos/$($e.repo)/releases?per_page=50" -TimeoutSec 15 -Headers $CabeceraWeb | ForEach-Object { $_ })
+  $rels = try { @(Invoke-RestMethod "https://api.github.com/repos/$($e.repo)/releases?per_page=50" -TimeoutSec 15 -Headers $CabeceraWeb | ForEach-Object { $_ }) } catch {
+    $err = $_; $d = try { Emu-Directo $id } catch { $null }
+    if ($d) { Write-Host (T '  ! GitHub no respondió la consulta: se baja por el enlace directo de la última versión.') -ForegroundColor Yellow; return $d }
+    throw (Error-Api $e $err)
+  }
   foreach ($r in $rels) {
     if ($r.prerelease -or $r.draft) { continue }
     $rel = @{ tag = [string]$r.tag_name; nombre = [string]$r.name; fecha = [datetime]$r.published_at; notas = [string]$r.body; web = [string]$r.html_url; archivos = @($r.assets) }
@@ -175,7 +207,11 @@ function Emu-Ultima($id) {
 # Una versión publicada en particular (⋯ → Versión).
 function Emu-Release($id, $tag) {
   $e = Emu $id
-  $r = Invoke-RestMethod "https://api.github.com/repos/$($e.repo)/releases/tags/$tag" -TimeoutSec 15 -Headers $CabeceraWeb
+  $r = try { Invoke-RestMethod "https://api.github.com/repos/$($e.repo)/releases/tags/$tag" -TimeoutSec 15 -Headers $CabeceraWeb } catch {
+    $err = $_; $d = try { Emu-Directo $id $tag } catch { $null }
+    if ($d) { Write-Host (T '  ! GitHub no respondió la consulta: se baja por el enlace directo de esa versión.') -ForegroundColor Yellow; return $d }
+    throw (Error-Api $e $err)
+  }
   $rel = @{ tag = [string]$r.tag_name; nombre = [string]$r.name; fecha = [datetime]$r.published_at; notas = [string]$r.body; web = [string]$r.html_url; archivos = @($r.assets) }
   if (-not (Emu-Paquete $id $rel 'FULL')) { throw ((T "la versión {0} de {1} no trae un paquete para Windows") -f $tag, $($e.nombre)) }
   $rel

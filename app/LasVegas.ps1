@@ -1615,6 +1615,7 @@ Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu pro
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.4.13'; fecha = '13/12/2026'; cambios = @((T 'Instalar ya no falla cuando GitHub limita las consultas de tu conexión: VODKA y MiniXS se bajan por su enlace directo y se verifican igual.'), (T 'Si instalar falla, ahora dice por qué (por ejemplo, el antivirus borró el exe o el emulador está abierto) en vez de un mensaje genérico.')) }
   @{ v = 'v1.4.12'; fecha = '12/12/2026'; cambios = @((T 'Al abrir, la ventana aparece entera con un fundido suave (antes se dibujaba por partes y se trababa).'), (T 'Cambiar de pestaña ya no se traba: la memoria de shaders se lee en segundo plano y las pestañas se preparan antes de que entres.'), (T 'VODKA → Precargar shaders: mientras se preparan, podés jugar a la viborita (flechas o WASD). El récord queda guardado.')) }
   @{ v = 'v1.4.11'; fecha = '12/12/2026'; cambios = @((T 'Todo se mueve fluido: cambiar de pestaña, pasar el mouse por las tarjetas y bajar en Mods ya no se traba ni aparece por partes.'), (T 'Las estrellas, las chispas y el destello de Jugar ahora corren aparte y no frenan el resto del launcher.')) }
   @{ v = 'v1.4.10'; fecha = '12/12/2026'; cambios = @(
@@ -2064,9 +2065,12 @@ function Ventana-Progreso($accion, $version = '') {
         if ($pc -ge 0) { if ($s.bar.Style -ne 'Continuous') { $s.bar.Style = 'Continuous' }; $s.bar.Value = [Math]::Min(100, [Math]::Max(0, $pc)) }
         elseif ($s.bar.Style -ne 'Marquee') { $s.bar.Style = 'Marquee' }
         if ($msg) { $s.lbl.Text = $msg }
+        if ($pc -eq -1 -and $msg) { $s.error = $msg }
       }
       if ($s.proc.HasExited) {
         $this.Stop(); $s.ok = ($s.proc.ExitCode -eq 0)
+        # el motivo del error (el instalador lo escribe justo antes de salir)
+        if (-not $s.ok) { $u = try { [IO.File]::ReadAllText($s.prog) } catch { '' }; if ($u -match '(?s)^-1\|(.+)$') { $s.error = $Matches[1].Trim() } }
         Remove-Item $s.prog -Force -ErrorAction SilentlyContinue
         if ($s.ok) { $s.bar.Style = 'Continuous'; $s.bar.Value = 100 }
         $s.dlg.Close()
@@ -2080,6 +2084,9 @@ function Ventana-Progreso($accion, $version = '') {
     if ($accion -in 'instalar', 'actualizar' -and $e.precarga) { Marcar-Precarga $e.id $true }
     $msg = switch ($accion) { 'reparar' { ((T "{0} reparado.") -f $($e.nombre)) } 'actualizar' { ((T "{0} actualizado a {1}.") -f $($e.nombre), $(Emu-Version $script:sel)) } 'online' { Preconfig-Online $script:sel; ((T "Modo online instalado en {0}: tocá `"Unirse al server`" en Online y, en el juego, {1} → Testing → Online → Join Server → Enter.") -f $($e.nombre), $TeclaOnline[$script:sel]) } default { ((T "{0} {1} instalado. Andá a Inicio y tocá Jugar.") -f $($e.nombre), $(Emu-Version $script:sel)) } }
     Avisar $msg $Verde
+  } elseif ($script:prg.error) {
+    Avisar (T 'No se pudo completar.') $Rosa
+    Mensaje ((T "No se pudo completar.`n`n{0}`n`nSi no se arregla, probá de nuevo o usá Reparar desde el menú ⋯.") -f $script:prg.error)
   } else { Avisar (T 'No se pudo completar. Probá de nuevo, o usá Reparar desde el menú ⋯.') $Rosa }
 }
 function Estado-Paso($id) {
