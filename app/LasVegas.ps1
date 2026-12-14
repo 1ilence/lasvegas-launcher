@@ -2769,6 +2769,8 @@ function Mostrar($v) {
   if ($congelar) { [Win.Api]::SendMessage($f.Handle, 0x000B, 0, 0) | Out-Null }
   try {
     $script:vista = $v; [Lv.Vida]::Inicio = ($v -eq 'inicio')
+    # la barra lateral marca la pestaña elegida: su imagen guardada ya no sirve
+    foreach ($n in $nav) { $n.Invalidate() }
     $f.SuspendLayout()
     foreach ($k in $grupo.Keys) { foreach ($c in $grupo[$k]) { if ($k -ne $v) { $c.Visible = $false } } }
     foreach ($c in $grupo[$v]) { if ($c -ne $hPre) { $c.Visible = $true } }
