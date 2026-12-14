@@ -109,6 +109,33 @@ public static class Motor {
 }
 // Lo que se mueve sobre el fondo de la ventana (estrellas que titilan, chispas, estrella fugaz, destello de Jugar),
 // todo acá: antes lo hacía PowerShell 20 veces por segundo y trababa el resto.
+// Fotos listas: cada control guarda la imagen ya armada de su estado quieto (sin mouse encima ni brillo) y, mientras
+// nada la cambie, se dibuja desde acá sin pasar por PowerShell (~1 ms por control). Se marca "sucia" cuando el
+// control (o uno de sus padres) se invalida, se mueve o cambia de tamaño, y todas cuando cambia el fondo de la ventana.
+public static class Fotos {
+  class Estado { public Bitmap foto; public bool sucio = true; public PaintEventHandler ps; }
+  static Dictionary<Control, Estado> lista = new Dictionary<Control, Estado>();
+  static void Ensuciar(Control c) {
+    Estado st; if (lista.TryGetValue(c, out st)) { st.sucio = true; st.foto = null; }
+    foreach (Control h in c.Controls) Ensuciar(h);
+  }
+  public static void Enganchar(Control c, PaintEventHandler ps) {
+    var st = new Estado { ps = ps }; lista[c] = st;
+    c.Invalidated += delegate { Ensuciar(c); };
+    c.Move += delegate { Ensuciar(c); };
+    c.Resize += delegate { Ensuciar(c); };
+    c.Disposed += delegate { lista.Remove(c); };
+    c.Paint += delegate(object s, PaintEventArgs e) {
+      if (!st.sucio && st.foto != null) {
+        try { e.Graphics.DrawImageUnscaled(st.foto, 0, 0); return; } catch { st.foto = null; }
+      }
+      st.sucio = false; st.foto = null;
+      ps(s, e);
+    };
+  }
+  public static void Guardar(Control c, Bitmap bm) { Estado st; if (lista.TryGetValue(c, out st)) st.foto = bm; }
+  public static void Limpiar() { foreach (var st in lista.Values) { st.sucio = true; st.foto = null; } }
+}
 public static class Vida {
   class Estrella { public Rectangle caja; public Bitmap[] spr; public double ph, vel; public bool portada, oculta; public int lvl; }
   class Chispa { public double x, y, v, t, ph, a; }
@@ -1553,7 +1580,7 @@ function Asegurar-Cache {
   if (-not $script:caches[$v]) {
     $bm = New-Object System.Drawing.Bitmap($AnchoV, $AltoV, [System.Drawing.Imaging.PixelFormat]::Format32bppPArgb)
     $gc = [System.Drawing.Graphics]::FromImage($bm); Suavizar $gc; Pintar-Fondo $gc; $gc.Dispose()
-    $script:caches[$v] = $bm; $script:gens[$v] = ++$script:genN
+    $script:caches[$v] = $bm; $script:gens[$v] = ++$script:genN; [Lv.Fotos]::Limpiar()
   }
   $script:cache = $script:caches[$v]
 }
@@ -1648,7 +1675,7 @@ function Texto-Liso($g, $t, $font, $rect, $color, $flags) {
 function Pintura($c, [scriptblock]$dibujar) {
   if ($c.Tag -isnot [hashtable]) { $c.Tag = @{} }
   $c.Tag.dibujar = $dibujar; [void]$script:pintados.Add($c)
-  $c.Add_Paint({
+  [Lv.Fotos]::Enganchar($c, [System.Windows.Forms.PaintEventHandler]{
     param($s, $e)
     $t = $s.Tag; $base = Base-De $s
     if (-not $base) { & $t.dibujar $s $e; return }
@@ -1664,6 +1691,7 @@ function Pintura($c, [scriptblock]$dibujar) {
       $g.SmoothingMode = 'AntiAlias'
       foreach ($q in $t.parts) { $g.FillEllipse((Pinc (C 250 240 255 ([int]([Math]::Min(255, 60 + $q.vida * 14))))), [float]$q.x, [float]$q.y, [float]$q.t, [float]$q.t) }
     }
+    if ($a -le 0 -and $b -le 0 -and -not ($t.sweep -ge 0 -and -not $t.apagado) -and -not ($t.brillo -and $t.parts)) { [Lv.Fotos]::Guardar($s, $f00) }
   })
 }
 # Precalentar: con el mouse quieto, se van dibujando de a poco las fotos de todas las pestañas (y con el mouse
@@ -1815,6 +1843,9 @@ function Boton($t, $x, $y, $w, $h, $color, $accion, $vista, $estilo = 'lleno', $
   Agregar $b $vista $padre
 }
 function Poner($b, $texto, $color, $apagado = $false, $estilo = $null) {
+  # si no cambia nada no se vuelve a dibujar (Refrescar lo llama en cada cambio de pestaña)
+  $est = if ($estilo) { $estilo } else { $b.Tag.estilo }
+  if ($b.Tag.texto -eq $texto -and $b.Tag.color -eq $color -and $b.Tag.apagado -eq $apagado -and $b.Tag.estilo -eq $est) { return }
   $b.Tag.texto = $texto; $b.Tag.color = $color; $b.Tag.apagado = $apagado; if ($estilo) { $b.Tag.estilo = $estilo }; $b.Invalidate()
 }
 function Circulo($n, $x, $y, $vista) {
@@ -2689,19 +2720,22 @@ function Mostrar($v) {
     $script:vista = $v; [Lv.Vida]::Inicio = ($v -eq 'inicio')
     $f.SuspendLayout()
     foreach ($k in $grupo.Keys) { foreach ($c in $grupo[$k]) { if ($k -ne $v) { $c.Visible = $false } } }
-    foreach ($c in $grupo[$v]) { $c.Visible = $true }
+    foreach ($c in $grupo[$v]) { if ($c -ne $hPre) { $c.Visible = $true } }
+    $hPre.Visible = ($v -eq 'inicio') -and $script:hPreDebe
     $f.ResumeLayout()
-    Refrescar
     if ($v -in 'ajustes', 'instalar') { $btnHeap.Visible = $v -eq 'ajustes' -and $null -ne $script:heapExes -and @($script:heapExes.Values | Where-Object { $_ -lt $HeapMinimo }).Count -gt 0 }
     # las preguntas se cargan una vez (rearmar el texto tardaba en cada entrada)
     if ($v -eq 'preguntas' -and $script:faqIdioma -ne $Idioma) { Cargar-Faq; $script:faqIdioma = $Idioma }
     # Mods: revisar el disco tarda; se hace si cambió el emulador o pasó un minuto (instalar o quitar ya lo refresca)
-    if ($v -eq 'mods') { $panelMods.AutoScrollPosition = Punto 0 0
+    if ($v -eq 'mods') { if ($panelMods.AutoScrollPosition.Y -ne 0) { $panelMods.AutoScrollPosition = Punto 0 0 }
       if ($script:modsEmu -ne $script:sel -or ((Get-Date) - $script:modsVisto).TotalSeconds -gt 60) { $script:modsEmu = $script:sel; Refrescar-Mods; $script:modsVisto = Get-Date } }
   } finally {
     # RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW | RDW_FRAME: la ventana y todos sus controles, ya
     if ($congelar) { [Win.Api]::SendMessage($f.Handle, 0x000B, 1, 0) | Out-Null; [Win.Api]::RedrawWindow($f.Handle, [IntPtr]::Zero, [IntPtr]::Zero, 0x585) | Out-Null } else { $f.Invalidate($true) }
   }
+  # Los textos y estados (revisan el disco: ~40 ms) no se recalculan en cada cambio de pestaña: ya lo hace $timerEstado
+  # cada 4 s, al volver a la ventana y cada acción que cambia algo. Solo la primera vez, antes de mostrar la ventana.
+  if (-not $congelar) { Refrescar }
   # La memoria de shaders se lee una sola vez (abre larp.exe y tardaba casi medio segundo en cada cambio de pestaña);
   # se vuelve a leer al cambiar de emulador, al instalar o al ponerla.
   if ($v -in 'ajustes', 'instalar' -and ($null -eq $script:heapExes -or $script:heapMb -eq 0)) { Leer-Heap-Fondo }
@@ -3694,7 +3728,8 @@ function Refrescar {
   if ($hPre.Tag.texto -ne $tPre) { $hPre.Tag.texto = $tPre; $hPre.Width = [System.Windows.Forms.TextRenderer]::MeasureText($tPre, (F 9 'fuerte')).Width + 52 }
   $hPre.Left = $X0 + 31 + [System.Windows.Forms.TextRenderer]::MeasureText($hLbl.Text, (F 9.5 'fuerte')).Width + 14
   $hPre.Tag.late = $pend
-  $hPre.Visible = ($script:vista -eq 'inicio') -and $inst -and $ok -and [bool](Sel).precarga -and -not $nuevaE
+  $script:hPreDebe = $inst -and $ok -and [bool](Sel).precarga -and -not $nuevaE
+  $hPre.Visible = ($script:vista -eq 'inicio') -and $script:hPreDebe
   if ($hPre.Visible -and $pend -and -not $timerPre.Enabled) { $timerPre.Start() }
   if ($hLbl.Text -ne $script:hLblAntes) { $script:hLblAntes = $hLbl.Text; $script:sucioInicio = $true; $f.Invalidate((New-Object System.Drawing.Rectangle($X0, (200 + $DY), $ANCHO, 40))) }
   # la portada (nombre y etiqueta de versión) se pinta en el formulario: se vuelve a pintar entera si cambió la versión
@@ -3705,7 +3740,7 @@ function Refrescar {
     $c = $tarjetasEmu[$id]
     $c.Tag.estado = if (-not (Emu-Instalado $id)) { (T '○  Sin instalar') } elseif (Hay-Emu-Nueva $id) { $(if ((Emu $id).compila) { (T '●  Hay actualización') } else { ((T "●  {0} disponible") -f $($script:emuNueva[$id].tag)) }) } else { ((T "●  Instalado · {0}") -f $(Emu-Version $id)) }
     $c.Tag.color = if (-not (Emu-Instalado $id)) { $Tenue } elseif (Hay-Emu-Nueva $id) { $Naranja } else { $Verde }
-    $c.Invalidate()
+    $firma = "$($c.Tag.estado)|$($c.Tag.color)"; if ($c.Tag.firma -ne $firma) { $c.Tag.firma = $firma; $c.Invalidate() }
   }
   Refrescar-Pasos
 }
