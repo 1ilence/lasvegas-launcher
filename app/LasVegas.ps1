@@ -333,6 +333,610 @@ public class Viborita : Control {
     using (var b = new SolidBrush(c)) g.FillPolygon(b, pts);
   }
 }
+// ---------- Juegos de la precarga: selector + base común (campo de vidrio, estrellas, puntos, carteles, chispas) ----------
+// Selector de juego: pastillas con el estilo del launcher. No toma el foco (las flechas siguen yendo al juego).
+public class Selector : Control {
+  public string[] Items = new string[0]; int indice, sobre = -1;
+  public event EventHandler Cambio;
+  public Font Fuente = new Font("Segoe UI", 9f, FontStyle.Bold);
+  public int Indice { get { return indice; } set { indice = value; Invalidate(); } }
+  public Selector() {
+    SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
+    SetStyle(ControlStyles.Selectable, false); TabStop = false; Cursor = Cursors.Hand; Size = new Size(436, 36);
+  }
+  RectangleF Caja(int i) { float w = (Width - 8) / (float)Math.Max(1, Items.Length); return new RectangleF(4 + i * w, 4, w, Height - 8); }
+  int Toca(Point p) { for (int i = 0; i < Items.Length; i++) if (Caja(i).Contains(p)) return i; return -1; }
+  protected override void OnMouseMove(MouseEventArgs e) { int s = Toca(e.Location); if (s != sobre) { sobre = s; Invalidate(); } base.OnMouseMove(e); }
+  protected override void OnMouseLeave(EventArgs e) { sobre = -1; Invalidate(); base.OnMouseLeave(e); }
+  protected override void OnMouseDown(MouseEventArgs e) {
+    int s = Toca(e.Location);
+    if (s >= 0 && s != indice) { indice = s; Invalidate(); if (Cambio != null) Cambio(this, EventArgs.Empty); }
+    base.OnMouseDown(e);
+  }
+  protected override void OnPaint(PaintEventArgs e) {
+    var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+    g.Clear(BackColor);
+    var fondo = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+    using (var p = Motor.Redonda(fondo, 12)) {
+      using (var b = new SolidBrush(Color.FromArgb(21, 17, 42))) g.FillPath(b, p);
+      using (var pn = new Pen(Color.FromArgb(46, 38, 84), 1f)) g.DrawPath(pn, p);
+    }
+    var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
+    for (int i = 0; i < Items.Length; i++) {
+      var r = Caja(i); r.Inflate(-2, 0);
+      if (i == indice) {
+        using (var p = Motor.Redonda(r, 9)) {
+          using (var b = new LinearGradientBrush(new RectangleF(r.X, r.Y - 1, r.Width, r.Height + 2), Color.FromArgb(168, 116, 255), Color.FromArgb(124, 72, 232), 90f)) g.FillPath(b, p);
+          using (var pn = new Pen(Color.FromArgb(200, 210, 180, 255), 1f)) g.DrawPath(pn, p);
+        }
+      } else if (i == sobre) using (var p = Motor.Redonda(r, 9)) using (var b = new SolidBrush(Color.FromArgb(22, 255, 255, 255))) g.FillPath(b, p);
+      using (var b = new SolidBrush(i == indice ? Color.White : i == sobre ? Color.FromArgb(241, 237, 255) : Color.FromArgb(176, 166, 214))) g.DrawString(Items[i], Fuente, b, r, sf);
+    }
+  }
+}
+
+public abstract class Arcade : Control {
+  public const int HUD = 30;
+  protected Random azar = new Random(); Timer timer = new Timer();
+  protected System.Diagnostics.Stopwatch reloj = System.Diagnostics.Stopwatch.StartNew();
+  double tPrev; protected int estado; // 0 espera, 1 jugando, 2 pausa, 3 perdió
+  protected class Chispa { public float x, y, vx, vy, vida; public Color c; }
+  protected List<Chispa> chispas = new List<Chispa>(); List<PointF> cielo = new List<PointF>(); List<double> fases = new List<double>();
+  public int Puntos, Record; public bool NuevoRecord;
+  public string TxtPuntos = "Puntos", TxtRecord = "Récord", TxtEmpezar = "", TxtPausa = "Pausa · Espacio para seguir",
+    TxtPerdiste = "¡Perdiste! · Espacio para jugar de nuevo", TxtNuevo = "¡Nuevo récord!";
+  public Font Fuente = new Font("Segoe UI", 10f, FontStyle.Bold, GraphicsUnit.Pixel), FuenteChica;
+  protected RectangleF Campo { get { return new RectangleF(1, HUD - 1, Width - 2, Height - HUD); } }
+  protected Arcade() {
+    SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.Selectable, true);
+    TabStop = true; Size = new Size(436, 284); Cursor = Cursors.Hand;
+    for (int k = 0; k < 40; k++) { cielo.Add(new PointF((float)azar.NextDouble(), (float)azar.NextDouble())); fases.Add(azar.NextDouble() * 6.28); }
+    timer.Interval = 15; timer.Tick += delegate { Tic(); }; timer.Start();
+  }
+  protected override void Dispose(bool d) { if (d) timer.Dispose(); base.Dispose(d); }
+  protected abstract void Reiniciar();
+  protected abstract void Actualizar(double dt);
+  protected abstract void Dibujar(Graphics g, RectangleF c, double t);
+  protected virtual void Tecla(Keys k, bool baja) { }
+  protected virtual void Clic() { }
+  protected virtual void DibujarHud(Graphics g) { }
+  protected static bool Flecha(Keys k) {
+    return k == Keys.Up || k == Keys.Down || k == Keys.Left || k == Keys.Right || k == Keys.W || k == Keys.A || k == Keys.S || k == Keys.D;
+  }
+  static bool Arranca(Keys k) { return Flecha(k) || k == Keys.Space || k == Keys.Enter; }
+  protected override bool IsInputKey(Keys k) {
+    var b = k & Keys.KeyCode; return b == Keys.Up || b == Keys.Down || b == Keys.Left || b == Keys.Right || b == Keys.Space || base.IsInputKey(k);
+  }
+  protected override void OnMouseDown(MouseEventArgs e) { Focus(); if (estado == 1) Clic(); else Empezar(); base.OnMouseDown(e); }
+  protected override void OnLostFocus(EventArgs e) { if (estado == 1) estado = 2; Invalidate(); base.OnLostFocus(e); }
+  protected override void OnVisibleChanged(EventArgs e) { if (!Visible && estado == 1) estado = 2; base.OnVisibleChanged(e); }
+  void Empezar() {
+    if (estado == 0 || estado == 3) { Puntos = 0; NuevoRecord = false; chispas.Clear(); Reiniciar(); }
+    estado = 1; Invalidate();
+  }
+  protected override void OnKeyDown(KeyEventArgs e) {
+    var k = e.KeyCode;
+    if (k == Keys.P || k == Keys.Escape) { if (estado == 1) estado = 2; else if (estado == 2) estado = 1; e.Handled = true; e.SuppressKeyPress = true; Invalidate(); return; }
+    if (estado != 1) { if (Arranca(k)) { Empezar(); e.Handled = true; e.SuppressKeyPress = true; } return; }
+    if (Arranca(k)) { e.Handled = true; e.SuppressKeyPress = true; }
+    Tecla(k, true); base.OnKeyDown(e);
+  }
+  protected override void OnKeyUp(KeyEventArgs e) { if (estado == 1) Tecla(e.KeyCode, false); base.OnKeyUp(e); }
+  void Tic() {
+    double t = reloj.Elapsed.TotalMilliseconds, dt = Math.Min(50, t - tPrev); tPrev = t;
+    if (estado == 1) Actualizar(dt);
+    float f = (float)(dt / 15);
+    for (int i = chispas.Count - 1; i >= 0; i--) {
+      var c = chispas[i]; c.x += c.vx * f; c.y += c.vy * f; c.vy += 0.05f * f; c.vida -= 0.03f * f; if (c.vida <= 0) chispas.RemoveAt(i);
+    }
+    if (Visible) Invalidate();
+  }
+  protected void Perder() { estado = 3; }
+  protected void Sumar(int n) { Puntos += n; if (Puntos > Record) { Record = Puntos; NuevoRecord = true; } }
+  protected void Estallido(float x, float y, Color c, int n) {
+    for (int k = 0; k < n; k++) {
+      double a = azar.NextDouble() * 6.28, v = 0.8 + azar.NextDouble() * 2.2;
+      chispas.Add(new Chispa { x = x, y = y, vx = (float)(Math.Cos(a) * v), vy = (float)(Math.Sin(a) * v), vida = 1, c = c });
+    }
+  }
+  protected static GraphicsPath Redonda(RectangleF r, float rad) { return Motor.Redonda(r, rad); }
+  protected static void Destello(Graphics g, float cx, float cy, float t, Color c) {
+    var pts = new PointF[8];
+    for (int k = 0; k < 8; k++) { double a = Math.PI / 4 * k - Math.PI / 2, r = k % 2 == 1 ? t * 0.3 : t; pts[k] = new PointF((float)(cx + r * Math.Cos(a)), (float)(cy + r * Math.Sin(a))); }
+    using (var b = new SolidBrush(c)) g.FillPolygon(b, pts);
+  }
+  // La luna del logo: un círculo al que le falta un mordisco del lado hacia donde mira (dx, dy).
+  protected static void Luna(Graphics g, float cx, float cy, float r, float dx, float dy, Color c, Color brillo) {
+    using (var b = new SolidBrush(brillo)) g.FillEllipse(b, cx - r * 1.9f, cy - r * 1.9f, r * 3.8f, r * 3.8f);
+    using (var p1 = new GraphicsPath()) using (var p2 = new GraphicsPath()) {
+      p1.AddEllipse(cx - r, cy - r, 2 * r, 2 * r);
+      float ox = cx + dx * r * 0.62f - dy * r * 0.18f, oy = cy + dy * r * 0.62f - dx * r * 0.18f, r2 = r * 0.86f;
+      p2.AddEllipse(ox - r2, oy - r2, 2 * r2, 2 * r2);
+      using (var rg = new Region(p1)) { rg.Exclude(p2); using (var b = new SolidBrush(c)) g.FillRegion(b, rg); }
+    }
+  }
+  // Dado de casino con sus puntos (1 a 6).
+  protected static void Dado(Graphics g, RectangleF r, Color c, Color punto, int cara) {
+    using (var p = Redonda(r, r.Width * 0.28f)) {
+      using (var b = new LinearGradientBrush(new RectangleF(r.X, r.Y - 1, r.Width, r.Height + 2), Claro(c, 0.35f), c, 90f)) g.FillPath(b, p);
+      using (var pn = new Pen(Color.FromArgb(90, 255, 255, 255), 1f)) g.DrawPath(pn, p);
+    }
+    float s = r.Width * 0.17f, cx = r.X + r.Width / 2, cy = r.Y + r.Height / 2, d = r.Width * 0.26f;
+    var pts = new List<PointF>();
+    if (cara % 2 == 1) pts.Add(new PointF(cx, cy));
+    if (cara >= 2) { pts.Add(new PointF(cx - d, cy - d)); pts.Add(new PointF(cx + d, cy + d)); }
+    if (cara >= 4) { pts.Add(new PointF(cx + d, cy - d)); pts.Add(new PointF(cx - d, cy + d)); }
+    if (cara == 6) { pts.Add(new PointF(cx - d, cy)); pts.Add(new PointF(cx + d, cy)); }
+    using (var b = new SolidBrush(punto)) foreach (var q in pts) g.FillEllipse(b, q.X - s / 2, q.Y - s / 2, s, s);
+  }
+  protected static Color Claro(Color c, float k) {
+    return Color.FromArgb(c.A, (int)(c.R + (255 - c.R) * k), (int)(c.G + (255 - c.G) * k), (int)(c.B + (255 - c.B) * k));
+  }
+  protected override void OnPaint(PaintEventArgs e) {
+    var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+    g.Clear(BackColor);
+    double t = reloj.Elapsed.TotalMilliseconds; var campo = Campo;
+    using (var p = Redonda(campo, 12)) {
+      using (var b = new LinearGradientBrush(campo, Color.FromArgb(34, 26, 66), Color.FromArgb(18, 13, 38), 90f)) g.FillPath(b, p);
+      var sv = g.Save(); g.SetClip(p, CombineMode.Intersect);
+      for (int k = 0; k < cielo.Count; k++) {
+        double v = 0.5 + 0.5 * Math.Sin(fases[k] + t / 700.0); int a = (int)(30 + 110 * v * v);
+        using (var b = new SolidBrush(Color.FromArgb(a, 220, 200, 255))) g.FillEllipse(b, campo.X + cielo[k].X * campo.Width, campo.Y + cielo[k].Y * campo.Height, 1.6f, 1.6f);
+      }
+      Dibujar(g, campo, t);
+      foreach (var c in chispas) using (var b = new SolidBrush(Color.FromArgb((int)(255 * Math.Max(0, Math.Min(1, c.vida))), c.c))) g.FillEllipse(b, c.x - 1.5f, c.y - 1.5f, 3, 3);
+      if (estado != 1) {
+        using (var b = new SolidBrush(Color.FromArgb(150, 14, 11, 30))) g.FillPath(b, p);
+        string tx = estado == 0 ? TxtEmpezar : estado == 2 ? TxtPausa : TxtPerdiste;
+        var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        var ft = FuenteChica ?? Fuente;
+        var sz = g.MeasureString(tx, ft); float w = Math.Min(campo.Width - 16, sz.Width + 36);
+        var pr = new RectangleF(campo.X + (campo.Width - w) / 2, campo.Y + campo.Height / 2 - 20, w, 40);
+        using (var pp = Redonda(pr, 20)) {
+          using (var b = new SolidBrush(Color.FromArgb(120, 150, 92, 255))) g.FillPath(b, pp);
+          using (var pn = new Pen(Color.FromArgb(220, 200, 165, 255), 1.4f)) g.DrawPath(pn, pp);
+        }
+        g.DrawString(tx, ft, Brushes.White, pr, sf);
+        if (estado == 3 && NuevoRecord) using (var b = new SolidBrush(Color.FromArgb(255, 222, 140))) g.DrawString(TxtNuevo, ft, b, new RectangleF(campo.X, pr.Bottom + 6, campo.Width, 24), sf);
+      }
+      g.Restore(sv);
+      using (var pn = new Pen(Color.FromArgb(Focused ? 150 : 80, 170, 130, 255), 1.2f)) g.DrawPath(pn, p);
+    }
+    using (var b = new SolidBrush(Color.FromArgb(241, 237, 255))) g.DrawString(TxtPuntos + "  " + Puntos, Fuente, b, 4, 5);
+    var sfr = new StringFormat { Alignment = StringAlignment.Far };
+    using (var b = new SolidBrush(Color.FromArgb(255, 222, 140))) g.DrawString("★ " + TxtRecord + "  " + Record, Fuente, b, new RectangleF(2, 5, Width - 6, 22), sfr);
+    DibujarHud(g);
+  }
+}
+
+// Bloques: piezas que caen, con los colores neón del launcher. ← → mover, ↑ girar, ↓ bajar rápido, Espacio soltar.
+public class Bloques : Arcade {
+  const int COLS = 10, FILAS = 20, CEL = 12;
+  int[,] tablero = new int[FILAS, COLS];
+  static readonly Point[][] FORMAS = {
+    new[] { new Point(0, 1), new Point(1, 1), new Point(2, 1), new Point(3, 1) },
+    new[] { new Point(0, 0), new Point(1, 0), new Point(0, 1), new Point(1, 1) },
+    new[] { new Point(1, 0), new Point(0, 1), new Point(1, 1), new Point(2, 1) },
+    new[] { new Point(1, 0), new Point(2, 0), new Point(0, 1), new Point(1, 1) },
+    new[] { new Point(0, 0), new Point(1, 0), new Point(1, 1), new Point(2, 1) },
+    new[] { new Point(0, 0), new Point(0, 1), new Point(1, 1), new Point(2, 1) },
+    new[] { new Point(2, 0), new Point(0, 1), new Point(1, 1), new Point(2, 1) } };
+  static readonly int[] TAM = { 4, 2, 3, 3, 3, 3, 3 };
+  static readonly Color[] COLORES = { Color.FromArgb(110, 200, 255), Color.FromArgb(255, 214, 120), Color.FromArgb(168, 116, 255),
+    Color.FromArgb(120, 230, 170), Color.FromArgb(255, 110, 160), Color.FromArgb(120, 140, 255), Color.FromArgb(255, 160, 100) };
+  Point[] pieza; int tipo, px, py, sig; double caida; bool rapido;
+  List<int> bolsa = new List<int>(), borrando = new List<int>(); double borrandoT;
+  public int Lineas, Nivel = 1;
+  public string TxtLineas = "Líneas", TxtNivel = "Nivel", TxtSiguiente = "Siguiente";
+  public Bloques() { Reiniciar(); }
+  protected override void Reiniciar() {
+    Array.Clear(tablero, 0, tablero.Length); Lineas = 0; Nivel = 1; bolsa.Clear(); borrando.Clear(); rapido = false; sig = Sacar(); Nueva();
+  }
+  int Sacar() {
+    if (bolsa.Count == 0) { for (int i = 0; i < 7; i++) bolsa.Insert(azar.Next(bolsa.Count + 1), i); }
+    int r = bolsa[0]; bolsa.RemoveAt(0); return r;
+  }
+  void Nueva() {
+    tipo = sig; sig = Sacar(); pieza = (Point[])FORMAS[tipo].Clone(); px = (COLS - TAM[tipo]) / 2; py = tipo == 0 ? -1 : 0; caida = 0;
+    if (Choca(pieza, px, py)) Perder();
+  }
+  bool Choca(Point[] f, int x, int y) {
+    foreach (var p in f) {
+      int cx = x + p.X, cy = y + p.Y;
+      if (cx < 0 || cx >= COLS || cy >= FILAS) return true;
+      if (cy >= 0 && tablero[cy, cx] != 0) return true;
+    }
+    return false;
+  }
+  static Point[] Girar(Point[] f, int n) { var r = new Point[f.Length]; for (int i = 0; i < f.Length; i++) r[i] = new Point(n - 1 - f[i].Y, f[i].X); return r; }
+  protected override void Tecla(Keys k, bool baja) {
+    if (k == Keys.Down || k == Keys.S) { rapido = baja; return; }
+    if (!baja || borrando.Count > 0) return;
+    switch (k) {
+      case Keys.Left: case Keys.A: if (!Choca(pieza, px - 1, py)) px--; break;
+      case Keys.Right: case Keys.D: if (!Choca(pieza, px + 1, py)) px++; break;
+      case Keys.Up: case Keys.W: case Keys.X:
+        if (tipo == 1) break;
+        var r = Girar(pieza, TAM[tipo]);
+        foreach (int o in new[] { 0, -1, 1, -2, 2 }) if (!Choca(r, px + o, py)) { pieza = r; px += o; break; }
+        break;
+      case Keys.Space: case Keys.Enter:
+        int n = 0; while (!Choca(pieza, px, py + 1)) { py++; n++; }
+        float x0, y0; Pozo(out x0, out y0);
+        foreach (var p in pieza) Estallido(x0 + (px + p.X) * CEL + CEL / 2f, y0 + (py + p.Y) * CEL + CEL, Claro(COLORES[tipo], 0.4f), 3);
+        Fijar(); break;
+    }
+  }
+  protected override void Actualizar(double dt) {
+    if (borrando.Count > 0) { borrandoT -= dt; if (borrandoT <= 0) Quitar(); return; }
+    double iv = rapido ? 35 : Math.Max(80, 650 - (Nivel - 1) * 60);
+    caida += dt;
+    while (caida >= iv && estado == 1 && borrando.Count == 0) {
+      caida -= iv;
+      if (!Choca(pieza, px, py + 1)) py++; else { Fijar(); break; }
+    }
+  }
+  void Fijar() {
+    caida = 0;
+    foreach (var p in pieza) if (py + p.Y < 0) { Perder(); return; }
+    foreach (var p in pieza) tablero[py + p.Y, px + p.X] = tipo + 1;
+    for (int y = 0; y < FILAS; y++) {
+      bool llena = true; for (int x = 0; x < COLS; x++) if (tablero[y, x] == 0) { llena = false; break; }
+      if (llena) borrando.Add(y);
+    }
+    if (borrando.Count > 0) {
+      borrandoT = 230; Sumar(new[] { 0, 1, 3, 5, 8 }[borrando.Count] * Nivel);
+      float x0, y0; Pozo(out x0, out y0);
+      foreach (int y in borrando) for (int x = 0; x < COLS; x += 2) Estallido(x0 + x * CEL + CEL, y0 + y * CEL + CEL / 2f, COLORES[tablero[y, x] - 1], 4);
+    } else Nueva();
+  }
+  void Quitar() {
+    var nuevo = new int[FILAS, COLS]; int d = FILAS - 1;
+    for (int y = FILAS - 1; y >= 0; y--) { if (borrando.Contains(y)) continue; for (int x = 0; x < COLS; x++) nuevo[d, x] = tablero[y, x]; d--; }
+    tablero = nuevo; Lineas += borrando.Count; Nivel = 1 + Lineas / 10; borrando.Clear(); Nueva();
+  }
+  void Pozo(out float x0, out float y0) { var c = Campo; x0 = (float)Math.Round(c.X + (c.Width - COLS * CEL) / 2); y0 = (float)Math.Round(c.Y + (c.Height - FILAS * CEL) / 2); }
+  static void Bloque(Graphics g, float x, float y, float s, Color c, int a) {
+    var r = new RectangleF(x + 1, y + 1, s - 2, s - 2);
+    using (var p = Redonda(r, 3))
+    using (var b = new LinearGradientBrush(new RectangleF(r.X, r.Y - 1, r.Width, r.Height + 2), Color.FromArgb(a, Claro(c, 0.35f)), Color.FromArgb(a, c), 90f)) g.FillPath(b, p);
+    using (var b = new SolidBrush(Color.FromArgb(a * 110 / 255, 255, 255, 255))) g.FillRectangle(b, x + 3, y + 2.5f, s - 6, 1.4f);
+  }
+  protected override void Dibujar(Graphics g, RectangleF c, double t) {
+    float x0, y0; Pozo(out x0, out y0);
+    var pozo = new RectangleF(x0 - 4, y0 - 4, COLS * CEL + 8, FILAS * CEL + 8);
+    using (var p = Redonda(pozo, 8)) {
+      using (var b = new SolidBrush(Color.FromArgb(150, 12, 9, 28))) g.FillPath(b, p);
+      using (var pn = new Pen(Color.FromArgb(90, 150, 110, 255), 1f)) g.DrawPath(pn, p);
+    }
+    using (var b = new SolidBrush(Color.FromArgb(12, 255, 255, 255)))
+      for (int x = 1; x < COLS; x++) for (int y = 1; y < FILAS; y++) g.FillRectangle(b, x0 + x * CEL - 1, y0 + y * CEL - 1, 2, 2);
+    for (int y = 0; y < FILAS; y++) for (int x = 0; x < COLS; x++) {
+      int v = tablero[y, x]; if (v == 0) continue;
+      var col = COLORES[v - 1];
+      if (borrando.Contains(y)) col = Claro(col, (float)(0.4 + 0.6 * Math.Max(0, borrandoT / 230.0)));
+      Bloque(g, x0 + x * CEL, y0 + y * CEL, CEL, col, 255);
+    }
+    if (borrando.Count == 0 && estado != 3) {
+      int gy = py; while (!Choca(pieza, px, gy + 1)) gy++;
+      using (var pn = new Pen(Color.FromArgb(110, COLORES[tipo]), 1f))
+        foreach (var p in pieza) if (gy + p.Y >= 0) using (var pp = Redonda(new RectangleF(x0 + (px + p.X) * CEL + 1.5f, y0 + (gy + p.Y) * CEL + 1.5f, CEL - 3, CEL - 3), 3)) g.DrawPath(pn, pp);
+      using (var b = new SolidBrush(Color.FromArgb(40, COLORES[tipo])))
+        foreach (var p in pieza) if (py + p.Y >= 0) g.FillEllipse(b, x0 + (px + p.X) * CEL - 5, y0 + (py + p.Y) * CEL - 5, CEL + 10, CEL + 10);
+      foreach (var p in pieza) if (py + p.Y >= 0) Bloque(g, x0 + (px + p.X) * CEL, y0 + (py + p.Y) * CEL, CEL, COLORES[tipo], 255);
+    }
+    // a los costados: líneas y nivel; la pieza que sigue
+    var ft = FuenteChica ?? Fuente;
+    float izq = c.X + 18, ancho = x0 - 4 - 18 - izq;
+    using (var tb = new SolidBrush(Color.FromArgb(176, 166, 214))) using (var vb = new SolidBrush(Color.FromArgb(241, 237, 255))) {
+      g.DrawString(TxtLineas, Fuente, tb, izq, c.Y + 30); g.DrawString(Lineas.ToString(), ft, vb, izq, c.Y + 48);
+      g.DrawString(TxtNivel, Fuente, tb, izq, c.Y + 84); g.DrawString(Nivel.ToString(), ft, vb, izq, c.Y + 102);
+      float dx = x0 + COLS * CEL + 4 + 18;
+      g.DrawString(TxtSiguiente, Fuente, tb, dx, c.Y + 30);
+      var caja = new RectangleF(dx, c.Y + 52, 64, 46);
+      using (var p = Redonda(caja, 8)) using (var b = new SolidBrush(Color.FromArgb(120, 12, 9, 28))) g.FillPath(b, p);
+      const int m = 11; int minx = 9, maxx = 0, miny = 9, maxy = 0;
+      foreach (var p in FORMAS[sig]) { minx = Math.Min(minx, p.X); maxx = Math.Max(maxx, p.X); miny = Math.Min(miny, p.Y); maxy = Math.Max(maxy, p.Y); }
+      float ox = caja.X + (caja.Width - (maxx - minx + 1) * m) / 2 - minx * m, oy = caja.Y + (caja.Height - (maxy - miny + 1) * m) / 2 - miny * m;
+      foreach (var p in FORMAS[sig]) Bloque(g, ox + p.X * m, oy + p.Y * m, m, COLORES[sig], 255);
+    }
+  }
+}
+
+// Laberinto: la luna del logo junta estrellitas; la persiguen dados de casino. La estrella grande dorada los asusta y
+// ahí se los puede atrapar. Flechas o WASD.
+public class Laberinto : Arcade {
+  static readonly string[] MAPA = {
+    "###############################",
+    "#o.....#...............#.....o#",
+    "#.###..#.######.######.#..###.#",
+    "#.#.........#.....#.........#.#",
+    "#.#.##.####.#.###.#.####.##.#.#",
+    "#......#...............#......#",
+    "####.#.#.###  # #  ###.#.#.####",
+    "   ..#.... #       # ....#..   ",
+    "####.#.###  #     #  ###.#.####",
+    "#......#....### ###....#......#",
+    "#.##.#.#.##.........##.#.#.##.#",
+    "#.#..#.......#.#.#.......#..#.#",
+    "#.#.####.###.#...#.###.####.#.#",
+    "#o...........................o#",
+    "###############################" };
+  const int CEL = 14, COLS = 31, FILAS = 15;
+  char[,] celdas = new char[FILAS, COLS]; int quedan;
+  class Ente { public Point p, a, dir; public double acum, espera; public bool asustado, comido; public int cara; public Color color; }
+  Ente luna = new Ente(); List<Ente> dados = new List<Ente>(); Point quiere;
+  static readonly Point CASA = new Point(15, 7), SALIDA = new Point(15, 13);
+  static readonly Color[] COLOR_DADOS = { Color.FromArgb(255, 110, 150), Color.FromArgb(110, 200, 255), Color.FromArgb(255, 160, 90), Color.FromArgb(120, 230, 160) };
+  static readonly double[] PERSIGUE = { 0.9, 0.7, 0.55, 0.4 };
+  double susto, muriendo; int combo, vidas; public int Nivel = 1;
+  int[,] aLuna, aCasa; Bitmap paredes;
+  public Laberinto() { Reiniciar(); }
+  protected override void Dispose(bool d) { if (d && paredes != null) paredes.Dispose(); base.Dispose(d); }
+  protected override void Reiniciar() { vidas = 3; Nivel = 1; Cargar(); Posiciones(); }
+  void Cargar() {
+    quedan = 0;
+    for (int y = 0; y < FILAS; y++) for (int x = 0; x < COLS; x++) { celdas[y, x] = MAPA[y][x]; if (MAPA[y][x] == '.' || MAPA[y][x] == 'o') quedan++; }
+    aCasa = Distancias(CASA);
+  }
+  void Posiciones() {
+    luna.p = luna.a = SALIDA; luna.dir = new Point(-1, 0); luna.acum = 0; quiere = Point.Empty; susto = 0; muriendo = 0;
+    dados.Clear();
+    int[] xs = { 13, 14, 16, 17 };
+    for (int i = 0; i < 4; i++) dados.Add(new Ente { p = new Point(xs[i], 7), a = new Point(xs[i], 7), dir = new Point(0, -1), espera = 600 + i * 2600, cara = i + 1, color = COLOR_DADOS[i] });
+    aLuna = Distancias(luna.p);
+  }
+  bool Libre(Point q) { if (q.Y < 0 || q.Y >= FILAS) return false; return celdas[q.Y, ((q.X % COLS) + COLS) % COLS] != '#'; }
+  static Point Mas(Point p, Point d) { return new Point(((p.X + d.X) % COLS + COLS) % COLS, p.Y + d.Y); }
+  int[,] Distancias(Point desde) {
+    var d = new int[FILAS, COLS];
+    for (int y = 0; y < FILAS; y++) for (int x = 0; x < COLS; x++) d[y, x] = int.MaxValue;
+    var q = new Queue<Point>(); d[desde.Y, desde.X] = 0; q.Enqueue(desde);
+    while (q.Count > 0) {
+      var p = q.Dequeue();
+      foreach (var dir in DIRS) { var n = Mas(p, dir); if (Libre(n) && d[n.Y, n.X] == int.MaxValue) { d[n.Y, n.X] = d[p.Y, p.X] + 1; q.Enqueue(n); } }
+    }
+    return d;
+  }
+  static readonly Point[] DIRS = { new Point(0, -1), new Point(-1, 0), new Point(0, 1), new Point(1, 0) };
+  double PasoLuna { get { return Math.Max(100, 150 * Math.Pow(0.97, Nivel - 1)); } }
+  double PasoDado(Ente e) { return e.comido ? 55 : e.asustado ? 290 : Math.Max(118, 185 * Math.Pow(0.95, Nivel - 1)); }
+  protected override void Tecla(Keys k, bool baja) {
+    if (!baja) return;
+    switch (k) {
+      case Keys.Up: case Keys.W: quiere = new Point(0, -1); break;
+      case Keys.Down: case Keys.S: quiere = new Point(0, 1); break;
+      case Keys.Left: case Keys.A: quiere = new Point(-1, 0); break;
+      case Keys.Right: case Keys.D: quiere = new Point(1, 0); break;
+    }
+  }
+  protected override void Actualizar(double dt) {
+    if (muriendo > 0) { muriendo -= dt; if (muriendo <= 0) { if (vidas <= 0) Perder(); else Posiciones(); } return; }
+    if (susto > 0) { susto -= dt; if (susto <= 0) foreach (var d in dados) d.asustado = false; }
+    luna.acum += dt;
+    while (luna.acum >= PasoLuna) { luna.acum -= PasoLuna; PasoDeLuna(); if (Choques() || muriendo > 0) return; }
+    foreach (var d in dados) {
+      if (d.espera > 0) { d.espera -= dt; continue; }
+      d.acum += dt; double ps = PasoDado(d);
+      while (d.acum >= ps) { d.acum -= ps; PasoDeDado(d); ps = PasoDado(d); if (Choques()) return; }
+    }
+  }
+  void PasoDeLuna() {
+    luna.a = luna.p;
+    if (quiere != Point.Empty && Libre(Mas(luna.p, quiere))) luna.dir = quiere;
+    if (Libre(Mas(luna.p, luna.dir))) luna.p = Mas(luna.p, luna.dir);
+    aLuna = Distancias(luna.p);
+    char c = celdas[luna.p.Y, luna.p.X];
+    float cx, cy; Centro(luna.p, out cx, out cy);
+    if (c == '.') { celdas[luna.p.Y, luna.p.X] = ' '; quedan--; Sumar(1); }
+    else if (c == 'o') {
+      celdas[luna.p.Y, luna.p.X] = ' '; quedan--; Sumar(5); Estallido(cx, cy, Color.FromArgb(255, 222, 140), 14);
+      susto = Math.Max(3000, 6500 - 500 * (Nivel - 1)); combo = 0;
+      foreach (var d in dados) if (!d.comido) { d.asustado = true; d.dir = new Point(-d.dir.X, -d.dir.Y); }
+    }
+    if (quedan == 0) { Nivel++; Sumar(10); Estallido(cx, cy, Color.FromArgb(200, 165, 255), 30); Cargar(); Posiciones(); }
+  }
+  void PasoDeDado(Ente d) {
+    d.a = d.p;
+    if (d.comido && d.p == CASA) { d.comido = false; d.asustado = false; }
+    var opciones = new List<Point>();
+    foreach (var dir in DIRS) if (Libre(Mas(d.p, dir)) && !(dir.X == -d.dir.X && dir.Y == -d.dir.Y)) opciones.Add(dir);
+    if (opciones.Count == 0 || d.comido) { opciones.Clear(); foreach (var dir in DIRS) if (Libre(Mas(d.p, dir))) opciones.Add(dir); }
+    Point elegida = opciones[azar.Next(opciones.Count)];
+    if (d.comido) elegida = Mejor(opciones, d.p, aCasa, false);
+    else if (d.asustado) { if (azar.NextDouble() < 0.75) elegida = Mejor(opciones, d.p, aLuna, true); }
+    else if (azar.NextDouble() < PERSIGUE[d.cara - 1]) elegida = Mejor(opciones, d.p, aLuna, false);
+    d.dir = elegida; d.p = Mas(d.p, elegida);
+  }
+  static Point Mejor(List<Point> ops, Point p, int[,] dist, bool lejos) {
+    Point m = ops[0]; int mv = lejos ? -1 : int.MaxValue;
+    foreach (var o in ops) { var n = Mas(p, o); int v = dist[n.Y, n.X]; if (lejos ? v > mv : v < mv) { mv = v; m = o; } }
+    return m;
+  }
+  bool Choques() {
+    foreach (var d in dados) {
+      if (d.comido || d.espera > 0) continue;
+      if (d.p == luna.p || (d.p == luna.a && d.a == luna.p)) {
+        float cx, cy; Centro(d.p, out cx, out cy);
+        if (d.asustado) { combo++; Sumar(5 * Math.Min(8, 1 << (combo - 1))); d.comido = true; d.asustado = false; Estallido(cx, cy, d.color, 16); }
+        else { vidas--; muriendo = 1100; Estallido(cx, cy, Color.FromArgb(255, 120, 140), 26); return true; }
+      }
+    }
+    return false;
+  }
+  void Origen(out float x0, out float y0) { var c = Campo; x0 = (float)Math.Round(c.X + (c.Width - COLS * CEL) / 2); y0 = (float)Math.Round(c.Y + (c.Height - FILAS * CEL) / 2); }
+  void Centro(Point p, out float x, out float y) { float x0, y0; Origen(out x0, out y0); x = x0 + p.X * CEL + CEL / 2f; y = y0 + p.Y * CEL + CEL / 2f; }
+  PointF Pos(Ente e, double paso) {
+    float x0, y0; Origen(out x0, out y0);
+    double fr = estado == 1 && muriendo <= 0 && e.espera <= 0 ? Math.Min(1, e.acum / paso) : 1;
+    double x = e.a.X + (e.p.X - e.a.X) * fr, y = e.a.Y + (e.p.Y - e.a.Y) * fr;
+    if (Math.Abs(e.p.X - e.a.X) > 1) x = e.p.X;
+    return new PointF((float)(x0 + x * CEL + CEL / 2.0), (float)(y0 + y * CEL + CEL / 2.0));
+  }
+  // Las paredes son tubos de neón: se dibujan una sola vez.
+  void ArmarParedes() {
+    paredes = new Bitmap(COLS * CEL + 20, FILAS * CEL + 20, PixelFormat.Format32bppPArgb);
+    using (var g = Graphics.FromImage(paredes)) {
+      g.SmoothingMode = SmoothingMode.AntiAlias;
+      var tramos = new List<PointF[]>();
+      for (int y = 0; y < FILAS; y++) for (int x = 0; x < COLS; x++) {
+        if (MAPA[y][x] != '#') continue;
+        var a = new PointF(10 + x * CEL + CEL / 2f, 10 + y * CEL + CEL / 2f);
+        bool solo = true;
+        if (x + 1 < COLS && MAPA[y][x + 1] == '#') { tramos.Add(new[] { a, new PointF(a.X + CEL, a.Y) }); solo = false; }
+        if (y + 1 < FILAS && MAPA[y + 1][x] == '#') { tramos.Add(new[] { a, new PointF(a.X, a.Y + CEL) }); solo = false; }
+        if (solo && !(x > 0 && MAPA[y][x - 1] == '#') && !(y > 0 && MAPA[y - 1][x] == '#')) tramos.Add(new[] { a, new PointF(a.X + 0.1f, a.Y) });
+      }
+      foreach (var w in new[] { new { a = 26, g = 9f }, new { a = 60, g = 5.5f }, new { a = 255, g = 2.4f } })
+        using (var pn = new Pen(w.a == 255 ? Color.FromArgb(186, 150, 255) : Color.FromArgb(w.a, 150, 92, 255), w.g)) {
+          pn.StartCap = LineCap.Round; pn.EndCap = LineCap.Round;
+          foreach (var s in tramos) g.DrawLine(pn, s[0], s[1]);
+        }
+    }
+  }
+  protected override void Dibujar(Graphics g, RectangleF c, double t) {
+    float x0, y0; Origen(out x0, out y0);
+    if (paredes == null) ArmarParedes();
+    g.DrawImage(paredes, x0 - 10, y0 - 10, paredes.Width, paredes.Height);
+    using (var b = new SolidBrush(Color.FromArgb(220, 255, 230, 170)))
+      for (int y = 0; y < FILAS; y++) for (int x = 0; x < COLS; x++) {
+        char ch = celdas[y, x]; float cx = x0 + x * CEL + CEL / 2f, cy = y0 + y * CEL + CEL / 2f;
+        if (ch == '.') g.FillEllipse(b, cx - 1.6f, cy - 1.6f, 3.2f, 3.2f);
+        else if (ch == 'o') {
+          float s = (float)(1 + 0.18 * Math.Sin(t / 150.0));
+          using (var gb = new SolidBrush(Color.FromArgb(50, 255, 214, 120))) g.FillEllipse(gb, cx - 8 * s, cy - 8 * s, 16 * s, 16 * s);
+          Destello(g, cx, cy, 6 * s, Color.FromArgb(255, 222, 140));
+        }
+      }
+    foreach (var d in dados) {
+      var p = Pos(d, PasoDado(d)); float r = 6;
+      if (d.espera > 0) p.Y += (float)(1.5 * Math.Sin(t / 180.0 + d.cara));
+      var rc = new RectangleF(p.X - r, p.Y - r, 2 * r, 2 * r);
+      if (d.comido) { using (var pn = new Pen(Color.FromArgb(120, d.color), 1f)) using (var pp = Redonda(rc, 3.5f)) g.DrawPath(pn, pp); continue; }
+      if (d.asustado) {
+        bool blanco = susto < 1500 && ((int)(t / 140)) % 2 == 0;
+        Dado(g, rc, blanco ? Color.FromArgb(225, 220, 255) : Color.FromArgb(70, 56, 150), blanco ? Color.FromArgb(70, 56, 150) : Color.FromArgb(210, 200, 255), d.cara);
+      } else {
+        using (var gb = new SolidBrush(Color.FromArgb(40, d.color))) g.FillEllipse(gb, p.X - 11, p.Y - 11, 22, 22);
+        Dado(g, rc, d.color, Color.White, d.cara);
+      }
+    }
+    if (muriendo <= 0 || ((int)(t / 120)) % 2 == 0) {
+      var lp = Pos(luna, PasoLuna);
+      Luna(g, lp.X, lp.Y, 6.2f, luna.dir.X, luna.dir.Y, Color.FromArgb(255, 226, 150), Color.FromArgb(36, 255, 214, 120));
+    }
+  }
+  protected override void DibujarHud(Graphics g) {
+    float cx = Width / 2f - (vidas - 1) * 9;
+    for (int i = 0; i < Math.Max(0, vidas); i++) Luna(g, cx + i * 18, 13, 5.5f, 1, 0, Color.FromArgb(255, 226, 150), Color.FromArgb(0, 0, 0, 0));
+  }
+}
+
+// Saltos: la luna corre por la avenida de Las Vegas. Espacio o ↑ salta pilas de fichas y dados; ↓ se agacha para que
+// pasen las estrellas fugaces.
+public class Saltos : Arcade {
+  const float PX = 64, R = 11;
+  float alto, vy; bool abajo; double dist, vel, prox, tiempo, giro;
+  class Obs { public float x, w, h, base_; public int tipo, n, cara; }
+  List<Obs> obs = new List<Obs>(); Bitmap ciudad; double fondoX;
+  public Saltos() { Reiniciar(); }
+  protected override void Dispose(bool d) { if (d && ciudad != null) ciudad.Dispose(); base.Dispose(d); }
+  float Suelo { get { return Campo.Bottom - 34; } }
+  protected override void Reiniciar() { alto = 0; vy = 0; abajo = false; dist = 0; vel = 0.26; prox = 260; tiempo = 0; obs.Clear(); }
+  bool EnPiso { get { return alto <= 0; } }
+  void Saltar() { if (EnPiso && !abajo) { vy = 0.66f; alto = 0.01f; } }
+  protected override void Tecla(Keys k, bool baja) {
+    switch (k) {
+      case Keys.Up: case Keys.W: case Keys.Space: if (baja) Saltar(); break;
+      case Keys.Down: case Keys.S: abajo = baja; break;
+    }
+  }
+  protected override void Clic() { Saltar(); }
+  RectangleF Cuerpo() {
+    bool agachada = abajo && EnPiso; float h = agachada ? 14 : 2 * R, w = agachada ? 2 * R + 4 : 2 * R;
+    return new RectangleF(PX - w / 2 + 3, Suelo - alto - h + 2, w - 6, h - 3);
+  }
+  RectangleF Caja(Obs o) { return new RectangleF(o.x, Suelo - o.base_ - o.h, o.w, o.h); }
+  protected override void Actualizar(double dt) {
+    tiempo += dt; vel = Math.Min(0.6, 0.26 + tiempo * 0.000005);
+    if (!EnPiso) { vy -= (float)((abajo ? 0.0072 : 0.0024) * dt); alto += (float)(vy * dt); if (alto <= 0) { alto = 0; vy = 0; } }
+    double dx = vel * dt; dist += dx; fondoX += dx * 0.25; giro += dx;
+    int pts = (int)(dist / 25); if (pts > Puntos) { if (pts / 100 > Puntos / 100) Estallido(PX, Suelo - alto - R, Color.FromArgb(255, 222, 140), 14); Sumar(pts - Puntos); }
+    foreach (var o in obs) o.x -= (float)(o.tipo == 2 ? dx * 1.3 : dx);
+    obs.RemoveAll(o => o.x + o.w < Campo.X - 10);
+    prox -= dx;
+    if (prox <= 0) { Nuevo(); prox = vel * (600 + azar.NextDouble() * 800); }
+    var cu = Cuerpo();
+    foreach (var o in obs) {
+      var r = Caja(o); r.Inflate(-2, -2);
+      if (r.IntersectsWith(cu)) { Estallido(PX, Suelo - alto - R, Color.FromArgb(255, 120, 140), 26); Perder(); return; }
+    }
+  }
+  void Nuevo() {
+    float x = Campo.Right + 10; int r = azar.Next(10);
+    if (dist > 1200 && r >= 8) { float b = azar.Next(2) == 0 ? 17 : 58; obs.Add(new Obs { tipo = 2, x = x, w = 26, h = 8, base_ = b }); return; }
+    if (r >= 5) { int n = dist > 2500 && azar.Next(3) == 0 ? 2 : 1; obs.Add(new Obs { tipo = 1, x = x, w = 22 * n + (n - 1) * 3, h = 22, n = n, cara = azar.Next(6) }); return; }
+    int pila = 1 + azar.Next(dist > 1500 ? 4 : 3); obs.Add(new Obs { tipo = 0, x = x, w = 24, h = 7 * pila + 3, n = pila, cara = azar.Next(4) });
+  }
+  void ArmarCiudad(float ancho) {
+    int w = (int)ancho + 2, h = 96; var az = new Random(7);
+    ciudad = new Bitmap(w, h, PixelFormat.Format32bppPArgb);
+    using (var g = Graphics.FromImage(ciudad)) {
+      g.SmoothingMode = SmoothingMode.AntiAlias;
+      Color[] neon = { Color.FromArgb(255, 110, 170), Color.FromArgb(110, 200, 255), Color.FromArgb(255, 214, 120), Color.FromArgb(168, 116, 255) };
+      float x = 0;
+      while (x < w) {
+        float bw = 22 + az.Next(34), bh = 26 + az.Next(64);
+        var r = new RectangleF(x, h - bh, bw, bh);
+        using (var b = new LinearGradientBrush(new RectangleF(r.X, r.Y - 1, r.Width, r.Height + 2), Color.FromArgb(52, 38, 98), Color.FromArgb(30, 22, 62), 90f)) g.FillRectangle(b, r);
+        for (float wy = r.Y + 6; wy < h - 6; wy += 8) for (float wx = r.X + 4; wx < r.Right - 5; wx += 7)
+          if (az.Next(5) < 2) using (var b = new SolidBrush(Color.FromArgb(70 + az.Next(90), 255, 214, 140))) g.FillRectangle(b, wx, wy, 3, 3);
+        if (az.Next(4) == 0) { var c = neon[az.Next(neon.Length)]; using (var pn = new Pen(Color.FromArgb(200, c), 1.6f)) g.DrawLine(pn, r.X + 3, r.Y + 3, r.Right - 3, r.Y + 3); }
+        x += bw + az.Next(3);
+      }
+    }
+  }
+  protected override void Dibujar(Graphics g, RectangleF c, double t) {
+    float suelo = Suelo;
+    if (ciudad == null) ArmarCiudad(c.Width);
+    int cw = ciudad.Width; float off = (float)(fondoX % cw);
+    g.DrawImage(ciudad, c.X - off, suelo - ciudad.Height, cw, ciudad.Height);
+    g.DrawImage(ciudad, c.X - off + cw, suelo - ciudad.Height, cw, ciudad.Height);
+    using (var b = new LinearGradientBrush(new RectangleF(c.X, suelo, c.Width, c.Bottom - suelo), Color.FromArgb(40, 28, 84), Color.FromArgb(16, 12, 34), 90f)) g.FillRectangle(b, c.X, suelo, c.Width, c.Bottom - suelo);
+    using (var pn = new Pen(Color.FromArgb(60, 168, 116, 255), 5f)) g.DrawLine(pn, c.X, suelo, c.Right, suelo);
+    using (var pn = new Pen(Color.FromArgb(200, 186, 150, 255), 1.4f)) g.DrawLine(pn, c.X, suelo, c.Right, suelo);
+    float d0 = (float)(giro % 40);
+    using (var b = new SolidBrush(Color.FromArgb(70, 200, 180, 255))) for (float x = c.X - d0; x < c.Right; x += 40) g.FillRectangle(b, x, suelo + 15, 18, 2);
+    foreach (var o in obs) {
+      var r = Caja(o);
+      if (o.tipo == 0) {
+        Color[] fichas = { Color.FromArgb(255, 110, 160), Color.FromArgb(168, 116, 255), Color.FromArgb(255, 214, 120), Color.FromArgb(110, 200, 255) };
+        for (int i = 0; i < o.n; i++) {
+          var col = fichas[(i + o.cara) % fichas.Length]; float y = r.Bottom - 10 - i * 7;
+          using (var b = new SolidBrush(col)) g.FillEllipse(b, r.X, y, r.Width, 10);
+          using (var b = new SolidBrush(Claro(col, 0.3f))) g.FillEllipse(b, r.X, y - 2, r.Width, 9);
+          using (var pn = new Pen(Color.FromArgb(200, 255, 255, 255), 1.2f) { DashPattern = new[] { 2f, 2.5f } }) g.DrawEllipse(pn, r.X + 2, y - 0.5f, r.Width - 4, 6);
+        }
+      } else if (o.tipo == 1) {
+        for (int i = 0; i < o.n; i++) Dado(g, new RectangleF(r.X + i * 25, r.Y, 22, 22), Color.FromArgb(236, 228, 255), Color.FromArgb(124, 72, 232), 1 + (o.cara + i * 3) % 6);
+      } else {
+        float cy = r.Y + r.Height / 2;
+        using (var b = new LinearGradientBrush(new RectangleF(r.X, cy - 3, 46, 6), Color.FromArgb(160, 255, 222, 140), Color.FromArgb(0, 255, 222, 140), 0f)) g.FillRectangle(b, r.X + 2, cy - 2, 44, 4);
+        using (var b = new SolidBrush(Color.FromArgb(60, 255, 214, 120))) g.FillEllipse(b, r.X - 6, cy - 9, 18, 18);
+        Destello(g, r.X + 3, cy, 7, Color.FromArgb(255, 226, 150));
+      }
+    }
+    bool agachada = abajo && EnPiso && estado == 1;
+    float my = suelo - alto - (agachada ? 7 : R), bote = EnPiso && estado == 1 ? (float)Math.Abs(Math.Sin(giro / 18.0)) * 1.5f : 0;
+    using (var b = new SolidBrush(Color.FromArgb(EnPiso ? 60 : 30, 0, 0, 0))) g.FillEllipse(b, PX - 10, suelo - 2, 20, 4);
+    var sv = g.Save();
+    g.TranslateTransform(PX, my - bote);
+    if (agachada) g.ScaleTransform(1.25f, 0.62f);
+    g.RotateTransform(EnPiso ? 0 : (float)(-vy * 30));
+    Luna(g, 0, 0, R, 1, 0, Color.FromArgb(255, 226, 150), Color.FromArgb(34, 255, 214, 120));
+    g.Restore(sv);
+  }
+}
 }
 '@
 . (Join-Path $PSScriptRoot 'emulador.ps1')   # $Base, carpetas, placa, instalación y opciones del emulador
@@ -350,8 +954,8 @@ $Instalador = Join-Path $App 'instalar.ps1'
 # juego: carpeta del juego · debug: consola con el registro · pantallaCompleta: sin bordes al abrir.
 # emu: el emulador elegido (vodka, larpcity, minixs o larpamd).
 # idioma: en (por defecto) o es; lo lee emulador.ps1 ($Idioma) al cargar.
-$cfg = @{ juego = ''; debug = $false; pantallaCompleta = $true; emu = 'larpcity'; idioma = $Idioma; copias = $true; onlineSiempre = $false; precargar = @(); recordViborita = 0 }
-if (Test-Path $CfgFile) { try { $j = Get-Content $CfgFile -Raw | ConvertFrom-Json; foreach ($k in 'juego', 'debug', 'pantallaCompleta', 'emu', 'idioma', 'copias', 'onlineSiempre', 'precargar', 'recordViborita') { if ($null -ne $j.$k) { $cfg[$k] = $j.$k } } } catch {} }
+$cfg = @{ juego = ''; debug = $false; pantallaCompleta = $true; emu = 'larpcity'; idioma = $Idioma; copias = $true; onlineSiempre = $false; precargar = @(); recordViborita = 0; recordBloques = 0; recordLaberinto = 0; recordSaltos = 0 }
+if (Test-Path $CfgFile) { try { $j = Get-Content $CfgFile -Raw | ConvertFrom-Json; foreach ($k in 'juego', 'debug', 'pantallaCompleta', 'emu', 'idioma', 'copias', 'onlineSiempre', 'precargar', 'recordViborita', 'recordBloques', 'recordLaberinto', 'recordSaltos') { if ($null -ne $j.$k) { $cfg[$k] = $j.$k } } } catch {} }
 if (-not $Emuladores.Contains([string]$cfg.emu)) { $cfg.emu = 'larpcity' }
 # versiones.<id>: la versión elegida a mano en ⋯ → Versión (como el launcher clásico). Si no está, siempre la última.
 $cfg.versiones = @{}
@@ -1615,6 +2219,7 @@ Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu pro
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.4.14'; fecha = '14/12/2026'; cambios = @((T 'Mientras se precargan los shaders ahora elegís a qué jugar: viborita, bloques, laberinto o saltos.'), (T 'Laberinto: sos la luna y te persiguen dados de casino. Saltos: la luna corre por Las Vegas esquivando fichas, dados y estrellas fugaces. Cada juego guarda su récord.')) }
   @{ v = 'v1.4.13'; fecha = '13/12/2026'; cambios = @((T 'Instalar ya no falla cuando GitHub limita las consultas de tu conexión: VODKA y MiniXS se bajan por su enlace directo y se verifican igual.'), (T 'Si instalar falla, ahora dice por qué (por ejemplo, el antivirus borró el exe o el emulador está abierto) en vez de un mensaje genérico.')) }
   @{ v = 'v1.4.12'; fecha = '12/12/2026'; cambios = @((T 'Al abrir, la ventana aparece entera con un fundido suave (antes se dibujaba por partes y se trababa).'), (T 'Cambiar de pestaña ya no se traba: la memoria de shaders se lee en segundo plano y las pestañas se preparan antes de que entres.'), (T 'VODKA → Precargar shaders: mientras se preparan, podés jugar a la viborita (flechas o WASD). El récord queda guardado.')) }
   @{ v = 'v1.4.11'; fecha = '12/12/2026'; cambios = @((T 'Todo se mueve fluido: cambiar de pestaña, pasar el mouse por las tarjetas y bajar en Mods ya no se traba ni aparece por partes.'), (T 'Las estrellas, las chispas y el destello de Jugar ahora corren aparte y no frenan el resto del launcher.')) }
@@ -2181,7 +2786,7 @@ function Ventana-Shaders($em, $proc, $log) {
   $d = New-Object System.Windows.Forms.Form
   $d.Text = ((T "Precargar shaders · {0}") -f $($em.nombre))
   $d.StartPosition = 'CenterParent'; $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false; $d.ShowInTaskbar = $false
-  $d.AutoScaleMode = 'None'; $d.BackColor = $Fondo; $d.ForeColor = $Texto; $d.Font = F 9.5; $d.ClientSize = Tam 480 472
+  $d.AutoScaleMode = 'None'; $d.BackColor = $Fondo; $d.ForeColor = $Texto; $d.Font = F 9.5; $d.ClientSize = Tam 480 514
   try { $d.Icon = $f.Icon } catch {}
   $d.Add_HandleCreated({ $v = 1; [Win.Api]::DwmSetWindowAttribute($this.Handle, 20, [ref]$v, 4) | Out-Null })
   $t = New-Object System.Windows.Forms.Label; $t.Text = (T 'Preparando shaders y pipelines…'); $t.Location = Punto 22 18; $t.Size = Tam 436 26; $t.Font = F 12 'titulo'; $t.BackColor = $Fondo; $t.ForeColor = $Texto; $d.Controls.Add($t)
@@ -2192,7 +2797,7 @@ function Ventana-Shaders($em, $proc, $log) {
     if ($st.total -gt 0 -and $st.hecho -gt 0) { $w = [Math]::Max(12, $s.Width * [Math]::Min(1, $st.hecho / $st.total)); $g.FillPath((Pinc $Violeta), (RutaRedonda (Rect 0 0 $w $s.Height) 6)) } })
   $d.Controls.Add($barra)
   $e = New-Object System.Windows.Forms.Label; $e.Text = (T 'Arrancando…'); $e.Location = Punto 22 78; $e.Size = Tam 436 40; $e.Font = F 9; $e.BackColor = $Fondo; $e.ForeColor = $Suave; $d.Controls.Add($e)
-  $b = New-Object System.Windows.Forms.Button; $b.Text = (T 'Cancelar'); $b.Location = Punto 338 422; $b.Size = Tam 120 34; $b.FlatStyle = 'Flat'; $b.FlatAppearance.BorderColor = $Borde; $b.BackColor = $Tarjeta; $b.ForeColor = $Texto; $b.Font = F 9.5 'fuerte'; $b.Cursor = 'Hand'; $d.Controls.Add($b)
+  $b = New-Object System.Windows.Forms.Button; $b.Text = (T 'Cancelar'); $b.Location = Punto 338 466; $b.Size = Tam 120 34; $b.FlatStyle = 'Flat'; $b.FlatAppearance.BorderColor = $Borde; $b.BackColor = $Tarjeta; $b.ForeColor = $Texto; $b.Font = F 9.5 'fuerte'; $b.Cursor = 'Hand'; $d.Controls.Add($b)
   $script:shd = @{ d = $d; proc = $proc; log = $log; pos = 0L; resto = ''; hecho = 0; total = 0; resumen = ''; fin = $false; cancelado = $false; titulo = $t; estado = $e; barra = $barra; boton = $b; inicio = Get-Date }
   $b.Add_Click({ if ($script:shd.fin) { $script:shd.d.Close() } else { $script:shd.cancelado = $true; try { Stop-Process -Id $script:shd.proc.Id -Force -ErrorAction Stop } catch {} } })
   $tm = New-Object System.Windows.Forms.Timer; $tm.Interval = 500
@@ -2225,17 +2830,29 @@ function Ventana-Shaders($em, $proc, $log) {
     else { $x.titulo.Text = (T 'La precarga se cortó'); $x.estado.Text = (T 'Volvé a correrla: lo armado queda guardado y sigue desde ahí. Si se corta siempre, mirá el registro (menú ⋯ → Ver registros).'); $x.estado.ForeColor = $Naranja }
   })
   $d.Add_FormClosing({ param($s, $ev) if (-not $script:shd.fin) { $r = [System.Windows.Forms.MessageBox]::Show((T "¿Corto la precarga? Lo que ya está armado queda guardado."), 'Las Vegas', 'YesNo'); if ($r -eq 'Yes') { try { Stop-Process -Id $script:shd.proc.Id -Force } catch {} } else { $ev.Cancel = $true } } })
-  # La viborita, para jugar mientras se preparan (flechas o WASD; Espacio pausa). El récord queda guardado.
-  $juego = New-Object Lv.Viborita; $juego.Location = Punto 22 126; $juego.BackColor = $Fondo
-  $juego.Fuente = F 9 'fuerte'; $juego.FuenteChica = F 9.5 'fuerte'; $juego.Record = [int]$cfg.recordViborita
-  $juego.TxtPuntos = (T 'Puntos'); $juego.TxtRecord = (T 'Récord'); $juego.TxtEmpezar = (T 'Mientras tanto, la viborita: tocá una flecha para jugar')
-  $juego.TxtPausa = (T 'Pausa · Espacio para seguir'); $juego.TxtPerdiste = (T '¡Perdiste! · Espacio para jugar de nuevo'); $juego.TxtNuevo = (T '¡Nuevo récord!')
-  $d.Controls.Add($juego)
-  $d.Add_Shown({ $tm.Start(); $juego.Focus() })
+  # Juegos para mientras se preparan: se elige arriba (viborita, bloques, laberinto, saltos). Cada uno guarda su récord.
+  $sel = New-Object Lv.Selector; $sel.Location = Punto 22 124; $sel.Size = Tam 436 36; $sel.BackColor = $Fondo; $sel.Fuente = F 9 'fuerte'
+  $sel.Items = [string[]]@((T 'Viborita'), (T 'Bloques'), (T 'Laberinto'), (T 'Saltos'))
+  $d.Controls.Add($sel)
+  $juegos = @((New-Object Lv.Viborita), (New-Object Lv.Bloques), (New-Object Lv.Laberinto), (New-Object Lv.Saltos))
+  $claves = 'recordViborita', 'recordBloques', 'recordLaberinto', 'recordSaltos'
+  $inicios = @((T 'Tocá una flecha para jugar'), (T '← → mover · ↑ girar · ↓ bajar · Espacio soltar'), (T 'Flechas: juntá las estrellas y escapá de los dados'), (T 'Espacio o ↑ para saltar · ↓ para agacharte'))
+  for ($i = 0; $i -lt $juegos.Count; $i++) {
+    $j = $juegos[$i]; $j.Location = Punto 22 168; $j.BackColor = $Fondo; $j.Visible = ($i -eq 0)
+    $j.Fuente = F 9 'fuerte'; $j.FuenteChica = F 9.5 'fuerte'; $j.Record = [int]$cfg[$claves[$i]]
+    $j.TxtPuntos = (T 'Puntos'); $j.TxtRecord = (T 'Récord'); $j.TxtEmpezar = $inicios[$i]
+    $j.TxtPausa = (T 'Pausa · Espacio para seguir'); $j.TxtPerdiste = (T '¡Perdiste! · Espacio para jugar de nuevo'); $j.TxtNuevo = (T '¡Nuevo récord!')
+    $d.Controls.Add($j)
+  }
+  $juegos[1].TxtLineas = (T 'Líneas'); $juegos[1].TxtNivel = (T 'Nivel'); $juegos[1].TxtSiguiente = (T 'Siguiente')
+  $sel.Add_Cambio({ $n = $sel.Indice; $juegos[$n].Visible = $true; for ($i = 0; $i -lt $juegos.Count; $i++) { if ($i -ne $n) { $juegos[$i].Visible = $false } }; [void]$juegos[$n].Focus() })
+  $d.Add_Shown({ $tm.Start(); [void]$juegos[0].Focus() })
   [void]$d.ShowDialog($f)
   $tm.Stop(); $tm.Dispose()
-  if ($juego.Record -gt [int]$cfg.recordViborita) { $cfg.recordViborita = $juego.Record; Guardar-Config }
-  $juego.Dispose()
+  $guardar = $false
+  for ($i = 0; $i -lt $juegos.Count; $i++) { if ($juegos[$i].Record -gt [int]$cfg[$claves[$i]]) { $cfg[$claves[$i]] = $juegos[$i].Record; $guardar = $true } }
+  if ($guardar) { Guardar-Config }
+  foreach ($j in $juegos) { $j.Dispose() }
 }
 # Jugar: instala, pide la carpeta del juego o abre el emulador, según haga falta.
 function Accion-Principal {
