@@ -665,5 +665,9 @@
   "Nivel": "Level",
   "Siguiente": "Next",
   "Mientras se precargan los shaders ahora elegís a qué jugar: viborita, bloques, laberinto o saltos.": "While shaders preload you can now pick what to play: snake, blocks, maze or jump.",
-  "Laberinto: sos la luna y te persiguen dados de casino. Saltos: la luna corre por Las Vegas esquivando fichas, dados y estrellas fugaces. Cada juego guarda su récord.": "Maze: you are the moon and casino dice chase you. Jump: the moon runs through Las Vegas dodging chips, dice and shooting stars. Each game keeps its own best score."
+  "Laberinto: sos la luna y te persiguen dados de casino. Saltos: la luna corre por Las Vegas esquivando fichas, dados y estrellas fugaces. Cada juego guarda su récord.": "Maze: you are the moon and casino dice chase you. Jump: the moon runs through Las Vegas dodging chips, dice and shooting stars. Each game keeps its own best score.",
+  "Música": "Music",
+  "Silenciar": "Mute",
+  "Música de fondo que suena en loop. Se pausa sola mientras jugás o con la ventana minimizada.": "Background music that loops. It pauses by itself while you play or when the window is minimized.",
+  "Nuevo botón del parlante (arriba, al lado de minimizar) para bajar el volumen o silenciarla. Arranca al 20 % y recuerda lo que elijas.": "New speaker button (top, next to minimize) to lower the volume or mute it. It starts at 20 % and remembers your choice."
 }

@@ -1007,6 +1007,124 @@ public class Saltos : Arcade {
     g.Restore(sv);
   }
 }
+// ---------- Música de fondo: tema 8 bits en loop, con fundido al prender, apagar o cambiar el volumen ----------
+public static class Musica {
+  [DllImport("winmm.dll")] static extern int waveOutSetVolume(IntPtr h, uint v);
+  static System.Media.SoundPlayer jugador; static Timer t; static float actual, meta; static bool sonando, activa;
+  public static int Volumen = 20; public static bool Muda;
+  public static bool Lista { get { return jugador != null; } }
+  public static void Cargar(string ruta) {
+    try { jugador = new System.Media.SoundPlayer(ruta); jugador.Load(); } catch { jugador = null; }
+    t = new Timer(); t.Interval = 30; t.Tick += delegate { Paso(); };
+  }
+  // activa = la ventana está a la vista y no hay un juego abierto.
+  public static void Activa(bool si) { activa = si; Aplicar(); }
+  public static void Aplicar() {
+    if (jugador == null) return;
+    meta = activa && !Muda ? Math.Max(0, Math.Min(100, Volumen)) / 100f : 0;
+    if (meta > 0 && !sonando) { actual = 0; Poner(0); try { jugador.PlayLooping(); sonando = true; } catch { } }
+    t.Start();
+  }
+  public static void Parar() { if (jugador != null) { try { jugador.Stop(); } catch { } sonando = false; } }
+  static void Paso() {
+    float d = meta - actual;
+    actual = Math.Abs(d) <= 0.035f ? meta : actual + Math.Sign(d) * 0.035f;
+    Poner(actual);
+    if (actual == meta) { t.Stop(); if (meta == 0 && sonando) Parar(); }
+  }
+  static void Poner(float v) { uint x = (uint)(Math.Max(0, Math.Min(1, v)) * 0xFFFF); waveOutSetVolume(IntPtr.Zero, x | (x << 16)); }
+}
+
+// Botón del parlante (barra de arriba): ondas según el volumen, una cruz si está silenciada.
+public class Parlante : Control {
+  public bool Hover, Abierto;
+  public Parlante() {
+    SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
+    SetStyle(ControlStyles.Selectable, false); Size = new Size(34, 34); Cursor = Cursors.Hand;
+  }
+  protected override void OnMouseEnter(EventArgs e) { Hover = true; Invalidate(); base.OnMouseEnter(e); }
+  protected override void OnMouseLeave(EventArgs e) { Hover = false; Invalidate(); base.OnMouseLeave(e); }
+  protected override void OnPaint(PaintEventArgs e) {
+    var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.Clear(BackColor);
+    using (var p = Motor.Redonda(new RectangleF(1, 1, 31, 31), 10)) {
+      if (Hover || Abierto) using (var b = new SolidBrush(Color.FromArgb(33, 27, 62))) g.FillPath(b, p);
+      else { using (var b = new SolidBrush(Color.FromArgb(22, 17, 44))) g.FillPath(b, p); using (var pn = new Pen(Color.FromArgb(46, 38, 84), 1)) g.DrawPath(pn, p); }
+    }
+    bool muda = Musica.Muda || Musica.Volumen == 0;
+    Color c = Hover || Abierto ? Color.White : Color.FromArgb(186, 176, 222);
+    using (var b = new SolidBrush(c)) g.FillPolygon(b, new[] { new PointF(9, 14.5f), new PointF(12.5f, 14.5f), new PointF(17, 10.5f), new PointF(17, 23.5f), new PointF(12.5f, 19.5f), new PointF(9, 19.5f) });
+    using (var pn = new Pen(c, 1.6f)) {
+      pn.StartCap = LineCap.Round; pn.EndCap = LineCap.Round;
+      if (muda) { g.DrawLine(pn, 20.5f, 14, 25.5f, 20); g.DrawLine(pn, 25.5f, 14, 20.5f, 20); }
+      else {
+        g.DrawArc(pn, 15.5f, 13, 7, 8, -55, 110);
+        if (Musica.Volumen > 40) g.DrawArc(pn, 15, 10, 12, 14, -55, 110);
+      }
+    }
+  }
+}
+
+// Panel desplegable del volumen: barra para arrastrar y botón de silenciar.
+public class PanelVolumen : Control {
+  public event EventHandler Cambio, Soltado;
+  public string Titulo = "Música", TxtSilenciar = "Silenciar", TxtActivar = "Activar";
+  public Font Fuente = new Font("Segoe UI", 9f, FontStyle.Bold), FuenteChica = new Font("Segoe UI", 8.5f);
+  bool arrastra, sobreBoton;
+  public PanelVolumen() {
+    SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
+    SetStyle(ControlStyles.Selectable, false); Size = new Size(232, 96);
+  }
+  protected override void OnSizeChanged(EventArgs e) {
+    using (var p = Motor.Redonda(new RectangleF(0, 0, Width, Height), 12)) Region = new Region(p);
+    base.OnSizeChanged(e);
+  }
+  RectangleF Barra { get { return new RectangleF(16, 46, Width - 32, 8); } }
+  RectangleF Boton { get { return new RectangleF(Width - 100, 64, 86, 24); } }
+  void Mover(int x) {
+    var b = Barra; int v = (int)Math.Round(Math.Max(0, Math.Min(1, (x - b.X) / b.Width)) * 100);
+    if (v != Musica.Volumen || Musica.Muda) { Musica.Volumen = v; Musica.Muda = false; Musica.Aplicar(); Invalidate(); if (Cambio != null) Cambio(this, EventArgs.Empty); }
+  }
+  protected override void OnMouseDown(MouseEventArgs e) {
+    if (Boton.Contains(e.Location)) { Musica.Muda = !Musica.Muda; if (!Musica.Muda && Musica.Volumen == 0) Musica.Volumen = 20; Musica.Aplicar(); Invalidate(); if (Cambio != null) Cambio(this, EventArgs.Empty); if (Soltado != null) Soltado(this, EventArgs.Empty); }
+    else if (e.Y >= 34 && e.Y <= 62) { arrastra = true; Capture = true; Mover(e.X); }
+    base.OnMouseDown(e);
+  }
+  protected override void OnMouseMove(MouseEventArgs e) {
+    if (arrastra) Mover(e.X);
+    bool s = Boton.Contains(e.Location); if (s != sobreBoton) { sobreBoton = s; Invalidate(); }
+    Cursor = s || (e.Y >= 34 && e.Y <= 62) ? Cursors.Hand : Cursors.Default;
+    base.OnMouseMove(e);
+  }
+  protected override void OnMouseUp(MouseEventArgs e) { if (arrastra) { arrastra = false; Capture = false; if (Soltado != null) Soltado(this, EventArgs.Empty); } base.OnMouseUp(e); }
+  protected override void OnMouseLeave(EventArgs e) { sobreBoton = false; Invalidate(); base.OnMouseLeave(e); }
+  protected override void OnPaint(PaintEventArgs e) {
+    var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+    var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+    using (var p = Motor.Redonda(r, 12)) {
+      using (var b = new LinearGradientBrush(new RectangleF(r.X, r.Y - 1, r.Width, r.Height + 2), Color.FromArgb(30, 24, 60), Color.FromArgb(20, 16, 42), 90f)) g.FillPath(b, p);
+      using (var pn = new Pen(Color.FromArgb(70, 58, 128), 1f)) g.DrawPath(pn, p);
+    }
+    bool muda = Musica.Muda; int v = muda ? 0 : Musica.Volumen;
+    using (var b = new SolidBrush(Color.FromArgb(241, 237, 255))) g.DrawString("♪  " + Titulo, Fuente, b, 13, 12);
+    var sf = new StringFormat { Alignment = StringAlignment.Far };
+    using (var b = new SolidBrush(muda ? Color.FromArgb(152, 142, 196) : Color.FromArgb(201, 160, 255))) g.DrawString(muda ? "—" : v + " %", Fuente, b, new RectangleF(0, 12, Width - 15, 20), sf);
+    var br = Barra;
+    using (var p = Motor.Redonda(br, 4)) using (var b = new SolidBrush(Color.FromArgb(58, 50, 92))) g.FillPath(b, p);
+    float w = br.Width * v / 100f;
+    if (w > 1) using (var p = Motor.Redonda(new RectangleF(br.X, br.Y, Math.Max(8, w), br.Height), 4))
+      using (var b = new LinearGradientBrush(new RectangleF(br.X - 1, br.Y, br.Width + 2, br.Height), Color.FromArgb(124, 72, 232), Color.FromArgb(196, 160, 255), 0f)) g.FillPath(b, p);
+    float kx = br.X + w;
+    using (var b = new SolidBrush(Color.FromArgb(60, 168, 116, 255))) g.FillEllipse(b, kx - 11, br.Y + 4 - 11, 22, 22);
+    g.FillEllipse(Brushes.White, kx - 7, br.Y + 4 - 7, 14, 14);
+    var bt = Boton;
+    using (var p = Motor.Redonda(bt, 12)) {
+      using (var b = new SolidBrush(muda ? Color.FromArgb(150, 92, 255) : sobreBoton ? Color.FromArgb(44, 36, 82) : Color.FromArgb(33, 27, 62))) g.FillPath(b, p);
+      using (var pn = new Pen(muda ? Color.FromArgb(200, 175, 255) : Color.FromArgb(70, 58, 128), 1f)) g.DrawPath(pn, p);
+    }
+    var sc = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+    using (var b = new SolidBrush(Color.FromArgb(241, 237, 255))) g.DrawString(muda ? TxtActivar : TxtSilenciar, FuenteChica, b, bt, sc);
+  }
+}
 }
 '@
 . (Join-Path $PSScriptRoot 'emulador.ps1')   # $Base, carpetas, placa, instalación y opciones del emulador
@@ -1024,8 +1142,8 @@ $Instalador = Join-Path $App 'instalar.ps1'
 # juego: carpeta del juego · debug: consola con el registro · pantallaCompleta: sin bordes al abrir.
 # emu: el emulador elegido (vodka, larpcity, minixs o larpamd).
 # idioma: en (por defecto) o es; lo lee emulador.ps1 ($Idioma) al cargar.
-$cfg = @{ juego = ''; debug = $false; pantallaCompleta = $true; emu = 'larpcity'; idioma = $Idioma; copias = $true; onlineSiempre = $false; precargar = @(); recordViborita = 0; recordBloques = 0; recordLaberinto = 0; recordSaltos = 0 }
-if (Test-Path $CfgFile) { try { $j = Get-Content $CfgFile -Raw | ConvertFrom-Json; foreach ($k in 'juego', 'debug', 'pantallaCompleta', 'emu', 'idioma', 'copias', 'onlineSiempre', 'precargar', 'recordViborita', 'recordBloques', 'recordLaberinto', 'recordSaltos') { if ($null -ne $j.$k) { $cfg[$k] = $j.$k } } } catch {} }
+$cfg = @{ juego = ''; debug = $false; pantallaCompleta = $true; emu = 'larpcity'; idioma = $Idioma; copias = $true; onlineSiempre = $false; precargar = @(); recordViborita = 0; recordBloques = 0; recordLaberinto = 0; recordSaltos = 0; volumenMusica = 20; musicaMuda = $false }
+if (Test-Path $CfgFile) { try { $j = Get-Content $CfgFile -Raw | ConvertFrom-Json; foreach ($k in 'juego', 'debug', 'pantallaCompleta', 'emu', 'idioma', 'copias', 'onlineSiempre', 'precargar', 'recordViborita', 'recordBloques', 'recordLaberinto', 'recordSaltos', 'volumenMusica', 'musicaMuda') { if ($null -ne $j.$k) { $cfg[$k] = $j.$k } } } catch {} }
 if (-not $Emuladores.Contains([string]$cfg.emu)) { $cfg.emu = 'larpcity' }
 # versiones.<id>: la versión elegida a mano en ⋯ → Versión (como el launcher clásico). Si no está, siempre la última.
 $cfg.versiones = @{}
@@ -1748,6 +1866,37 @@ function Boton-Ventana($tipo, $x, $accion) {
 }
 Boton-Ventana 'minimizar' ($AnchoV - 86) { $f.WindowState = 'Minimized' }
 Boton-Ventana 'cerrar' ($AnchoV - 46) { $f.Close() }
+# Música de fondo (en loop, al 20 % de entrada). Parlante arriba: volumen y silenciar. Se pausa sola
+# con la ventana minimizada o mientras hay un juego abierto (en la precarga de shaders sigue sonando).
+[Lv.Musica]::Volumen = [int]$cfg.volumenMusica; [Lv.Musica]::Muda = [bool]$cfg.musicaMuda
+[Lv.Musica]::Cargar((Join-Path $App 'musica.wav'))
+$btnMusica = New-Object Lv.Parlante; $btnMusica.Location = Punto ($AnchoV - 126) 10; $btnMusica.BackColor = $Fondo
+$f.Controls.Add($btnMusica)
+$panMusica = New-Object Lv.PanelVolumen; $panMusica.Location = Punto ($AnchoV - 126 + 34 - 232) 50; $panMusica.Visible = $false
+$panMusica.Titulo = (T 'Música'); $panMusica.TxtSilenciar = (T 'Silenciar'); $panMusica.TxtActivar = (T 'Activar')
+$panMusica.Fuente = F 9 'fuerte'; $panMusica.FuenteChica = F 8.5 'fuerte'
+$f.Controls.Add($panMusica); $panMusica.BringToFront()
+$panMusica.Add_Cambio({ $btnMusica.Invalidate() })
+$panMusica.Add_Soltado({ $cfg.volumenMusica = [Lv.Musica]::Volumen; $cfg.musicaMuda = [Lv.Musica]::Muda; Guardar-Config })
+$script:musicaFuera = 0
+$btnMusica.Add_Click({
+  $panMusica.Visible = -not $panMusica.Visible
+  if ($panMusica.Visible) { $panMusica.BringToFront(); $script:musicaFuera = 0 }
+  $btnMusica.Abierto = $panMusica.Visible; $btnMusica.Invalidate()
+})
+$ProcesosJuego = @($Emuladores.Values | ForEach-Object { $_.proceso } | Where-Object { $_ } | Select-Object -Unique)
+$tickMusica = {
+  $precarga = $script:shd -and -not $script:shd.fin
+  $juego = (-not $precarga) -and @(Get-Process -Name $ProcesosJuego -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }).Count -gt 0
+  [Lv.Musica]::Activa(($f.WindowState -ne 'Minimized') -and -not $juego)
+  # el panel del volumen se cierra solo si el mouse se va un rato
+  if ($panMusica.Visible) {
+    $m = $f.PointToClient([System.Windows.Forms.Cursor]::Position)
+    if ($panMusica.Bounds.Contains($m) -or $btnMusica.Bounds.Contains($m)) { $script:musicaFuera = 0 }
+    elseif (++$script:musicaFuera -ge 2) { $panMusica.Visible = $false; $btnMusica.Abierto = $false; $btnMusica.Invalidate() }
+  }
+}
+$timerMusica = New-Object System.Windows.Forms.Timer; $timerMusica.Interval = 1500; $timerMusica.Add_Tick($tickMusica)
 
 # ---------- barra lateral ----------
 $nav = New-Object System.Collections.ArrayList
@@ -2289,6 +2438,7 @@ Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu pro
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.4.15'; fecha = '14/12/2026'; cambios = @((T 'Música de fondo que suena en loop. Se pausa sola mientras jugás o con la ventana minimizada.'), (T 'Nuevo botón del parlante (arriba, al lado de minimizar) para bajar el volumen o silenciarla. Arranca al 20 % y recuerda lo que elijas.')) }
   @{ v = 'v1.4.14'; fecha = '14/12/2026'; cambios = @((T 'Mientras se precargan los shaders ahora elegís a qué jugar: viborita, bloques, laberinto o saltos.'), (T 'Laberinto: sos la luna y te persiguen dados de casino. Saltos: la luna corre por Las Vegas esquivando fichas, dados y estrellas fugaces. Cada juego guarda su récord.')) }
   @{ v = 'v1.4.13'; fecha = '13/12/2026'; cambios = @((T 'Instalar ya no falla cuando GitHub limita las consultas de tu conexión: VODKA y MiniXS se bajan por su enlace directo y se verifican igual.'), (T 'Si instalar falla, ahora dice por qué (por ejemplo, el antivirus borró el exe o el emulador está abierto) en vez de un mensaje genérico.')) }
   @{ v = 'v1.4.12'; fecha = '12/12/2026'; cambios = @((T 'Al abrir, la ventana aparece entera con un fundido suave (antes se dibujaba por partes y se trababa).'), (T 'Cambiar de pestaña ya no se traba: la memoria de shaders se lee en segundo plano y las pestañas se preparan antes de que entres.'), (T 'VODKA → Precargar shaders: mientras se preparan, podés jugar a la viborita (flechas o WASD). El récord queda guardado.')) }
@@ -3645,7 +3795,7 @@ $timerAbrir.Add_Tick({
     $f.Opacity = 1.0; $f.Top = $x.top; $x.listo = $true; $x.fin = $ms; return
   }
   # de a una tarea por vez, separadas, para que ninguna se junte con otra
-  $tareas = @({ $timerEstado.Start(); $timerSil.Start() }, { Precalentar }, { if ($Marca -eq 'nvidia') { Leer-Heap-Fondo } }, { Buscar-En-Segundo-Plano }, { Acceso-Directo })
+  $tareas = @({ $timerEstado.Start(); $timerSil.Start(); & $tickMusica; $timerMusica.Start() }, { Precalentar }, { if ($Marca -eq 'nvidia') { Leer-Heap-Fondo } }, { Buscar-En-Segundo-Plano }, { Acceso-Directo })
   if (-not $x.n) { $x.n = 0 }
   if ($ms - $x.fin -lt 400 + 250 * $x.n) { return }
   & $tareas[$x.n]; $x.n++
