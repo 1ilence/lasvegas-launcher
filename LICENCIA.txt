@@ -1,6 +1,10 @@
 LAS VEGAS · LICENCIA DE USO
 Copyright (c) 2026 1lence (GitHub: 1ilence). Todos los derechos reservados.
 
+Este copyright incluye la música de fondo de Las Vegas (app/musica.wav), que es obra original de 1lence,
+y también los gráficos y los minijuegos del programa. No se pueden extraer, copiar, publicar ni usar
+fuera de Las Vegas sin permiso escrito de 1lence.
+
 1. Podés descargar Las Vegas y usarlo gratis, tal como se publica, en tu propia PC.
 
 2. Sin permiso escrito de 1lence NO está permitido:
