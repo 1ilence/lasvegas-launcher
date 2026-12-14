@@ -1034,32 +1034,80 @@ public class Saltos : Arcade {
     g.Restore(sv);
   }
 }
-// ---------- Música de fondo: tema 8 bits en loop, con fundido al prender, apagar o cambiar el volumen ----------
+// ---------- Música de fondo: tema en loop, con fundido al prender, apagar o cambiar el volumen ----------
+// Se reproduce con waveOut y el volumen del launcher se aplica a las muestras (no toca el volumen de la app en el
+// mezclador de Windows, que el usuario puede subir o bajar aparte).
 public static class Musica {
+  [StructLayout(LayoutKind.Sequential)] struct Formato { public ushort tag, canales; public uint hz, bytesSeg; public ushort bloque, bits, extra; }
+  [StructLayout(LayoutKind.Sequential)] struct Cabecera { public IntPtr datos; public uint largo, grabados; public IntPtr usuario; public uint banderas, vueltas; public IntPtr sig, reservado; }
+  [DllImport("winmm.dll")] static extern int waveOutOpen(out IntPtr h, int disp, ref Formato f, IntPtr cb, IntPtr inst, int banderas);
+  [DllImport("winmm.dll")] static extern int waveOutPrepareHeader(IntPtr h, IntPtr cab, int tam);
+  [DllImport("winmm.dll")] static extern int waveOutWrite(IntPtr h, IntPtr cab, int tam);
+  [DllImport("winmm.dll")] static extern int waveOutPause(IntPtr h);
+  [DllImport("winmm.dll")] static extern int waveOutRestart(IntPtr h);
   [DllImport("winmm.dll")] static extern int waveOutSetVolume(IntPtr h, uint v);
-  static System.Media.SoundPlayer jugador; static Timer t; static float actual, meta; static bool sonando, activa;
+  const int BUFS = 4, CUADROS = 4096;
+  static short[] pcm; static int canales, hz, pos; static IntPtr salida; static IntPtr[] cabs = new IntPtr[BUFS], datos = new IntPtr[BUFS];
+  static System.Threading.AutoResetEvent aviso = new System.Threading.AutoResetEvent(false);
+  static volatile float meta; static float ganancia; static volatile bool activa; static bool pausada;
   public static int Volumen = 3; public static bool Muda;
-  public static bool Lista { get { return jugador != null; } }
+  public static bool Lista { get { return salida != IntPtr.Zero; } }
   public static void Cargar(string ruta) {
-    try { jugador = new System.Media.SoundPlayer(ruta); jugador.Load(); } catch { jugador = null; }
-    t = new Timer(); t.Interval = 30; t.Tick += delegate { Paso(); };
+    try {
+      var b = System.IO.File.ReadAllBytes(ruta); int i = 12; Formato f = new Formato(); int ini = -1, largo = 0;
+      while (i + 8 <= b.Length) {
+        string id = System.Text.Encoding.ASCII.GetString(b, i, 4); int n = BitConverter.ToInt32(b, i + 4);
+        if (id == "fmt ") { f.tag = BitConverter.ToUInt16(b, i + 8); f.canales = BitConverter.ToUInt16(b, i + 10); f.hz = BitConverter.ToUInt32(b, i + 12); f.bits = BitConverter.ToUInt16(b, i + 22); }
+        else if (id == "data") { ini = i + 8; largo = Math.Min(n, b.Length - ini); }
+        i += 8 + n + (n & 1);
+      }
+      if (f.tag != 1 || f.bits != 16 || ini < 0) return;
+      canales = f.canales; hz = (int)f.hz;
+      pcm = new short[largo / 2]; Buffer.BlockCopy(b, ini, pcm, 0, pcm.Length * 2);
+      f.bloque = (ushort)(canales * 2); f.bytesSeg = (uint)(hz * f.bloque); f.extra = 0;
+      if (waveOutOpen(out salida, -1, ref f, aviso.SafeWaitHandle.DangerousGetHandle(), IntPtr.Zero, 0x50000) != 0) { salida = IntPtr.Zero; return; }
+      int tc = Marshal.SizeOf(typeof(Cabecera));
+      for (int k = 0; k < BUFS; k++) {
+        datos[k] = Marshal.AllocHGlobal(CUADROS * f.bloque); cabs[k] = Marshal.AllocHGlobal(tc);
+        Marshal.StructureToPtr(new Cabecera { datos = datos[k], largo = (uint)(CUADROS * f.bloque), banderas = 0 }, cabs[k], false);
+        waveOutPrepareHeader(salida, cabs[k], tc);
+        Marshal.WriteInt32(cabs[k], (int)Marshal.OffsetOf(typeof(Cabecera), "banderas"), Marshal.ReadInt32(cabs[k], (int)Marshal.OffsetOf(typeof(Cabecera), "banderas")) | 1);
+      }
+      waveOutPause(salida); pausada = true;
+      var hilo = new System.Threading.Thread(Bucle); hilo.IsBackground = true; hilo.Start();
+    } catch { salida = IntPtr.Zero; }
   }
+  // El volumen de la app en el mezclador de Windows quedó en lo que había puesto la versión anterior: se devuelve al 100 % (una vez).
+  public static void SesionAlMaximo() { try { waveOutSetVolume(IntPtr.Zero, 0xFFFFFFFF); } catch { } }
   // activa = la ventana está a la vista y no hay un juego abierto.
   public static void Activa(bool si) { activa = si; Aplicar(); }
-  public static void Aplicar() {
-    if (jugador == null) return;
-    meta = activa && !Muda ? Math.Max(0, Math.Min(100, Volumen)) / 100f : 0;
-    if (meta > 0 && !sonando) { actual = 0; Poner(0); try { jugador.PlayLooping(); sonando = true; } catch { } }
-    t.Start();
+  public static void Aplicar() { meta = activa && !Muda ? Math.Max(0, Math.Min(100, Volumen)) / 100f : 0; aviso.Set(); }
+  public static void Parar() { activa = false; Aplicar(); }
+  static void Bucle() {
+    int ob = (int)Marshal.OffsetOf(typeof(Cabecera), "banderas"), tc = Marshal.SizeOf(typeof(Cabecera));
+    float paso = 1f / (0.6f * hz);   // fundido: de 0 a 100 % en 0,6 s
+    var buf = new short[CUADROS * canales];
+    while (true) {
+      try {
+        float m = meta;
+        if (m > 0 && pausada) { waveOutRestart(salida); pausada = false; }
+        for (int k = 0; k < BUFS; k++) {
+          if ((Marshal.ReadInt32(cabs[k], ob) & 1) == 0) continue;   // WHDR_DONE: ya sonó, se vuelve a llenar
+          for (int c = 0; c < CUADROS; c++) {
+            m = meta;
+            if (ganancia < m) ganancia = Math.Min(m, ganancia + paso); else if (ganancia > m) ganancia = Math.Max(m, ganancia - paso);
+            for (int ch = 0; ch < canales; ch++) buf[c * canales + ch] = (short)(pcm[pos + ch] * ganancia);
+            pos += canales; if (pos >= pcm.Length) pos = 0;
+          }
+          Marshal.Copy(buf, 0, datos[k], buf.Length);
+          Marshal.WriteInt32(cabs[k], ob, Marshal.ReadInt32(cabs[k], ob) & ~1);
+          waveOutWrite(salida, cabs[k], tc);
+        }
+        if (meta == 0 && ganancia == 0 && !pausada) { waveOutPause(salida); pausada = true; }
+      } catch { }
+      aviso.WaitOne(100);
+    }
   }
-  public static void Parar() { if (jugador != null) { try { jugador.Stop(); } catch { } sonando = false; } }
-  static void Paso() {
-    float d = meta - actual;
-    actual = Math.Abs(d) <= 0.035f ? meta : actual + Math.Sign(d) * 0.035f;
-    Poner(actual);
-    if (actual == meta) { t.Stop(); if (meta == 0 && sonando) Parar(); }
-  }
-  static void Poner(float v) { uint x = (uint)(Math.Max(0, Math.Min(1, v)) * 0xFFFF); waveOutSetVolume(IntPtr.Zero, x | (x << 16)); }
 }
 
 // Botón del parlante (barra de arriba): ondas según el volumen, una cruz si está silenciada.
@@ -1169,8 +1217,8 @@ $Instalador = Join-Path $App 'instalar.ps1'
 # juego: carpeta del juego · debug: consola con el registro · pantallaCompleta: sin bordes al abrir.
 # emu: el emulador elegido (vodka, larpcity, minixs o larpamd).
 # idioma: en (por defecto) o es; lo lee emulador.ps1 ($Idioma) al cargar.
-$cfg = @{ juego = ''; debug = $false; pantallaCompleta = $true; emu = 'larpcity'; idioma = $Idioma; copias = $true; onlineSiempre = $false; precargar = @(); recordViborita = 0; recordBloques = 0; recordLaberinto = 0; recordSaltos = 0; volumenMusica = 3; musicaMuda = $false }
-if (Test-Path $CfgFile) { try { $j = Get-Content $CfgFile -Raw | ConvertFrom-Json; foreach ($k in 'juego', 'debug', 'pantallaCompleta', 'emu', 'idioma', 'copias', 'onlineSiempre', 'precargar', 'recordViborita', 'recordBloques', 'recordLaberinto', 'recordSaltos', 'volumenMusica', 'musicaMuda') { if ($null -ne $j.$k) { $cfg[$k] = $j.$k } } } catch {} }
+$cfg = @{ juego = ''; debug = $false; pantallaCompleta = $true; emu = 'larpcity'; idioma = $Idioma; copias = $true; onlineSiempre = $false; precargar = @(); recordViborita = 0; recordBloques = 0; recordLaberinto = 0; recordSaltos = 0; volumenMusica = 3; musicaMuda = $false; mezcladorLibre = $false }
+if (Test-Path $CfgFile) { try { $j = Get-Content $CfgFile -Raw | ConvertFrom-Json; foreach ($k in 'juego', 'debug', 'pantallaCompleta', 'emu', 'idioma', 'copias', 'onlineSiempre', 'precargar', 'recordViborita', 'recordBloques', 'recordLaberinto', 'recordSaltos', 'volumenMusica', 'musicaMuda', 'mezcladorLibre') { if ($null -ne $j.$k) { $cfg[$k] = $j.$k } } } catch {} }
 if (-not $Emuladores.Contains([string]$cfg.emu)) { $cfg.emu = 'larpcity' }
 # versiones.<id>: la versión elegida a mano en ⋯ → Versión (como el launcher clásico). Si no está, siempre la última.
 $cfg.versiones = @{}
@@ -1901,6 +1949,9 @@ Boton-Ventana 'cerrar' ($AnchoV - 46) { $f.Close() }
 # con la ventana minimizada o mientras hay un juego abierto (en la precarga de shaders sigue sonando).
 [Lv.Musica]::Volumen = [int]$cfg.volumenMusica; [Lv.Musica]::Muda = [bool]$cfg.musicaMuda
 [Lv.Musica]::Cargar((Join-Path $App 'musica.wav'))
+# Hasta la 1.4.15 el volumen se ponía en el mezclador de Windows y quedaba guardado ahí (3 %): se devuelve al 100 % una
+# sola vez; desde ahora el mezclador queda libre para el usuario.
+if (-not $cfg.mezcladorLibre) { [Lv.Musica]::SesionAlMaximo(); $cfg.mezcladorLibre = $true; Guardar-Config }
 $btnMusica = New-Object Lv.Parlante; $btnMusica.Location = Punto ($AnchoV - 126) 10; $btnMusica.BackColor = $Fondo
 $f.Controls.Add($btnMusica)
 $panMusica = New-Object Lv.PanelVolumen; $panMusica.Location = Punto ($AnchoV - 126 + 34 - 232) 50; $panMusica.Visible = $false
