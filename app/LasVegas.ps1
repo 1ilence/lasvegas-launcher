@@ -336,41 +336,111 @@ public class Viborita : Control {
 // ---------- Juegos de la precarga: selector + base común (campo de vidrio, estrellas, puntos, carteles, chispas) ----------
 // Selector de juego: pastillas con el estilo del launcher. No toma el foco (las flechas siguen yendo al juego).
 public class Selector : Control {
-  public string[] Items = new string[0]; int indice, sobre = -1;
+  public string[] Items = new string[0]; int indice, sobre = -1; float pos, brillo;
   public event EventHandler Cambio;
   public Font Fuente = new Font("Segoe UI", 9f, FontStyle.Bold);
-  public int Indice { get { return indice; } set { indice = value; Invalidate(); } }
+  Timer anim = new Timer(); float[] luz = new float[8];
+  public int Indice { get { return indice; } set { indice = value; pos = value; Invalidate(); } }
   public Selector() {
     SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
-    SetStyle(ControlStyles.Selectable, false); TabStop = false; Cursor = Cursors.Hand; Size = new Size(436, 36);
+    SetStyle(ControlStyles.Selectable, false); TabStop = false; Cursor = Cursors.Hand; Size = new Size(436, 42);
+    anim.Interval = 15; anim.Tick += delegate { Animar(); };
   }
-  RectangleF Caja(int i) { float w = (Width - 8) / (float)Math.Max(1, Items.Length); return new RectangleF(4 + i * w, 4, w, Height - 8); }
+  protected override void Dispose(bool d) { if (d) anim.Dispose(); base.Dispose(d); }
+  // La pastilla se desliza hacia la pestaña elegida y el resaltado del mouse entra y sale suave.
+  void Animar() {
+    bool sigue = false;
+    float d = indice - pos; if (Math.Abs(d) > 0.004f) { pos += d * 0.22f; sigue = true; } else pos = indice;
+    for (int i = 0; i < Items.Length && i < luz.Length; i++) {
+      float meta = i == sobre && i != indice ? 1 : 0, v = luz[i] + (meta - luz[i]) * 0.25f;
+      if (Math.Abs(meta - v) < 0.01f) v = meta; else sigue = true;
+      luz[i] = v;
+    }
+    if (brillo > 0) { brillo = Math.Max(0, brillo - 0.05f); sigue = true; }
+    Invalidate(); if (!sigue) anim.Stop();
+  }
+  float Ancho { get { return (Width - 8) / (float)Math.Max(1, Items.Length); } }
+  RectangleF Caja(float i) { return new RectangleF(4 + i * Ancho, 4, Ancho, Height - 8); }
   int Toca(Point p) { for (int i = 0; i < Items.Length; i++) if (Caja(i).Contains(p)) return i; return -1; }
-  protected override void OnMouseMove(MouseEventArgs e) { int s = Toca(e.Location); if (s != sobre) { sobre = s; Invalidate(); } base.OnMouseMove(e); }
-  protected override void OnMouseLeave(EventArgs e) { sobre = -1; Invalidate(); base.OnMouseLeave(e); }
+  protected override void OnMouseMove(MouseEventArgs e) { int s = Toca(e.Location); if (s != sobre) { sobre = s; anim.Start(); } base.OnMouseMove(e); }
+  protected override void OnMouseLeave(EventArgs e) { sobre = -1; anim.Start(); base.OnMouseLeave(e); }
   protected override void OnMouseDown(MouseEventArgs e) {
     int s = Toca(e.Location);
-    if (s >= 0 && s != indice) { indice = s; Invalidate(); if (Cambio != null) Cambio(this, EventArgs.Empty); }
+    if (s >= 0 && s != indice) { indice = s; brillo = 1; anim.Start(); if (Cambio != null) Cambio(this, EventArgs.Empty); }
     base.OnMouseDown(e);
+  }
+  static GraphicsPath Ruta(RectangleF r, float rad) { return Motor.Redonda(r, Math.Min(rad, Math.Min(r.Width, r.Height) / 2 - 0.01f)); }
+  // Iconos dibujados de cada juego (k = 0 apagado … 1 encendido).
+  static Color Mezcla(Color a, Color b, float k) { return Color.FromArgb((int)(a.A + (b.A - a.A) * k), (int)(a.R + (b.R - a.R) * k), (int)(a.G + (b.G - a.G) * k), (int)(a.B + (b.B - a.B) * k)); }
+  static void Icono(Graphics g, int i, float cx, float cy, float k) {
+    Color apagado = Color.FromArgb(150, 150, 140, 200);
+    switch (i) {
+      case 0: { // viborita: una onda con cabeza
+        var pts = new PointF[] { new PointF(cx - 8, cy + 3), new PointF(cx - 4, cy - 3), new PointF(cx, cy + 3), new PointF(cx + 4, cy - 2) };
+        using (var pn = new Pen(Mezcla(apagado, Color.FromArgb(206, 172, 255), k), 3.2f)) { pn.StartCap = LineCap.Round; pn.EndCap = LineCap.Round; pn.LineJoin = LineJoin.Round; g.DrawCurve(pn, pts, 0.6f); }
+        using (var b = new SolidBrush(Mezcla(apagado, Color.FromArgb(232, 214, 255), k))) g.FillEllipse(b, cx + 2.5f, cy - 5.5f, 6.5f, 6.5f);
+        using (var b = new SolidBrush(Mezcla(Color.FromArgb(0, 255, 222, 140), Color.FromArgb(255, 255, 222, 140), k))) g.FillEllipse(b, cx + 6.5f, cy + 1.5f, 3f, 3f);
+        break; }
+      case 1: { // bloques: una pieza en L de colores
+        Color[] cs = { Color.FromArgb(110, 200, 255), Color.FromArgb(255, 214, 120), Color.FromArgb(255, 110, 160), Color.FromArgb(120, 230, 170) };
+        float s = 5.6f; var ps = new[] { new PointF(-1, -1), new PointF(-1, 0), new PointF(0, 0), new PointF(1, 0) };
+        for (int n = 0; n < 4; n++) {
+          var r = new RectangleF(cx - s * 1.5f + (ps[n].X + 1) * s, cy - s + (ps[n].Y + 1) * s - s / 2 + 1, s - 1, s - 1);
+          using (var p = Ruta(r, 1.4f)) using (var b = new SolidBrush(Mezcla(apagado, cs[n], k))) g.FillPath(b, p);
+        }
+        break; }
+      case 2: { // laberinto: un dado
+        var r = new RectangleF(cx - 6.5f, cy - 6.5f, 13, 13);
+        using (var p = Ruta(r, 3.4f)) using (var b = new SolidBrush(Mezcla(apagado, Color.FromArgb(255, 110, 150), k))) g.FillPath(b, p);
+        using (var b = new SolidBrush(Mezcla(Color.FromArgb(200, 30, 24, 60), Color.White, k)))
+          foreach (var q in new[] { new PointF(-3, -3), new PointF(0, 0), new PointF(3, 3) }) g.FillEllipse(b, cx + q.X - 1.3f, cy + q.Y - 1.3f, 2.6f, 2.6f);
+        break; }
+      default: { // saltos: la luna saltando un arco
+        using (var pn = new Pen(Mezcla(Color.FromArgb(0, 200, 180, 255), Color.FromArgb(130, 200, 180, 255), k), 1.2f) { DashPattern = new[] { 1.5f, 2f } })
+          g.DrawArc(pn, cx - 9, cy - 5, 18, 14, 200, 140);
+        using (var pn = new Pen(Mezcla(apagado, Color.FromArgb(186, 150, 255), k), 1.6f)) g.DrawLine(pn, cx - 9, cy + 7, cx + 9, cy + 7);
+        using (var p1 = new GraphicsPath()) using (var p2 = new GraphicsPath()) {
+          float r = 5f, x = cx, y = cy - 2;
+          p1.AddEllipse(x - r, y - r, 2 * r, 2 * r); p2.AddEllipse(x - r + 3.2f, y - r - 1, 2 * r * 0.86f, 2 * r * 0.86f);
+          using (var rg = new Region(p1)) { rg.Exclude(p2); using (var b = new SolidBrush(Mezcla(apagado, Color.FromArgb(255, 226, 150), k))) g.FillRegion(b, rg); }
+        }
+        break; }
+    }
   }
   protected override void OnPaint(PaintEventArgs e) {
     var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
     g.Clear(BackColor);
     var fondo = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
-    using (var p = Motor.Redonda(fondo, 12)) {
-      using (var b = new SolidBrush(Color.FromArgb(21, 17, 42))) g.FillPath(b, p);
-      using (var pn = new Pen(Color.FromArgb(46, 38, 84), 1f)) g.DrawPath(pn, p);
+    using (var p = Ruta(fondo, 14)) {
+      using (var b = new LinearGradientBrush(new RectangleF(fondo.X, fondo.Y - 1, fondo.Width, fondo.Height + 2), Color.FromArgb(26, 21, 52), Color.FromArgb(17, 13, 36), 90f)) g.FillPath(b, p);
+      using (var pn = new Pen(Color.FromArgb(52, 43, 96), 1f)) g.DrawPath(pn, p);
     }
-    var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
+    // separadores finos entre pestañas que no tocan la pastilla
+    using (var pn = new Pen(Color.FromArgb(40, 200, 180, 255), 1f))
+      for (int i = 1; i < Items.Length; i++) if (Math.Abs(i - 0.5f - pos) > 0.9f) { float x = 4 + i * Ancho; g.DrawLine(pn, x, 13, x, Height - 13); }
+    // hover suave
+    for (int i = 0; i < Items.Length && i < luz.Length; i++) if (luz[i] > 0) {
+      var r = Caja(i); r.Inflate(-3, -1);
+      using (var p = Ruta(r, 10)) using (var b = new SolidBrush(Color.FromArgb((int)(24 * luz[i]), 255, 255, 255))) g.FillPath(b, p);
+    }
+    // la pastilla elegida (se desliza)
+    var sel = Caja(pos); sel.Inflate(-3, -1);
+    using (var p = Ruta(new RectangleF(sel.X - 3, sel.Y - 2, sel.Width + 6, sel.Height + 4), 13))
+    using (var b = new SolidBrush(Color.FromArgb((int)(34 + 40 * brillo), 168, 116, 255))) g.FillPath(b, p);
+    using (var p = Ruta(sel, 10)) {
+      using (var b = new LinearGradientBrush(new RectangleF(sel.X, sel.Y - 1, sel.Width, sel.Height + 2), Color.FromArgb(176, 126, 255), Color.FromArgb(118, 66, 226), 90f)) g.FillPath(b, p);
+      using (var pn = new Pen(Color.FromArgb(170, 225, 205, 255), 1f)) g.DrawPath(pn, p);
+    }
+    using (var b = new LinearGradientBrush(new RectangleF(sel.X, sel.Y + 1, sel.Width, sel.Height / 2), Color.FromArgb(60, 255, 255, 255), Color.FromArgb(0, 255, 255, 255), 90f))
+    using (var p = Ruta(new RectangleF(sel.X + 1.5f, sel.Y + 1.5f, sel.Width - 3, sel.Height / 2 - 1), 8)) g.FillPath(b, p);
+    // icono + nombre, centrados juntos
     for (int i = 0; i < Items.Length; i++) {
-      var r = Caja(i); r.Inflate(-2, 0);
-      if (i == indice) {
-        using (var p = Motor.Redonda(r, 9)) {
-          using (var b = new LinearGradientBrush(new RectangleF(r.X, r.Y - 1, r.Width, r.Height + 2), Color.FromArgb(168, 116, 255), Color.FromArgb(124, 72, 232), 90f)) g.FillPath(b, p);
-          using (var pn = new Pen(Color.FromArgb(200, 210, 180, 255), 1f)) g.DrawPath(pn, p);
-        }
-      } else if (i == sobre) using (var p = Motor.Redonda(r, 9)) using (var b = new SolidBrush(Color.FromArgb(22, 255, 255, 255))) g.FillPath(b, p);
-      using (var b = new SolidBrush(i == indice ? Color.White : i == sobre ? Color.FromArgb(241, 237, 255) : Color.FromArgb(176, 166, 214))) g.DrawString(Items[i], Fuente, b, r, sf);
+      var r = Caja(i); float on = Math.Max(0, 1 - Math.Abs(pos - i)), k = Math.Max(on, 0.35f * (i < luz.Length ? luz[i] : 0));
+      var tam = g.MeasureString(Items[i], Fuente); float total = 20 + 6 + tam.Width, x0 = r.X + (r.Width - total) / 2, cy = r.Y + r.Height / 2;
+      if (total > r.Width - 8) x0 = r.X + 6;
+      Icono(g, i, x0 + 10, cy, k);
+      Color tx = Mezcla(Color.FromArgb(170, 160, 210), Color.White, Math.Max(on, 0.6f * (i < luz.Length ? luz[i] : 0)));
+      using (var b = new SolidBrush(tx)) g.DrawString(Items[i], Fuente, b, x0 + 26, cy - tam.Height / 2 + 0.5f);
     }
   }
 }
@@ -2786,7 +2856,7 @@ function Ventana-Shaders($em, $proc, $log) {
   $d = New-Object System.Windows.Forms.Form
   $d.Text = ((T "Precargar shaders · {0}") -f $($em.nombre))
   $d.StartPosition = 'CenterParent'; $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false; $d.ShowInTaskbar = $false
-  $d.AutoScaleMode = 'None'; $d.BackColor = $Fondo; $d.ForeColor = $Texto; $d.Font = F 9.5; $d.ClientSize = Tam 480 514
+  $d.AutoScaleMode = 'None'; $d.BackColor = $Fondo; $d.ForeColor = $Texto; $d.Font = F 9.5; $d.ClientSize = Tam 480 520
   try { $d.Icon = $f.Icon } catch {}
   $d.Add_HandleCreated({ $v = 1; [Win.Api]::DwmSetWindowAttribute($this.Handle, 20, [ref]$v, 4) | Out-Null })
   $t = New-Object System.Windows.Forms.Label; $t.Text = (T 'Preparando shaders y pipelines…'); $t.Location = Punto 22 18; $t.Size = Tam 436 26; $t.Font = F 12 'titulo'; $t.BackColor = $Fondo; $t.ForeColor = $Texto; $d.Controls.Add($t)
@@ -2797,7 +2867,7 @@ function Ventana-Shaders($em, $proc, $log) {
     if ($st.total -gt 0 -and $st.hecho -gt 0) { $w = [Math]::Max(12, $s.Width * [Math]::Min(1, $st.hecho / $st.total)); $g.FillPath((Pinc $Violeta), (RutaRedonda (Rect 0 0 $w $s.Height) 6)) } })
   $d.Controls.Add($barra)
   $e = New-Object System.Windows.Forms.Label; $e.Text = (T 'Arrancando…'); $e.Location = Punto 22 78; $e.Size = Tam 436 40; $e.Font = F 9; $e.BackColor = $Fondo; $e.ForeColor = $Suave; $d.Controls.Add($e)
-  $b = New-Object System.Windows.Forms.Button; $b.Text = (T 'Cancelar'); $b.Location = Punto 338 466; $b.Size = Tam 120 34; $b.FlatStyle = 'Flat'; $b.FlatAppearance.BorderColor = $Borde; $b.BackColor = $Tarjeta; $b.ForeColor = $Texto; $b.Font = F 9.5 'fuerte'; $b.Cursor = 'Hand'; $d.Controls.Add($b)
+  $b = New-Object System.Windows.Forms.Button; $b.Text = (T 'Cancelar'); $b.Location = Punto 338 472; $b.Size = Tam 120 34; $b.FlatStyle = 'Flat'; $b.FlatAppearance.BorderColor = $Borde; $b.BackColor = $Tarjeta; $b.ForeColor = $Texto; $b.Font = F 9.5 'fuerte'; $b.Cursor = 'Hand'; $d.Controls.Add($b)
   $script:shd = @{ d = $d; proc = $proc; log = $log; pos = 0L; resto = ''; hecho = 0; total = 0; resumen = ''; fin = $false; cancelado = $false; titulo = $t; estado = $e; barra = $barra; boton = $b; inicio = Get-Date }
   $b.Add_Click({ if ($script:shd.fin) { $script:shd.d.Close() } else { $script:shd.cancelado = $true; try { Stop-Process -Id $script:shd.proc.Id -Force -ErrorAction Stop } catch {} } })
   $tm = New-Object System.Windows.Forms.Timer; $tm.Interval = 500
@@ -2831,14 +2901,14 @@ function Ventana-Shaders($em, $proc, $log) {
   })
   $d.Add_FormClosing({ param($s, $ev) if (-not $script:shd.fin) { $r = [System.Windows.Forms.MessageBox]::Show((T "¿Corto la precarga? Lo que ya está armado queda guardado."), 'Las Vegas', 'YesNo'); if ($r -eq 'Yes') { try { Stop-Process -Id $script:shd.proc.Id -Force } catch {} } else { $ev.Cancel = $true } } })
   # Juegos para mientras se preparan: se elige arriba (viborita, bloques, laberinto, saltos). Cada uno guarda su récord.
-  $sel = New-Object Lv.Selector; $sel.Location = Punto 22 124; $sel.Size = Tam 436 36; $sel.BackColor = $Fondo; $sel.Fuente = F 9 'fuerte'
+  $sel = New-Object Lv.Selector; $sel.Location = Punto 22 122; $sel.Size = Tam 436 42; $sel.BackColor = $Fondo; $sel.Fuente = F 9 'fuerte'
   $sel.Items = [string[]]@((T 'Viborita'), (T 'Bloques'), (T 'Laberinto'), (T 'Saltos'))
   $d.Controls.Add($sel)
   $juegos = @((New-Object Lv.Viborita), (New-Object Lv.Bloques), (New-Object Lv.Laberinto), (New-Object Lv.Saltos))
   $claves = 'recordViborita', 'recordBloques', 'recordLaberinto', 'recordSaltos'
   $inicios = @((T 'Tocá una flecha para jugar'), (T '← → mover · ↑ girar · ↓ bajar · Espacio soltar'), (T 'Flechas: juntá las estrellas y escapá de los dados'), (T 'Espacio o ↑ para saltar · ↓ para agacharte'))
   for ($i = 0; $i -lt $juegos.Count; $i++) {
-    $j = $juegos[$i]; $j.Location = Punto 22 168; $j.BackColor = $Fondo; $j.Visible = ($i -eq 0)
+    $j = $juegos[$i]; $j.Location = Punto 22 174; $j.BackColor = $Fondo; $j.Visible = ($i -eq 0)
     $j.Fuente = F 9 'fuerte'; $j.FuenteChica = F 9.5 'fuerte'; $j.Record = [int]$cfg[$claves[$i]]
     $j.TxtPuntos = (T 'Puntos'); $j.TxtRecord = (T 'Récord'); $j.TxtEmpezar = $inicios[$i]
     $j.TxtPausa = (T 'Pausa · Espacio para seguir'); $j.TxtPerdiste = (T '¡Perdiste! · Espacio para jugar de nuevo'); $j.TxtNuevo = (T '¡Nuevo récord!')
