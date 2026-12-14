@@ -669,5 +669,5 @@
   "Música": "Music",
   "Silenciar": "Mute",
   "Música de fondo que suena en loop. Se pausa sola mientras jugás o con la ventana minimizada.": "Background music that loops. It pauses by itself while you play or when the window is minimized.",
-  "Nuevo botón del parlante (arriba, al lado de minimizar) para bajar el volumen o silenciarla. Arranca al 20 % y recuerda lo que elijas.": "New speaker button (top, next to minimize) to lower the volume or mute it. It starts at 20 % and remembers your choice."
+  "Nuevo botón del parlante (arriba, al lado de minimizar) para bajar el volumen o silenciarla. Arranca al 3 % y recuerda lo que elijas.": "New speaker button (top, next to minimize) to lower the volume or mute it. It starts at 3 % and remembers your choice."
 }

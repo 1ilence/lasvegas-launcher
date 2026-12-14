@@ -1011,7 +1011,7 @@ public class Saltos : Arcade {
 public static class Musica {
   [DllImport("winmm.dll")] static extern int waveOutSetVolume(IntPtr h, uint v);
   static System.Media.SoundPlayer jugador; static Timer t; static float actual, meta; static bool sonando, activa;
-  public static int Volumen = 20; public static bool Muda;
+  public static int Volumen = 3; public static bool Muda;
   public static bool Lista { get { return jugador != null; } }
   public static void Cargar(string ruta) {
     try { jugador = new System.Media.SoundPlayer(ruta); jugador.Load(); } catch { jugador = null; }
@@ -1085,7 +1085,7 @@ public class PanelVolumen : Control {
     if (v != Musica.Volumen || Musica.Muda) { Musica.Volumen = v; Musica.Muda = false; Musica.Aplicar(); Invalidate(); if (Cambio != null) Cambio(this, EventArgs.Empty); }
   }
   protected override void OnMouseDown(MouseEventArgs e) {
-    if (Boton.Contains(e.Location)) { Musica.Muda = !Musica.Muda; if (!Musica.Muda && Musica.Volumen == 0) Musica.Volumen = 20; Musica.Aplicar(); Invalidate(); if (Cambio != null) Cambio(this, EventArgs.Empty); if (Soltado != null) Soltado(this, EventArgs.Empty); }
+    if (Boton.Contains(e.Location)) { Musica.Muda = !Musica.Muda; if (!Musica.Muda && Musica.Volumen == 0) Musica.Volumen = 3; Musica.Aplicar(); Invalidate(); if (Cambio != null) Cambio(this, EventArgs.Empty); if (Soltado != null) Soltado(this, EventArgs.Empty); }
     else if (e.Y >= 34 && e.Y <= 62) { arrastra = true; Capture = true; Mover(e.X); }
     base.OnMouseDown(e);
   }
@@ -1142,7 +1142,7 @@ $Instalador = Join-Path $App 'instalar.ps1'
 # juego: carpeta del juego · debug: consola con el registro · pantallaCompleta: sin bordes al abrir.
 # emu: el emulador elegido (vodka, larpcity, minixs o larpamd).
 # idioma: en (por defecto) o es; lo lee emulador.ps1 ($Idioma) al cargar.
-$cfg = @{ juego = ''; debug = $false; pantallaCompleta = $true; emu = 'larpcity'; idioma = $Idioma; copias = $true; onlineSiempre = $false; precargar = @(); recordViborita = 0; recordBloques = 0; recordLaberinto = 0; recordSaltos = 0; volumenMusica = 20; musicaMuda = $false }
+$cfg = @{ juego = ''; debug = $false; pantallaCompleta = $true; emu = 'larpcity'; idioma = $Idioma; copias = $true; onlineSiempre = $false; precargar = @(); recordViborita = 0; recordBloques = 0; recordLaberinto = 0; recordSaltos = 0; volumenMusica = 3; musicaMuda = $false }
 if (Test-Path $CfgFile) { try { $j = Get-Content $CfgFile -Raw | ConvertFrom-Json; foreach ($k in 'juego', 'debug', 'pantallaCompleta', 'emu', 'idioma', 'copias', 'onlineSiempre', 'precargar', 'recordViborita', 'recordBloques', 'recordLaberinto', 'recordSaltos', 'volumenMusica', 'musicaMuda') { if ($null -ne $j.$k) { $cfg[$k] = $j.$k } } } catch {} }
 if (-not $Emuladores.Contains([string]$cfg.emu)) { $cfg.emu = 'larpcity' }
 # versiones.<id>: la versión elegida a mano en ⋯ → Versión (como el launcher clásico). Si no está, siempre la última.
@@ -1866,7 +1866,7 @@ function Boton-Ventana($tipo, $x, $accion) {
 }
 Boton-Ventana 'minimizar' ($AnchoV - 86) { $f.WindowState = 'Minimized' }
 Boton-Ventana 'cerrar' ($AnchoV - 46) { $f.Close() }
-# Música de fondo (en loop, al 20 % de entrada). Parlante arriba: volumen y silenciar. Se pausa sola
+# Música de fondo (en loop, al 3 % de entrada). Parlante arriba: volumen y silenciar. Se pausa sola
 # con la ventana minimizada o mientras hay un juego abierto (en la precarga de shaders sigue sonando).
 [Lv.Musica]::Volumen = [int]$cfg.volumenMusica; [Lv.Musica]::Muda = [bool]$cfg.musicaMuda
 [Lv.Musica]::Cargar((Join-Path $App 'musica.wav'))
@@ -2438,7 +2438,7 @@ Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu pro
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
-  @{ v = 'v1.4.15'; fecha = '14/12/2026'; cambios = @((T 'Música de fondo que suena en loop. Se pausa sola mientras jugás o con la ventana minimizada.'), (T 'Nuevo botón del parlante (arriba, al lado de minimizar) para bajar el volumen o silenciarla. Arranca al 20 % y recuerda lo que elijas.')) }
+  @{ v = 'v1.4.15'; fecha = '14/12/2026'; cambios = @((T 'Música de fondo que suena en loop. Se pausa sola mientras jugás o con la ventana minimizada.'), (T 'Nuevo botón del parlante (arriba, al lado de minimizar) para bajar el volumen o silenciarla. Arranca al 3 % y recuerda lo que elijas.')) }
   @{ v = 'v1.4.14'; fecha = '14/12/2026'; cambios = @((T 'Mientras se precargan los shaders ahora elegís a qué jugar: viborita, bloques, laberinto o saltos.'), (T 'Laberinto: sos la luna y te persiguen dados de casino. Saltos: la luna corre por Las Vegas esquivando fichas, dados y estrellas fugaces. Cada juego guarda su récord.')) }
   @{ v = 'v1.4.13'; fecha = '13/12/2026'; cambios = @((T 'Instalar ya no falla cuando GitHub limita las consultas de tu conexión: VODKA y MiniXS se bajan por su enlace directo y se verifican igual.'), (T 'Si instalar falla, ahora dice por qué (por ejemplo, el antivirus borró el exe o el emulador está abierto) en vez de un mensaje genérico.')) }
   @{ v = 'v1.4.12'; fecha = '12/12/2026'; cambios = @((T 'Al abrir, la ventana aparece entera con un fundido suave (antes se dibujaba por partes y se trababa).'), (T 'Cambiar de pestaña ya no se traba: la memoria de shaders se lee en segundo plano y las pestañas se preparan antes de que entres.'), (T 'VODKA → Precargar shaders: mientras se preparan, podés jugar a la viborita (flechas o WASD). El récord queda guardado.')) }
