@@ -1,0 +1,107 @@
+{
+  "updated": "2026-12-15T00:17:04.591Z",
+  "nukedBuilds": [
+    {
+      "lab": "victory-nvidia",
+      "effort": "victory-nvidia",
+      "name": "VIctory-NVIDIA",
+      "repo": "trustno1-coder/VIctory-NVIDIA",
+      "at": "2026-12-01",
+      "cause": "dmca",
+      "url": "https://github.com/github/dmca/blob/master/2026/12/2026-12-01-take-two-2.md",
+      "last": {
+        "score": 60.6,
+        "rt": "off",
+        "testers": 782
+      }
+    },
+    {
+      "lab": "razda4a-xen",
+      "name": "RAZDA4A-XEN",
+      "repo": "crossducking/RAZDA4A-XEN",
+      "at": "2026-12-01",
+      "cause": "dmca",
+      "url": "https://github.com/github/dmca/blob/master/2026/12/2026-12-01-take-two-6.md",
+      "last": {
+        "score": 47.7,
+        "rt": "off",
+        "testers": 32
+      }
+    },
+    {
+      "lab": "dexnom",
+      "effort": "dexnom",
+      "name": "DexNom",
+      "repo": "DexNom/VIctory",
+      "at": "2026-12-01",
+      "cause": "dmca",
+      "url": "https://github.com/github/dmca/blob/master/2026/12/2026-12-01-take-two-6.md",
+      "last": {
+        "score": 45.2,
+        "rt": "off",
+        "testers": 84
+      }
+    },
+    {
+      "lab": "victory-nvidia-hwrt",
+      "name": "VIctory-NVIDIA-HWRT",
+      "repo": "Leslie-d-a/VIctory-NVIDIA-HWRT",
+      "at": "2026-12-01",
+      "cause": "dmca",
+      "url": "https://github.com/github/dmca/blob/master/2026/12/2026-12-01-take-two-2.md",
+      "last": {
+        "testers": 32
+      }
+    },
+    {
+      "lab": "victory-8gb",
+      "name": "VIctory-8GB",
+      "repo": "warpGTAIV/VIctory-8GB",
+      "at": "2026-12-01",
+      "cause": "dmca",
+      "url": "https://github.com/github/dmca/blob/master/2026/12/2026-12-01-take-two-2.md",
+      "last": {
+        "testers": 18
+      }
+    },
+    {
+      "effort": "marvis",
+      "name": "VIctory",
+      "repo": "Marvisak/VIctory",
+      "at": "2026-12-01",
+      "cause": "dmca",
+      "url": "https://github.com/github/dmca/blob/master/2026/12/2026-12-01-take-two-6.md"
+    },
+    {
+      "effort": "victory-gta6",
+      "name": "hyphennn",
+      "repo": "fxceless/victory-fork",
+      "at": "2026-12-01",
+      "cause": "dmca",
+      "url": "https://github.com/github/dmca/blob/master/2026/12/2026-12-01-take-two-8.md"
+    },
+    {
+      "effort": "anyxboxx",
+      "name": "AnyXboxX",
+      "repo": "LooperSalty/AnyXboxX",
+      "at": "2026-12-01",
+      "cause": "dmca",
+      "url": "https://github.com/github/dmca/blob/master/2026/12/2026-12-01-take-two-3.md"
+    },
+    {
+      "effort": "belobug",
+      "name": "Belobug",
+      "repo": "Belobug/VIctory-Belobug-AMD",
+      "at": "2026-11-27",
+      "cause": "tos",
+      "url": "https://portwatch-vi.xyz/news/2026-11-27-belobug-dmca"
+    },
+    {
+      "effort": "avatarmanz",
+      "name": "AvatarManz",
+      "repo": "avatarmanz/VIctory-7900XTX",
+      "at": "2026-11-27",
+      "cause": "tos"
+    }
+  ]
+}
