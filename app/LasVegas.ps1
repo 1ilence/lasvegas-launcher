@@ -3893,6 +3893,7 @@ $f.Opacity = 0
 Mostrar $(if ((Emu-Instalado $script:sel) -and (Tiene-Juego)) { 'inicio' } else { 'instalar' })
 foreach ($c in $script:pintados) {
   $v = Vista-De $c; if ($v -ne $script:vista -and $v -ne '*') { continue }
-  $base = Base-De $c; if ($base) { [void](Foto-Var $c $base 0 0) }
+  # (no usar $base acá: PowerShell no distingue mayúsculas y pisaba $Base, la carpeta de Las Vegas)
+  $bf = Base-De $c; if ($bf) { [void](Foto-Var $c $bf 0 0) }
 }
 [void]$f.ShowDialog()
