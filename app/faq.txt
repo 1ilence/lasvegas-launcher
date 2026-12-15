@@ -50,7 +50,7 @@ P: ¿Se puede cambiar el FOV en primera persona?
 R: El emulador solo trae el interruptor de primera persona (F7). El FOV no.
 
 P: ¿Qué teclas hay en el juego?
-R: Dependen del emulador y aparecen en Inicio. LarpCity: F10 opciones, F9 panel de rendimiento, F7 primera persona, F8 centrado del auto. larp-amd: F10 opciones, F9 panel. VIctory Bogdy: F1 opciones, F2 Bogdy Menu. En todos, Alt + Intro pantalla completa.
+R: Dependen del emulador y aparecen en Inicio. LarpCity: F10 opciones, F9 panel de rendimiento, F7 primera persona, F8 centrado del auto. larp-amd: F10 opciones, F9 panel. VIctory Bogdy: F10 opciones, F9 panel de rendimiento, F2 Bogdy Menu. En todos, Alt + Intro pantalla completa.
 
 # Disco y caché
 P: Tengo poco espacio en C:, ¿qué puedo borrar?

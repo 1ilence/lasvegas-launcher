@@ -44,13 +44,21 @@ $EsJsonUrl = 'https://git.larpcity.xyz/larpcity/larp/raw/branch/main/locales/es.
 # carpeta: dentro de emulador\ · zip: carpeta raíz dentro del zip ('' = sin carpeta) · exe y dll: para saber si está
 # instalado · proceso: nombre del proceso del juego · menu: la tecla de opciones del juego · placas: para qué placas es.
 $Emuladores = [ordered]@{
-  # Orden: el del ranking de Nightcrawler (VODKA, LarpCity, MiniXS, larp-amd).
+  # Orden: el del ranking de Nightcrawler (VIctory Bogdy, VODKA, LarpCity, MiniXS, larp-amd).
   # precarga (⋯ → Precargar shaders, como el launcher viejo), lo que trae cada uno:
   #   'preload'         LarpCity y MiniXS: LARP_PRELOAD=1 abre el juego, arma los shaders y pipelines que usaron las partidas
   #                     anteriores, los guarda y se cierra solo (hace falta haber jugado una vez).
   #   'prepare-shaders' VODKA: "vodka.exe prepare-shaders <juego> --pipelines", sin abrir el juego,
   #                     como el botón Prepare Shaders de su launcher (con barra de progreso en el launcher).
+  #   'prepare-ps1'     VIctory Bogdy: su scripts\PREPARE_AMD.ps1, sin abrir el juego (hace falta haber jugado una vez).
   #   larp-amd no trae precarga: arma todo en el primer arranque.
+  # VIctory Bogdy: volvió a PortWatch (V2.4). Se abre con su scripts\PLAY_AMD.ps1 (el camino de AMD).
+  bogdy = @{ id = 'bogdy'; nombre = 'VIctory Bogdy'; repo = 'ByBogdy/victory-bogdy'; carpeta = 'victory-bogdy'; zip = ''
+    precarga = 'prepare-ps1'; exe = 'victory-amd.exe'; dll = 'D3D12\D3D12Core.dll'; proceso = 'victory-amd'; menu = 'F10'; placas = @('amd'); tags = @('AMD RX 6000+', 'Windows')
+    para = (T 'AMD Radeon RX 6000 o más nueva'); detalle = (T 'Hecho para AMD Ryzen y Radeon (RX 6000 o más nueva)  ·  no trae el juego')
+    tarjeta = (T 'Para AMD Radeon RX 6000 o más nueva')
+    fuente = 'crates/bogdy-game/src/settings.rs'
+    teclas = @(@('F10', (T 'Menú de opciones')), @('F9', (T 'Panel de rendimiento')), @('F2', 'Bogdy Menu'), @((T 'Alt + Intro'), (T 'Pantalla completa'))) }
   vodka = @{ id = 'vodka'; nombre = 'VODKA'; repo = 'skuza-oss/vodka'; carpeta = 'vodka'; zip = ''
     # su código no tiene LARP_PRELOAD_THREADS, LARP_PIPELINE_WAIT_MS, LARP_DISPLAY_REFRESH, LARP_SKIP_INTRO ni LARP_CONTROLS
     sinArranque = @('preload_threads', 'pipeline_wait', 'refresh', 'skip_intro', 'controls')
@@ -385,7 +393,7 @@ function Opciones-Arranque($id) {
       $OpIntro ) }
     'bogdy' { @(
       @{ id = 'console'; t = (T 'Consola'); def = 'series-x'
-         n = (T 'La consola que ve el juego. Si en el menú F1 elegiste un "Modo de imagen", manda ese.')
+         n = (T 'La consola que ve el juego. Si en el menú F10 elegiste un "Modo de imagen", manda ese.')
          v = $OpConsola.v }
       $OpIntro ) }
     default { @(

@@ -50,7 +50,7 @@ P: Can I change the FOV in first person?
 R: The emulator only has the first-person toggle (F7). Not the FOV.
 
 P: What keys are there in the game?
-R: They depend on the emulator and show on Home. LarpCity: F10 options, F9 performance panel, F7 first person, F8 car camera centering. larp-amd: F10 options, F9 panel. VIctory Bogdy: F1 options, F2 Bogdy Menu. On all of them, Alt + Enter fullscreen.
+R: They depend on the emulator and show on Home. LarpCity: F10 options, F9 performance panel, F7 first person, F8 car camera centering. larp-amd: F10 options, F9 panel. VIctory Bogdy: F10 options, F9 performance panel, F2 Bogdy Menu. On all of them, Alt + Enter fullscreen.
 
 # Disk and cache
 P: I'm low on space on C:, what can I delete?

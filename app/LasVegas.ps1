@@ -1772,7 +1772,9 @@ $script:vista = 'inicio'
 $RadioPanel = 20
 $RectPortada = Rect $X0 52 $ANCHO 300
 # Con cuatro emuladores, el cuarto queda solo abajo: el cuadro de teclas ocupa los dos lugares de al lado.
-$RectTeclas = Rect ($X0 + 268) 516 524 138
+# Teclas: en el lugar que queda después de la última tarjeta de emulador (tres por fila), hasta el borde derecho.
+$nEmuT = $Emuladores.Count
+$RectTeclas = Rect ($X0 + ($nEmuT % 3) * 268) (366 + [Math]::Floor($nEmuT / 3) * 150) ((3 - $nEmuT % 3) * 268 - 12) 138
 $tarjetas = @{
   inicio    = @($RectTeclas)
   instalar  = @((Rect $X0 96 $ANCHO 240))
@@ -1850,8 +1852,10 @@ function Pintar-Fondo($g) {
     $fk = F 8 'fuerte'
     $anchoK = 34; foreach ($tk in $teclas) { $anchoK = [Math]::Max($anchoK, $g.MeasureString($tk[0], $fk).Width + 12) }
     for ($k = 0; $k -lt $teclas.Count; $k++) {
-      # en dos columnas: las primeras tres a la izquierda y el resto a la derecha
-      $x = $T.X + 14 + [Math]::Floor($k / 3) * 262; $y = $T.Y + 40 + ($k % 3) * 28
+      # en dos columnas si entra (las primeras tres a la izquierda); en una sola, filas más juntas
+      $cols = if ($T.Width -ge 400) { 2 } else { 1 }; $filas = [Math]::Ceiling($teclas.Count / $cols)
+      $paso = [Math]::Min(28, [Math]::Floor(($T.Height - 40 - 12) / [Math]::Max(1, $filas)))
+      $x = $T.X + 14 + [Math]::Floor($k / $filas) * 262; $y = $T.Y + 40 + ($k % $filas) * $paso
       $kp = RutaRedonda (Rect $x $y $anchoK 17) 5
       $g.FillPath((Pinc $Hover), $kp); $g.DrawPath((New-Object System.Drawing.Pen($Borde, 1)), $kp)
       $g.DrawString($teclas[$k][0], $fk, (Pinc $Lila), (Rect $x $y $anchoK 17), (Centrado))
