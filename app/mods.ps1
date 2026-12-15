@@ -425,14 +425,15 @@ $selMods.Location = Punto $X0 96; $selMods.Size = Tam $ANCHO 44; $selMods.BackCo
 $selMods.Tag = @{ hover = -1 }
 Pintura $selMods {
   param($s, $e); $g = $e.Graphics; Suavizar $g
-  Vidrio $g (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 9
+  Vidrio $g (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 22
   $w = ($s.Width - 8) / $ModsEmus.Count
   $fn = F 10 'fuerte'; $fc = F 8 'fuerte'
   for ($k = 0; $k -lt $ModsEmus.Count; $k++) {
     $id = $ModsEmus[$k]; $x = 4 + $k * $w; $act = $script:modsEmu -eq $id; $hay = [bool]$script:modsHay[$id]
     $rr = Rect $x 4 $w ($s.Height - 8)
-    if ($act) { $g.FillPath((New-Object System.Drawing.Drawing2D.LinearGradientBrush($rr, (C 150 92 255), (C 112 64 214), 90.0)), (RutaRedonda $rr 7)) }
-    elseif ($s.Tag.hover -eq $k) { $g.FillPath((Pinc $Hover), (RutaRedonda $rr 7)) }
+    # el elegido: cápsula de vidrio violeta; con el mouse encima, vidrio transparente
+    if ($act) { $g.FillPath((New-Object System.Drawing.Drawing2D.LinearGradientBrush((Rect $rr.X ($rr.Y - 1) $rr.Width ($rr.Height + 2)), (C 150 92 255), (C 112 64 214), 90.0)), (RutaRedonda $rr ($rr.Height / 2))); [Lv.Cristal]::Capa($g, $rr, [float]($rr.Height / 2), $Nada, 1.0, 1.0) }
+    elseif ($s.Tag.hover -eq $k) { [Lv.Cristal]::Capa($g, $rr, [float]($rr.Height / 2), (C 255 255 255 18), 0.6, 0.6) }
     $nom = (Emu $id).nombre; $n = [int]$script:cuentaMods[$id]
     $extra = if ($n) { [string]$n } elseif (-not $hay) { (T 'sin instalar') } else { '' }
     $wn = [System.Windows.Forms.TextRenderer]::MeasureText($nom, $fn).Width
@@ -475,7 +476,7 @@ function Tarjeta-Mods($alto) {
   $p.Size = Tam $AnchoTM $alto; $p.BackColor = $Fondo; DobleBuffer $p
   # su foto ya trae debajo el fondo de la ventana (ver Pintura)
   Pintura $p { param($s, $e); $g = $e.Graphics; Suavizar $g
-    Vidrio $g (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 14 }
+    Vidrio $g (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 20 }
   $panelMods.Controls.Add($p); $p
 }
 $xdM = $AnchoTM - 24
