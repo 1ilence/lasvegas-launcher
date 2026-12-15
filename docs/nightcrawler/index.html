@@ -338,6 +338,8 @@
     'https://raw.githubusercontent.com/1ilence/lasvegas-launcher/datos/community.json',
     'https://raw.githubusercontent.com/4lwayz/portwatch-vi/main/data/community.json',
   ];
+  // Los que PortWatch sacó porque bajaron de GitHub (de su tracker.json, copiado en la misma rama).
+  const FUENTE_BAJAS = 'https://raw.githubusercontent.com/1ilence/lasvegas-launcher/datos/bajas.json';
   const meta = document.getElementById('rk-meta'), lista = document.getElementById('rk-lista');
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // Sin el nombre del juego en lo que se muestra.
@@ -402,9 +404,30 @@
     lista.innerHTML = '<li class="rk-aviso">No se pudieron leer los datos ahora. Probá de nuevo en un rato.</li>';
     return;
   }
-  const builds = Object.values(data.builds || {})
-    .filter((b) => b.status === 'testing' && b.lab && Number.isFinite(+b.lab.score))
-    .sort((a, b) => b.lab.score - a.lab.score);
+  // Con el mismo criterio que la página principal de PortWatch: solo los que están en prueba (no retirados ni en
+  // espera), los que no bajaron de GitHub (lista de bajas de PortWatch) y, de cada uno, el modo de trazado de rayos
+  // que ya cuenta: con al menos 25 probadores y su rendimiento, imagen y memoria medidos. Así un grupo chico de
+  // cuentas no puede subir un emulador al primer puesto.
+  const MIN_PROBADORES = 25;
+  const bajas = await fetch(FUENTE_BAJAS, { cache: 'no-cache' }).then((r) => r.ok ? r.json() : null).catch(() => null);
+  const dadas = new Set(((bajas && bajas.nukedBuilds) || []).map((n) => n.lab).filter(Boolean));
+  const medido = (m) => {
+    if (!m.lab || !m.lab.playable) return true;
+    const g = m.gta || {}, n = m.need || {}, hay = (v) => v != null && Number.isFinite(+v);
+    return (hay(g.fps) || n.perf === 0) && (hay(g.render) || n.render === 0) && (hay(g.vramGb) || hay(g.ramGb) || n.memory === 0);
+  };
+  const vista = (b, modo) => {
+    const m = b.rt === modo ? b : (b.modes || {})[modo];
+    if (!m || !m.lab || !Number.isFinite(+m.lab.score)) return null;
+    const v = b.rt === modo ? b : { ...b, ...m, rt: modo };
+    const probadores = +((b.modes || {})[modo] || {}).testers || (b.rt === modo ? +b.testers : 0) || 0;
+    return probadores >= MIN_PROBADORES && medido(v) ? { ...v, testers: probadores } : null;
+  };
+  const builds = Object.entries(data.builds || {})
+    .filter(([id, b]) => (b.status || 'testing') === 'testing' && !dadas.has(id))
+    .map(([, b]) => ['on', 'off'].map((modo) => vista(b, modo)).filter(Boolean).sort((x, y) => y.lab.score - x.lab.score)[0])
+    .filter(Boolean)
+    .sort((a, b) => b.lab.score - a.lab.score || (b.testers || 0) - (a.testers || 0));
   const t = data.totals || {};
   if (data.updated) {
     const poner = () => { document.getElementById('hace').textContent = 'Actualizado ' + hace(data.updated); };

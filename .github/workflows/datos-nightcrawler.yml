@@ -1,4 +1,5 @@
-# Nightcrawler: copia los datos públicos de PortWatch (portwatch-vi.xyz/data/community.json) a la rama "datos",
+# Nightcrawler: copia los datos públicos de PortWatch (portwatch-vi.xyz/data/community.json y la lista de bajas de
+# tracker.json) a la rama "datos",
 # porque PortWatch dejó de subirlos a GitHub y su página no permite leerlos desde otra página (sin CORS).
 # Corre cada 10 minutos y solo hace commit si cambiaron. La rama "datos" no publica la página (Pages sale de master/docs).
 name: Datos de Nightcrawler
@@ -26,6 +27,10 @@ jobs:
             https://portwatch-vi.xyz/data/community.json -o community.json
           # que sea el JSON esperado (con builds y fecha), si no, no se guarda nada
           jq -e '.updated and (.builds | length > 0)' community.json > /dev/null
+          # la lista de emuladores que PortWatch sacó por bajar de GitHub (tracker.json, solo esa parte)
+          if curl -fsS --max-time 60 -A 'Nightcrawler-sync (github.com/1ilence/lasvegas-launcher)'             https://portwatch-vi.xyz/data/tracker.json -o tracker.json && jq -e '.nukedBuilds' tracker.json > /dev/null; then
+            jq '{updated, nukedBuilds}' tracker.json > bajas.json
+          fi
       - name: Guardar en la rama datos (solo si cambió)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -36,7 +41,8 @@ jobs:
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           if git fetch -q --depth 1 origin datos; then git checkout -q -b datos FETCH_HEAD; else git checkout -q --orphan datos; fi
           cp ../community.json community.json
-          git add community.json
+          if [ -f ../bajas.json ]; then cp ../bajas.json bajas.json; fi
+          git add community.json $( [ -f bajas.json ] && echo bajas.json )
           if git diff --cached --quiet; then echo 'sin cambios'; exit 0; fi
           git commit -q -m "datos: $(jq -r .updated community.json)"
           git push -q origin datos
