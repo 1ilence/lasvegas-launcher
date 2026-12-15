@@ -21,7 +21,7 @@
 # Si ya había un xinput1_4.dll que no es de ningún mod, se guarda y vuelve cuando no queda ningún cargador.
 
 $ModsDir = Join-Path $Datos 'mods'
-$ModsEmus = @('vodka', 'larpcity', 'minixs', 'larpamd')   # el orden de Inicio
+$ModsEmus = @('vodka', 'larpcity', 'larpamd')   # el orden de Inicio
 $ConVise = @('vodka', 'larpcity', 'larpamd')
 $ModsCat = [ordered]@{
   vise = @{ id = 'vise'; nombre = 'VISE'; repo = 'letilav0/VISE'; asset = '^VISE-Runner-Bundle-.*-windows-x64\.zip$'; sumas = '^SHA256SUMS\.txt$'; cargador = $true
@@ -35,7 +35,7 @@ $ModsCat = [ordered]@{
     emus = $ConVise; usa = @('xinput1_4.dll'); tecla = 'F4'
     desc = (T 'Menú de trucos completo (F4): modo dios, autos, ropa, clima, teletransporte y más.') }
   logros = @{ id = 'logros'; nombre = 'SumoNoir Achievements'; repo = 'Sumo1433/SumoNoir-Achievements'; asset = '^SumoNoir-Achievements-.*\.zip$'; sumas = $null
-    emus = @('vodka', 'larpcity', 'minixs', 'larpamd'); usa = @('mods\Achievements.dll'); tecla = 'F11'
+    emus = @('vodka', 'larpcity', 'larpamd'); usa = @('mods\Achievements.dll'); tecla = 'F11'
     desc = (T 'Logros como en la consola: aviso al ganar uno y lista con tu progreso y el 100% (F11).') }
   modmee = @{ id = 'modmee'; nombre = 'Modmee Character Editor'; repo = 'Modmee/modmee-character-editor'; asset = '^ModmeeCharacterEditor-.*\.zip$'; sumas = $null; necesita = 'vise'
     emus = $ConVise; usa = @('aspecto'); tecla = 'F5'

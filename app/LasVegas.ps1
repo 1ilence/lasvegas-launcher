@@ -1474,7 +1474,7 @@ $Instalador = Join-Path $App 'instalar.ps1'
 
 # ---------- configuración ----------
 # juego: carpeta del juego · debug: consola con el registro · pantallaCompleta: sin bordes al abrir.
-# emu: el emulador elegido (vodka, larpcity, minixs o larpamd).
+# emu: el emulador elegido (bogdy, vodka, larpcity o larpamd).
 # idioma: en (por defecto) o es; lo lee emulador.ps1 ($Idioma) al cargar.
 $cfg = @{ juego = ''; debug = $false; pantallaCompleta = $true; emu = 'larpcity'; idioma = $Idioma; copias = $true; onlineSiempre = $false; precargar = @(); recordViborita = 0; recordBloques = 0; recordLaberinto = 0; recordSaltos = 0; volumenMusica = 3; musicaMuda = $false; mezcladorLibre = $false }
 if (Test-Path $CfgFile) { try { $j = Get-Content $CfgFile -Raw | ConvertFrom-Json; foreach ($k in 'juego', 'debug', 'pantallaCompleta', 'emu', 'idioma', 'copias', 'onlineSiempre', 'precargar', 'recordViborita', 'recordBloques', 'recordLaberinto', 'recordSaltos', 'volumenMusica', 'musicaMuda', 'mezcladorLibre') { if ($null -ne $j.$k) { $cfg[$k] = $j.$k } } } catch {} }
@@ -2856,6 +2856,7 @@ Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu pro
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.5.1'; fecha = '15/12/2026'; cambios = @((T 'VIctory Bogdy vuelve a la lista: su versión 2.4 está otra vez en PortWatch. Es para AMD Radeon RX 6000 o más nueva (F10 opciones, F9 rendimiento, F2 Bogdy Menu).'), (T 'MiniXS sale de la lista porque PortWatch lo retiró.')) }
   @{ v = 'v1.5.0'; fecha = '15/12/2026'; cambios = @((T 'Nuevo diseño de vidrio líquido: paneles y botones transparentes que curvan lo que tienen atrás, con una lente que sigue al mouse.'), (T 'Cambiar de pestaña es mucho más rápido, y la barra lateral se desliza a la pestaña elegida.'), (T 'La música ya no cambia el volumen del mezclador de Windows. Arreglos de espacios y bordes en Ajustes, Mods y el panel de música.')) }
   @{ v = 'v1.4.15'; fecha = '14/12/2026'; cambios = @((T 'Música de fondo que suena en loop. Se pausa sola mientras jugás o con la ventana minimizada.'), (T 'Nuevo botón del parlante (arriba, al lado de minimizar) para bajar el volumen o silenciarla. Arranca al 3 % y recuerda lo que elijas.')) }
   @{ v = 'v1.4.14'; fecha = '14/12/2026'; cambios = @((T 'Mientras se precargan los shaders ahora elegís a qué jugar: viborita, bloques, laberinto o saltos.'), (T 'Laberinto: sos la luna y te persiguen dados de casino. Saltos: la luna corre por Las Vegas esquivando fichas, dados y estrellas fugaces. Cada juego guarda su récord.')) }
@@ -3142,7 +3143,7 @@ function Mostrar($v) {
 #         larp.exe y MiniXS.exe "nv-profile --mb N"; VODKA "nvprofile" (pone 1024, lo mismo que su launcher en cada Play).
 $script:heapMb = -1          # la del emulador elegido: -1 sin leer, -2 no es NVIDIA, 0 no se pudo leer, o los MiB
 $script:heapExes = $null     # .exe -> MiB, de todos los emuladores instalados
-$HeapExe = [ordered]@{ larpcity = 'larp.exe'; larpamd = 'larp.exe'; minixs = 'MiniXS.exe'; vodka = 'vodka.exe' }
+$HeapExe = [ordered]@{ larpcity = 'larp.exe'; larpamd = 'larp.exe'; vodka = 'vodka.exe' }
 $HeapMinimo = 1024
 function Ruta-Exe-Heap($id) {
   $e = Emu $id

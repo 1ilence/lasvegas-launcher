@@ -44,7 +44,7 @@ $EsJsonUrl = 'https://git.larpcity.xyz/larpcity/larp/raw/branch/main/locales/es.
 # carpeta: dentro de emulador\ · zip: carpeta raíz dentro del zip ('' = sin carpeta) · exe y dll: para saber si está
 # instalado · proceso: nombre del proceso del juego · menu: la tecla de opciones del juego · placas: para qué placas es.
 $Emuladores = [ordered]@{
-  # Orden: el del ranking de Nightcrawler (VIctory Bogdy, VODKA, LarpCity, MiniXS, larp-amd).
+  # Orden: el del ranking de Nightcrawler (VIctory Bogdy, VODKA, LarpCity, larp-amd).
   # precarga (⋯ → Precargar shaders, como el launcher viejo), lo que trae cada uno:
   #   'preload'         LarpCity y MiniXS: LARP_PRELOAD=1 abre el juego, arma los shaders y pipelines que usaron las partidas
   #                     anteriores, los guarda y se cierra solo (hace falta haber jugado una vez).
@@ -73,14 +73,7 @@ $Emuladores = [ordered]@{
     tarjeta = (T 'El recomendado: el más completo, probado y actualizado seguido')
     fuente = 'crates/larp-game/src/settings.rs'
     teclas = @(@('F10', (T 'Menú de opciones')), @('F9', (T 'Panel de rendimiento')), @('F7', (T 'Primera persona')), @('F8', (T 'Centrado del auto')), @((T 'Alt + Intro'), (T 'Pantalla completa'))) }
-  # MiniXS y VODKA: derivados de LarpCity que publican el exe listo. Se abren igual que LarpCity (run ... --execute).
-  minixs = @{ id = 'minixs'; nombre = 'MiniXS'; repo = 'Androtim/MiniXS'; carpeta = 'minixs'; zip = ''
-    teclaPanel = 'F3'; sinArranque = @('refresh')   # su código no tiene LARP_DISPLAY_REFRESH
-    precarga = 'preload'; exe = 'MiniXS.exe'; dll = 'D3D12\D3D12Core.dll'; proceso = 'MiniXS'; menu = 'F10'; placas = @('nvidia', 'amd'); tags = @('NVIDIA', 'AMD', 'Windows')
-    para = (T 'NVIDIA y AMD'); detalle = (T 'Gasta lo mínimo de RAM y memoria de video  ·  NVIDIA y AMD  ·  no trae el juego')
-    tarjeta = (T 'El que menos RAM y memoria de video gasta')
-    fuente = 'crates/larp-game/src/settings.rs'
-    teclas = @(@('F10', (T 'Menú de opciones')), @('F3', (T 'Panel de rendimiento')), @((T 'Alt + Intro'), (T 'Pantalla completa'))) }
+  # MiniXS: sacado (PortWatch lo retiró). Su código de abajo queda para quien ya lo tenía instalado, sin uso.
   larpamd = @{ id = 'larpamd'; nombre = 'larp-amd'; repo = 'iceboerg00/larp-amd'; carpeta = 'larp-amd'; zip = ''
     exe = 'bin\larp.exe'; dll = 'bin\D3D12\D3D12Core.dll'; proceso = 'larp'; menu = 'F10'; placas = @('amd', 'nvidia'); tags = @('AMD RX 6000+', 'NVIDIA', 'Windows')
     para = (T 'AMD y NVIDIA'); detalle = (T 'Para AMD Radeon RX 6000, 7000 y 9000  ·  también NVIDIA  ·  no trae el juego')

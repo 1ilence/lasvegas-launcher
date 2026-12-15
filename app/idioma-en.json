@@ -673,5 +673,7 @@
   "Nuevo diseño de vidrio líquido: paneles y botones transparentes que curvan lo que tienen atrás, con una lente que sigue al mouse.": "New liquid glass design: transparent panels and buttons that bend what is behind them, with a lens that follows the mouse.",
   "Cambiar de pestaña es mucho más rápido, y la barra lateral se desliza a la pestaña elegida.": "Switching tabs is much faster, and the sidebar slides to the chosen tab.",
   "La música ya no cambia el volumen del mezclador de Windows. Arreglos de espacios y bordes en Ajustes, Mods y el panel de música.": "The music no longer changes the volume in the Windows mixer. Spacing and border fixes in Settings, Mods and the music panel.",
-  "La consola que ve el juego. Si en el menú F10 elegiste un \"Modo de imagen\", manda ese.": "The console the game sees. If you chose a \"Picture mode\" in the F10 menu, that one wins."
+  "La consola que ve el juego. Si en el menú F10 elegiste un \"Modo de imagen\", manda ese.": "The console the game sees. If you chose a \"Picture mode\" in the F10 menu, that one wins.",
+  "VIctory Bogdy vuelve a la lista: su versión 2.4 está otra vez en PortWatch. Es para AMD Radeon RX 6000 o más nueva (F10 opciones, F9 rendimiento, F2 Bogdy Menu).": "VIctory Bogdy is back on the list: its version 2.4 is on PortWatch again. It is for AMD Radeon RX 6000 or newer (F10 options, F9 performance, F2 Bogdy Menu).",
+  "MiniXS sale de la lista porque PortWatch lo retiró.": "MiniXS leaves the list because PortWatch retired it."
 }
