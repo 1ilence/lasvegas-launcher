@@ -338,15 +338,15 @@ public static class Cristal {
         if (qx > 0 && qy > 0) { float l = (float)Math.Sqrt(qx * qx + qy * qy); nx = qx / l * Math.Sign(px); ny = qy / l * Math.Sign(py); }
         else if (qx > qy) { nx = Math.Sign(px); ny = 0; } else { nx = 0; ny = Math.Sign(py); }
         // agranda hacia el mouse y, cerca del borde, dobla hacia adentro
-        float k = 1 - 0.3f * fuerza * f;
-        float t = Math.Max(0, 1 - d / banda), s = banda * 0.8f * t * t * f * fuerza;
+        float k = 1 - 0.18f * fuerza * f;
+        float t = Math.Max(0, 1 - d / banda), s = banda * 0.5f * t * t * f * fuerza;
         float sx = mx + dx * k - nx * s, sy = my + dy * k - ny * s;
         float cr, cg, cb, tr, tg, tb;
         Muestra(src, w, h, sx - nx * s * 0.18f - 0.5f, sy - ny * s * 0.18f - 0.5f, out cr, out tg, out tb);
         Muestra(src, w, h, sx - 0.5f, sy - 0.5f, out tr, out cg, out tb);
         Muestra(src, w, h, sx + nx * s * 0.18f - 0.5f, sy + ny * s * 0.18f - 0.5f, out tr, out tg, out cb);
         // el borde junta luz solo en el tramo cerca del mouse; un poco más de brillo adentro de la lente
-        float luz = 255 * f * fuerza * (0.05f + 0.5f * t * t * t);
+        float luz = 255 * f * fuerza * (0.03f + 0.3f * t * t * t);
         cr += luz; cg += luz; cb += luz;
         int a = (int)(cob * Math.Min(1, f * 3.5f) * 255);
         dst[(y - y0) * bw + (x - x0)] = (a << 24) | (Sat((int)cr) << 16) | (Sat((int)cg) << 8) | Sat((int)cb);
@@ -2852,6 +2852,7 @@ Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu pro
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.5.0'; fecha = '15/12/2026'; cambios = @((T 'Nuevo diseño de vidrio líquido: paneles y botones transparentes que curvan lo que tienen atrás, con una lente que sigue al mouse.'), (T 'Cambiar de pestaña es mucho más rápido, y la barra lateral se desliza a la pestaña elegida.'), (T 'La música ya no cambia el volumen del mezclador de Windows. Arreglos de espacios y bordes en Ajustes, Mods y el panel de música.')) }
   @{ v = 'v1.4.15'; fecha = '14/12/2026'; cambios = @((T 'Música de fondo que suena en loop. Se pausa sola mientras jugás o con la ventana minimizada.'), (T 'Nuevo botón del parlante (arriba, al lado de minimizar) para bajar el volumen o silenciarla. Arranca al 3 % y recuerda lo que elijas.')) }
   @{ v = 'v1.4.14'; fecha = '14/12/2026'; cambios = @((T 'Mientras se precargan los shaders ahora elegís a qué jugar: viborita, bloques, laberinto o saltos.'), (T 'Laberinto: sos la luna y te persiguen dados de casino. Saltos: la luna corre por Las Vegas esquivando fichas, dados y estrellas fugaces. Cada juego guarda su récord.')) }
   @{ v = 'v1.4.13'; fecha = '13/12/2026'; cambios = @((T 'Instalar ya no falla cuando GitHub limita las consultas de tu conexión: VODKA y MiniXS se bajan por su enlace directo y se verifican igual.'), (T 'Si instalar falla, ahora dice por qué (por ejemplo, el antivirus borró el exe o el emulador está abierto) en vez de un mensaje genérico.')) }
