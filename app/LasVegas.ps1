@@ -1346,7 +1346,8 @@ public class PanelVolumen : Control {
     SetStyle(ControlStyles.Selectable, false); Size = new Size(232, 96);
   }
   protected override void OnSizeChanged(EventArgs e) {
-    using (var p = Motor.Redonda(new RectangleF(0, 0, Width, Height), 12)) Region = new Region(p);
+    // el recorte con el mismo radio que el dibujo (si no, en las esquinas se veía el fondo negro del control)
+    using (var p = Cristal.Ruta(new RectangleF(0, 0, Width, Height), 20)) Region = new Region(p);
     base.OnSizeChanged(e);
   }
   RectangleF Barra { get { return new RectangleF(16, 46, Width - 32, 8); } }
@@ -1370,7 +1371,9 @@ public class PanelVolumen : Control {
   protected override void OnMouseLeave(EventArgs e) { sobreBoton = false; Invalidate(); base.OnMouseLeave(e); }
   protected override void OnPaint(PaintEventArgs e) {
     var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-    var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+    // lo que queda fuera del borde suavizado toma el color del panel, no negro
+    g.Clear(Color.FromArgb(25, 20, 51));
+    var r = new RectangleF(0, 0, Width, Height);   // el brillo del borde va en el último píxel (sin contorno oscuro afuera)
     using (var p = Cristal.Ruta(r, 20))
       using (var b = new LinearGradientBrush(new RectangleF(r.X, r.Y - 1, r.Width, r.Height + 2), Color.FromArgb(30, 24, 60), Color.FromArgb(20, 16, 42), 90f)) g.FillPath(b, p);
     Cristal.Capa(g, r, 20, Color.Transparent, 1f, 1f);
