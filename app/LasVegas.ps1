@@ -3521,7 +3521,17 @@ function Accion-Principal {
 # VODKA va siempre con tope de memoria (tope-memoria.ps1): armando pipelines llena la RAM (su error #244) y sin tope cuelga la PC.
 function Abrir-Emulador([switch]$Precarga, [switch]$Online) {
   $em = Sel
-  if (Get-Process -Name $em.proceso -ErrorAction SilentlyContinue) { Mensaje ((T "{0} ya está abierto.") -f $($em.nombre)); return }
+  # Ya abierto: si es el juego (tiene ventana), se avisa. Si quedó corriendo sin ventana (una precarga cortada o una
+  # partida que no terminó de cerrarse), antes frenaba con "ya está abierto" sin salida: ahora se ofrece cerrarlo.
+  $abiertos = @(Get-Process -Name $em.proceso -ErrorAction SilentlyContinue)
+  if ($abiertos.Count) {
+    if (@($abiertos | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero }).Count) { Mensaje ((T "{0} ya está abierto.") -f $($em.nombre)); return }
+    $r = [System.Windows.Forms.MessageBox]::Show(((T "{0} quedó abierto en segundo plano, sin ventana (por ejemplo, de una precarga que se cortó).`n`n¿Lo cierro y sigo?") -f $($em.nombre)), 'Las Vegas', 'YesNo')
+    if ($r -ne 'Yes') { return }
+    foreach ($x in $abiertos) { try { Stop-Process -Id $x.Id -Force -ErrorAction Stop } catch {} }
+    for ($k = 0; $k -lt 100 -and (Get-Process -Name $em.proceso -ErrorAction SilentlyContinue); $k++) { Start-Sleep -Milliseconds 100; [System.Windows.Forms.Application]::DoEvents() }
+    if (Get-Process -Name $em.proceso -ErrorAction SilentlyContinue) { Mensaje ((T "No pude cerrar {0}. Cerralo desde el Administrador de tareas y probá de nuevo.") -f $($em.nombre)); return }
+  }
   # El mod online: prendido solo al entrar desde Online (o siempre, si se eligió en la ventana Online).
   if ($EmusOnline -contains $em.id -and (Online-Instalado $em.id)) { if ($Online -or $cfg.onlineSiempre) { Online-Prender $em.id } else { Online-Apagar $em.id } }
   $cm = Comando-Emu $em.id $cfg.juego (Exe-Del-Juego)
@@ -3571,9 +3581,17 @@ function Abrir-Emulador([switch]$Precarga, [switch]$Online) {
   [IO.File]::WriteAllText($ps, ($lineas -join "`r`n"), (New-Object System.Text.UTF8Encoding $true))
   if (-not $Precarga) { Copia-Auto-Partidas $em.id; if (@($cfg.precargar) -contains $em.id) { Marcar-Precarga $em.id $false } }
   $antes = @(Get-Process -Name $em.proceso -ErrorAction SilentlyContinue | ForEach-Object Id)
-  Start-Process powershell -WindowStyle $(if ($verConsola) { 'Normal' } else { 'Hidden' }) -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $ps + '"'))
+  $envoltorio = Start-Process powershell -PassThru -WindowStyle $(if ($verConsola) { 'Normal' } else { 'Hidden' }) -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $ps + '"'))
+  # El que abrió este lanzamiento (hijo de su PowerShell): así la barra y Cancelar siguen a ese y no a otro que ya estaba.
   $proc = $null
-  for ($k = 0; $k -lt 150 -and -not $proc; $k++) { Start-Sleep -Milliseconds 100; [System.Windows.Forms.Application]::DoEvents(); $proc = Get-Process -Name $em.proceso -ErrorAction SilentlyContinue | Where-Object { $_.Id -notin $antes } | Select-Object -First 1 }
+  for ($k = 0; $k -lt 150 -and -not $proc; $k++) {
+    Start-Sleep -Milliseconds 100; [System.Windows.Forms.Application]::DoEvents()
+    $nuevos = @(Get-Process -Name $em.proceso -ErrorAction SilentlyContinue | Where-Object { $_.Id -notin $antes })
+    if ($nuevos.Count) {
+      $hijo = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($envoltorio.Id)" -ErrorAction SilentlyContinue | Where-Object { $_.ProcessId -in $nuevos.Id } | Select-Object -First 1
+      $proc = if ($hijo) { $nuevos | Where-Object { $_.Id -eq $hijo.ProcessId } | Select-Object -First 1 } elseif ($k -ge 20) { $nuevos[0] } else { $null }
+    }
+  }
   if ($conBarra) { if ($proc) { Ventana-Shaders $em $proc $log } else { Avisar ((T "{0} no arrancó: mirá el registro (menú ⋯ → Ver registros)") -f $($em.nombre)) $Naranja }; return }
   if ($Precarga) { if ($proc) { Avisar ((T "{0}: precargando shaders (mirá la consola)") -f $($em.nombre)) } else { Avisar ((T "{0} no arrancó: mirá el registro (menú ⋯ → Ver registros)") -f $($em.nombre)) $Naranja }; return }
   if ($proc -and $cfg.pantallaCompleta -and -not (Ventana-Propia $em.id)) {
