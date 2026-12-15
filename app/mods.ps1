@@ -476,7 +476,7 @@ function Tarjeta-Mods($alto) {
   $p.Size = Tam $AnchoTM $alto; $p.BackColor = $Fondo; DobleBuffer $p
   # su foto ya trae debajo el fondo de la ventana (ver Pintura)
   Pintura $p { param($s, $e); $g = $e.Graphics; Suavizar $g
-    Vidrio $g (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 20 }
+    Vidrio $g (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) $RadioPanel }
   $panelMods.Controls.Add($p); $p
 }
 $xdM = $AnchoTM - 24

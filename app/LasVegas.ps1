@@ -1625,6 +1625,9 @@ $f.Add_HandleCreated({
 $f.Add_MouseDown({ if ($_.Button -eq 'Left' -and ($_.Y -lt 44 -or ($_.X -lt $LAT -and $_.Y -lt 84))) { [Win.Api]::ReleaseCapture() | Out-Null; [Win.Api]::SendMessage($f.Handle, 0xA1, 2, 0) | Out-Null } })
 
 $script:vista = 'inicio'
+# Radios (esquinas concéntricas): todos los paneles usan $RadioPanel; lo que va adentro, pegado a una esquina, usa
+# el radio del panel menos la separación, así las curvas quedan paralelas. Botones y etiquetas: cápsulas.
+$RadioPanel = 20
 $RectPortada = Rect $X0 52 $ANCHO 300
 # Con cuatro emuladores, el cuarto queda solo abajo: el cuadro de teclas ocupa los dos lugares de al lado.
 $RectTeclas = Rect ($X0 + 268) 516 524 138
@@ -1641,9 +1644,12 @@ function Pintar-Fondo($g) {
   $g.DrawImage($FondoBmp, 0, 0, $AnchoV, $AltoV)
   foreach ($st in $Cielo) { if ($st.x -gt $LAT -and -not $st.tw) { $g.FillEllipse((Pinc (C 220 200 255 $st.a)), [float]$st.x, [float]$st.y, [float]$st.t, [float]$st.t) } }
   # barra lateral
-  # barra lateral: un panel de vidrio que flota sobre el cielo (las estrellas de atrás se ven esmeriladas)
+  # barra lateral: vidrio pegado a los bordes de la ventana (sus esquinas son las de la ventana, concéntricas con
+  # todo lo de adentro); del lado derecho, una línea de luz fina como separador
   foreach ($st in $Cielo) { if ($st.x -lt $LAT -and -not $st.tw) { $g.FillEllipse((Pinc (C 220 200 255 $st.a)), [float]$st.x, [float]$st.y, [float]$st.t, [float]$st.t) } }
-  [Lv.Cristal]::Superficie($g, $script:lienzo, (Rect 8 8 ($LAT - 16) ($AltoV - 16)), 26, (C 20 14 42 168), 0, 1)
+  [Lv.Cristal]::Superficie($g, $script:lienzo, (Rect -40 -40 ($LAT + 40) ($AltoV + 80)), 0.5, (C 20 14 42 168), 0, 1)
+  $sep = New-Object System.Drawing.Drawing2D.LinearGradientBrush((Rect 0 -1 1 ($AltoV + 2)), (C 255 255 255 40), (C 255 255 255 12), 90.0)
+  $g.FillRectangle($sep, ($LAT - 1), 0, 1, $AltoV)
   # logo con un resplandor violeta detrás, título y versión con aire entre ellos
   $gp = New-Object System.Drawing.Drawing2D.GraphicsPath; $gp.AddEllipse(8, 8, 74, 74)
   $pg = New-Object System.Drawing.Drawing2D.PathGradientBrush($gp); $pg.CenterColor = C 150 92 255 70; $pg.SurroundColors = [System.Drawing.Color[]]@((C 150 92 255 0)); $g.FillPath($pg, $gp)
@@ -1658,8 +1664,8 @@ function Pintar-Fondo($g) {
   $tit = @{ inicio = ''; instalar = (T 'Instalar'); ajustes = (T 'Ajustes'); mods = (T 'Mods'); preguntas = (T 'Preguntas frecuentes') }[$script:vista]
   $g.DrawString($tit, (F 20 'titulo'), (Pinc $Texto), ($X0 - 3), 42)
   if ($script:vista -eq 'inicio') {
-    $R = $RectPortada; $hp = RutaRedonda $R 26
-    [Lv.Cristal]::Sombra($g, $R, 26, 1.2)
+    $R = $RectPortada; $hp = RutaRedonda $R $RadioPanel
+    [Lv.Cristal]::Sombra($g, $R, $RadioPanel, 1.2)
     $g.FillPath((New-Object System.Drawing.Drawing2D.LinearGradientBrush($R, (C 48 24 104), (C 11 8 28), 120.0)), $hp)
     $g.SetClip($hp)
     # resplandor de la luna
@@ -1675,7 +1681,7 @@ function Pintar-Fondo($g) {
     $g.DrawImage($CiudadBmp, [float]$R.X, [float]($R.Bottom - $CiudadBmp.Height), [float]$CiudadBmp.Width, [float]$CiudadBmp.Height)
     $g.DrawString('L A S   V E G A S', (F 9 'fuerte'), (Pinc (C 225 205 255 200)), (Rect ($cx - 100) ($cy + 74) 200 22), (Centrado))
     $g.ResetClip()
-    $g.DrawPath((New-Object System.Drawing.Pen((C 176 120 255 70), 1)), $hp); [Lv.Cristal]::Borde($g, $R, 26, 0.9)
+    $g.DrawPath((New-Object System.Drawing.Pen((C 176 120 255 70), 1)), $hp); [Lv.Cristal]::Borde($g, $R, $RadioPanel, 0.9)
     $se = Sel
     $etq = if ($se.recomendado) { ((T "EMULADOR RECOMENDADO POR 1LENCE  ·  PARA TU {0}") -f $($PlacaCorta.ToUpper())) } elseif (Emu-Para-Tu-Placa $se.id) { ((T "EMULADOR  ·  PARA {0}") -f $($se.para.ToUpper())) } else { ((T "EMULADOR  ·  PARA {0}  ·  TU PLACA ES OTRA") -f $($se.para.ToUpper())) }
     $g.DrawString($etq, (F 8 'fuerte'), (Pinc $(if (Emu-Para-Tu-Placa $se.id) { $Lila } else { $Naranja })), ($R.X + 30), ($R.Y + 34))
@@ -1692,7 +1698,7 @@ function Pintar-Fondo($g) {
     $g.DrawString($se.detalle, (F 10.5 'display'), (Pinc $Suave), ($R.X + 31), ($R.Y + 132))
     $g.DrawString($hLbl.Text, (F 9.5 'fuerte'), (Pinc $hLbl.ForeColor), ($R.X + 31), ($R.Y + 164))
   }
-  foreach ($t in $tarjetas[$script:vista]) { Vidrio $g $t 22 -ConSombra -Opaco:($script:vista -eq 'preguntas') }
+  foreach ($t in $tarjetas[$script:vista]) { Vidrio $g $t $RadioPanel -ConSombra -Opaco:($script:vista -eq 'preguntas') }
   if ($script:vista -eq 'inicio') {
     $T = $RectTeclas
     $g.DrawString((T 'TECLAS EN EL JUEGO'), (F 7.5 'fuerte'), (Pinc $Tenue), ($T.X + 14), ($T.Y + 12))
@@ -2302,9 +2308,9 @@ function Tarjeta-Emu($id, $x, $y) {
     $rt = Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)
     if ($sel) {
       # elegido: vidrio teñido de violeta, con el borde violeta además del brillo del vidrio
-      [Lv.Cristal]::Superficie($g, $script:lienzo, $rt, 20, (C 70 40 140 150), 1.0, 0)
-      $g.DrawPath((New-Object System.Drawing.Pen((C $Violeta.R $Violeta.G $Violeta.B 210), 1.6)), (RutaRedonda (Rect 1.3 1.3 ($s.Width - 2.6) ($s.Height - 2.6)) 19))
-    } else { Vidrio $g $rt 20 -h $st.h }
+      [Lv.Cristal]::Superficie($g, $script:lienzo, $rt, $RadioPanel, (C 70 40 140 150), 1.0, 0)
+      $g.DrawPath((New-Object System.Drawing.Pen((C $Violeta.R $Violeta.G $Violeta.B 210), 1.6)), (RutaRedonda (Rect 1.3 1.3 ($s.Width - 2.6) ($s.Height - 2.6)) ($RadioPanel - 1)))
+    } else { Vidrio $g $rt $RadioPanel -h $st.h }
     # luna chica si es el elegido, estrella si es el recomendado
     if ($sel) { $g.DrawImage($LunaBmp, [float]($s.Width - 40), 14, 22, 22) }
     $g.DrawString($em.nombre, (F 13 'titulo'), (Pinc $Texto), 14, 12)
@@ -2338,8 +2344,9 @@ function Tarjeta-Emu($id, $x, $y) {
   Agregar $p 'inicio' | Out-Null
   $tarjetasEmu[$id] = $p
   # partidas de este emulador: abrir su carpeta y transferirlas
-  $bc = Boton $IcCarpeta 180 100 30 30 $Suave ([scriptblock]::Create("Abrir-Partidas '$id'")) $null 'fantasma' $Nada (F 10.5 'icono') $p
-  $bt = Boton $IcTransferir 214 100 30 30 $Suave ([scriptblock]::Create("Ventana-Transferir '$id'")) $null 'fantasma' $Nada (F 10.5 'icono') $p
+  # a 5 px del borde: su curva (radio 15) es concéntrica con la esquina de la tarjeta (radio 20)
+  $bc = Boton $IcCarpeta 187 103 30 30 $Suave ([scriptblock]::Create("Abrir-Partidas '$id'")) $null 'fantasma' $Nada (F 10.5 'icono') $p
+  $bt = Boton $IcTransferir 221 103 30 30 $Suave ([scriptblock]::Create("Ventana-Transferir '$id'")) $null 'fantasma' $Nada (F 10.5 'icono') $p
   $tip.SetToolTip($bc, ((T "Partidas guardadas de {0}") -f $((Emu $id).nombre))); $tip.SetToolTip($bt, ((T "Transferir partidas de {0} a otro emulador") -f $((Emu $id).nombre)))
 }
 $ie = 0; foreach ($id in $Emuladores.Keys) { Tarjeta-Emu $id ($X0 + ($ie % 3) * 268) (366 + [Math]::Floor($ie / 3) * 150); $ie++ }
