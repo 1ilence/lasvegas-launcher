@@ -187,6 +187,9 @@ public static class Cristal {
   }
   // Capa de vidrio sin esmerilar: tinte, luz de arriba y borde especular.
   public static void Capa(Graphics g, RectangleF r, float rad, Color tinte, float luz, float borde) {
+    // vidrio transparente (no los rellenos de color): se ve lo de atrás doblado en el borde, casi sin desenfocar
+    if (tinte.A > 0 && tinte.A < 200 && Math.Min(r.Width, r.Height) >= 24)
+      Refractar(Lienzo, r, rad, g);
     var sm = g.SmoothingMode; g.SmoothingMode = SmoothingMode.AntiAlias;
     using (var p = Ruta(r, rad)) {
       if (tinte.A > 0) using (var b = new SolidBrush(tinte)) g.FillPath(b, p);
@@ -200,35 +203,107 @@ public static class Cristal {
     g.SmoothingMode = sm;
     Borde(g, r, rad, borde);
   }
-  // Superficie grande (tarjetas, barra lateral): esmerila lo que hay atrás en "lienzo" (la imagen donde dibuja g).
-  public static void Superficie(Graphics g, Bitmap lienzo, RectangleF r, float rad, Color tinte, float brillo, float sombra) {
-    Bitmap esm = null; Point pos = Point.Empty;
-    if (lienzo != null) {
-      var m = g.Transform.Elements; float ox = m[4], oy = m[5];
-      var ir = Rectangle.Intersect(Rectangle.Round(new RectangleF(r.X + ox, r.Y + oy, r.Width, r.Height)), new Rectangle(0, 0, lienzo.Width, lienzo.Height));
-      if (ir.Width > 6 && ir.Height > 6) {
-        int sw = Math.Max(2, ir.Width / 8), sh = Math.Max(2, ir.Height / 8);
-        using (var chico = new Bitmap(sw, sh, PixelFormat.Format32bppPArgb)) {
-          using (var gc = Graphics.FromImage(chico)) {
-            gc.InterpolationMode = InterpolationMode.HighQualityBilinear; gc.PixelOffsetMode = PixelOffsetMode.HighQuality;
-            gc.DrawImage(lienzo, new Rectangle(0, 0, sw, sh), ir, GraphicsUnit.Pixel);
-          }
-          esm = new Bitmap(ir.Width, ir.Height, PixelFormat.Format32bppPArgb);
-          using (var ge = Graphics.FromImage(esm)) using (var ia = new ImageAttributes()) {
-            ge.InterpolationMode = InterpolationMode.HighQualityBicubic; ge.PixelOffsetMode = PixelOffsetMode.HighQuality;
-            ia.SetColorMatrix(Vibrancia(1.5f, 0.03f)); ia.SetWrapMode(WrapMode.TileFlipXY);
-            int zx = (int)(ir.Width * 0.03f), zy = (int)(ir.Height * 0.03f);   // lente: lo de atrás se ve apenas más grande
-            ge.DrawImage(chico, new Rectangle(-zx, -zy, ir.Width + 2 * zx, ir.Height + 2 * zy), 0, 0, sw, sh, GraphicsUnit.Pixel, ia);
-          }
-        }
-        pos = new Point((int)Math.Round(ir.X - ox), (int)Math.Round(ir.Y - oy));
+  // ---- Lente: la refracción del vidrio líquido ----
+  // Imagen donde se está dibujando ahora (la pone PowerShell mientras arma el fondo o la foto de un control): Capa la
+  // usa para refractar lo que hay detrás del botón. Fuera de eso queda en null.
+  public static Bitmap Lienzo;
+  static int Sat(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
+  // Desenfoque de caja (dos pasadas por eje, parecido a uno gaussiano). px: ARGB, w x h.
+  static void Desenfocar(int[] px, int w, int h, int rad) {
+    if (rad < 1) return;
+    var tmp = new int[px.Length];
+    for (int pasada = 0; pasada < 2; pasada++) {
+      Caja(px, tmp, w, h, rad, true); Caja(tmp, px, w, h, rad, false);
+    }
+  }
+  static void Caja(int[] src, int[] dst, int w, int h, int rad, bool horiz) {
+    int n = horiz ? w : h, lineas = horiz ? h : w, ventana = rad * 2 + 1;
+    for (int l = 0; l < lineas; l++) {
+      int r = 0, gr = 0, b = 0;
+      Func<int, int> idx = horiz ? (Func<int, int>)(i => l * w + Math.Max(0, Math.Min(n - 1, i))) : (i => Math.Max(0, Math.Min(n - 1, i)) * w + l);
+      for (int i = -rad; i <= rad; i++) { int c = src[idx(i)]; r += (c >> 16) & 255; gr += (c >> 8) & 255; b += c & 255; }
+      for (int i = 0; i < n; i++) {
+        dst[idx(i)] = (255 << 24) | ((r / ventana) << 16) | ((gr / ventana) << 8) | (b / ventana);
+        int sale = src[idx(i - rad)], entra = src[idx(i + rad + 1)];
+        r += ((entra >> 16) & 255) - ((sale >> 16) & 255); gr += ((entra >> 8) & 255) - ((sale >> 8) & 255); b += (entra & 255) - (sale & 255);
       }
     }
+  }
+  static void Muestra(int[] px, int w, int h, float x, float y, out float r, out float g, out float b) {
+    x = Math.Max(0, Math.Min(w - 1.001f, x)); y = Math.Max(0, Math.Min(h - 1.001f, y));
+    int x0 = (int)x, y0 = (int)y; float fx = x - x0, fy = y - y0;
+    int c00 = px[y0 * w + x0], c10 = px[y0 * w + x0 + 1], c01 = px[(y0 + 1) * w + x0], c11 = px[(y0 + 1) * w + x0 + 1];
+    Func<int, int, float> L = (c, s) => (c >> s) & 255;
+    r = (L(c00, 16) * (1 - fx) + L(c10, 16) * fx) * (1 - fy) + (L(c01, 16) * (1 - fx) + L(c11, 16) * fx) * fy;
+    g = (L(c00, 8) * (1 - fx) + L(c10, 8) * fx) * (1 - fy) + (L(c01, 8) * (1 - fx) + L(c11, 8) * fx) * fy;
+    b = (L(c00, 0) * (1 - fx) + L(c10, 0) * fx) * (1 - fy) + (L(c01, 0) * (1 - fx) + L(c11, 0) * fx) * fy;
+  }
+  // Dibuja en g lo que hay detrás de r (en "lienzo") visto a través del vidrio: desenfocado (desenf px), con más
+  // color (sat), y cerca del borde (banda px) doblado hacia adentro como una lente gruesa, con el borde que junta luz
+  // y un leve corrimiento de colores. Devuelve false si no pudo (sin lienzo o fuera de él).
+  static void Refractar(Bitmap lienzo, RectangleF r, float rad, Graphics g) { Refractar(g, lienzo, r, rad, Math.Min(14, Math.Min(r.Width, r.Height) / 2.2f), 1, 1.35f, 1.0f); }
+  public static bool Refractar(Graphics g, Bitmap lienzo, RectangleF r, float rad, float banda, int desenf, float sat, float aumento) {
+    if (lienzo == null || r.Width < 6 || r.Height < 6) return false;
+    var m = g.Transform.Elements; float ox = m[4], oy = m[5];
+    var ir = Rectangle.Intersect(Rectangle.Round(new RectangleF(r.X + ox, r.Y + oy, r.Width, r.Height)), new Rectangle(0, 0, lienzo.Width, lienzo.Height));
+    if (ir.Width < 6 || ir.Height < 6) return false;
+    int w = ir.Width, h = ir.Height;
+    int[] src = new int[w * h];
+    using (var copia = new Bitmap(w, h, PixelFormat.Format32bppArgb)) {
+      using (var gc = Graphics.FromImage(copia)) { gc.CompositingMode = CompositingMode.SourceCopy; gc.InterpolationMode = InterpolationMode.NearestNeighbor; gc.DrawImage(lienzo, new Rectangle(0, 0, w, h), ir, GraphicsUnit.Pixel); }
+      var bd = copia.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+      Marshal.Copy(bd.Scan0, src, 0, src.Length); copia.UnlockBits(bd);
+    }
+    Desenfocar(src, w, h, desenf);
+    // la forma, en coordenadas de la copia
+    float cx = r.X + ox - ir.X + r.Width / 2f, cy = r.Y + oy - ir.Y + r.Height / 2f, hw = r.Width / 2f, hh = r.Height / 2f;
+    rad = Math.Max(0.5f, Math.Min(rad, Math.Min(hw, hh)));
+    float bx = hw - rad, by = hh - rad, lum = 0.2126f, lumg = 0.7152f, lumb = 0.0722f;
+    var dst = new int[w * h];
+    for (int y = 0; y < h; y++) {
+      for (int x = 0; x < w; x++) {
+        float px = x + 0.5f - cx, py = y + 0.5f - cy;
+        float qx = Math.Abs(px) - bx, qy = Math.Abs(py) - by;
+        float ex = Math.Max(qx, 0), ey = Math.Max(qy, 0);
+        float fuera = (float)Math.Sqrt(ex * ex + ey * ey) + Math.Min(Math.Max(qx, qy), 0) - rad;   // < 0 adentro
+        float cob = Math.Max(0, Math.Min(1, 0.5f - fuera));
+        if (cob <= 0) continue;
+        float d = -fuera;   // distancia al borde, adentro
+        // normal hacia afuera
+        float nx, ny;
+        if (qx > 0 && qy > 0) { float l = (float)Math.Sqrt(qx * qx + qy * qy); nx = qx / l * Math.Sign(px); ny = qy / l * Math.Sign(py); }
+        else if (qx > qy) { nx = Math.Sign(px); ny = 0; } else { nx = 0; ny = Math.Sign(py); }
+        float t = banda > 0 ? Math.Max(0, 1 - d / banda) : 0;
+        float s = banda * 0.9f * t * t;   // cuánto se dobla hacia adentro (más cerca del borde, más)
+        // un leve aumento general, desde el centro
+        float zx = cx + px / aumento, zy = cy + py / aumento;
+        float sr, sg, sb, tr, tg, tb;
+        Muestra(src, w, h, zx - nx * s * 1.12f, zy - ny * s * 1.12f, out sr, out tg, out tb);
+        Muestra(src, w, h, zx - nx * s, zy - ny * s, out tr, out sg, out tb);
+        Muestra(src, w, h, zx - nx * s * 0.88f, zy - ny * s * 0.88f, out tr, out tg, out sb);
+        float y0 = sr * lum + sg * lumg + sb * lumb;
+        sr = y0 + (sr - y0) * sat; sg = y0 + (sg - y0) * sat; sb = y0 + (sb - y0) * sat;
+        float luz = 255 * (0.035f + 0.16f * t * t * t);   // el borde junta luz
+        sr += luz; sg += luz; sb += luz;
+        int a = (int)(cob * 255);
+        dst[y * w + x] = (a << 24) | (Sat((int)sr) << 16) | (Sat((int)sg) << 8) | Sat((int)sb);
+      }
+    }
+    using (var sal = new Bitmap(w, h, PixelFormat.Format32bppArgb)) {
+      var bd = sal.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+      Marshal.Copy(dst, 0, bd.Scan0, dst.Length); sal.UnlockBits(bd);
+      g.DrawImageUnscaled(sal, (int)Math.Round(ir.X - ox), (int)Math.Round(ir.Y - oy));
+    }
+    return true;
+  }
+  // Superficie grande (tarjetas, barra lateral): esmerila lo que hay atrás en "lienzo" (la imagen donde dibuja g).
+  public static void Superficie(Graphics g, Bitmap lienzo, RectangleF r, float rad, Color tinte, float brillo, float sombra) {
+    // lo de atrás, visto a través del vidrio (antes de la sombra, que va solo afuera)
+    Refractar(g, lienzo, r, rad, Math.Min(22, Math.Min(r.Width, r.Height) / 3f), 5, 1.5f, 1.03f);
     Sombra(g, r, rad, sombra);
     var sm = g.SmoothingMode; g.SmoothingMode = SmoothingMode.AntiAlias;
     using (var p = Ruta(r, rad)) {
       var st = g.Save(); g.SetClip(p, CombineMode.Intersect);
-      if (esm != null) { g.DrawImageUnscaled(esm, pos.X, pos.Y); esm.Dispose(); }
       using (var b = new SolidBrush(tinte)) g.FillPath(b, p);
       float alto = Math.Min(r.Height * 0.5f, 110);
       using (var lb = new LinearGradientBrush(new RectangleF(r.X, r.Y - 1, r.Width, alto + 2), W(18 + 12 * brillo), W(0), 90f)) g.FillRectangle(lb, r.X, r.Y, r.Width, alto);
@@ -1440,7 +1515,7 @@ function Entre($a, $b, $t) { $t = [Math]::Max(0.0, [Math]::Min(1.0, [double]$t))
 # tinte violeta, luz de arriba y borde especular. Opaco: casi sin transparencia (Preguntas: mucho texto).
 $script:lienzo = $null
 function Vidrio($g, $r, $rad, [switch]$Opaco, $h = 0, [switch]$ConSombra) {
-  $tinte = if ($Opaco) { C $Tarjeta.R $Tarjeta.G $Tarjeta.B 225 } else { Entre (C 34 27 70 118) (C 48 38 96 150) $h }
+  $tinte = if ($Opaco) { C $Tarjeta.R $Tarjeta.G $Tarjeta.B 225 } else { Entre (C 34 27 70 78) (C 48 38 96 112) $h }
   [Lv.Cristal]::Superficie($g, $script:lienzo, $r, [float]$rad, $tinte, [float]$h, [float]$(if ($ConSombra) { 1 } else { 0 }))
 }
 function Sombra($g, $r, $rad) { [Lv.Cristal]::Sombra($g, $r, [float]$rad, 1.0) }
@@ -1647,7 +1722,7 @@ function Pintar-Fondo($g) {
   # barra lateral: vidrio pegado a los bordes de la ventana (sus esquinas son las de la ventana, concéntricas con
   # todo lo de adentro); del lado derecho, una línea de luz fina como separador
   foreach ($st in $Cielo) { if ($st.x -lt $LAT -and -not $st.tw) { $g.FillEllipse((Pinc (C 220 200 255 $st.a)), [float]$st.x, [float]$st.y, [float]$st.t, [float]$st.t) } }
-  [Lv.Cristal]::Superficie($g, $script:lienzo, (Rect -40 -40 ($LAT + 40) ($AltoV + 80)), 0.5, (C 20 14 42 168), 0, 1)
+  [Lv.Cristal]::Superficie($g, $script:lienzo, (Rect -40 -40 ($LAT + 40) ($AltoV + 80)), 0.5, (C 20 14 42 128), 0, 1)
   $sep = New-Object System.Drawing.Drawing2D.LinearGradientBrush((Rect 0 -1 1 ($AltoV + 2)), (C 255 255 255 40), (C 255 255 255 12), 90.0)
   $g.FillRectangle($sep, ($LAT - 1), 0, 1, $AltoV)
   # logo con un resplandor violeta detrás, título y versión con aire entre ellos
@@ -1755,7 +1830,7 @@ function Asegurar-Cache {
   $v = $script:vista
   if (-not $script:caches[$v]) {
     $bm = New-Object System.Drawing.Bitmap($AnchoV, $AltoV, [System.Drawing.Imaging.PixelFormat]::Format32bppPArgb)
-    $gc = [System.Drawing.Graphics]::FromImage($bm); Suavizar $gc; $script:lienzo = $bm; Pintar-Fondo $gc; $script:lienzo = $null; $gc.Dispose()
+    $gc = [System.Drawing.Graphics]::FromImage($bm); Suavizar $gc; $script:lienzo = $bm; [Lv.Cristal]::Lienzo = $bm; try { Pintar-Fondo $gc } finally { $script:lienzo = $null; [Lv.Cristal]::Lienzo = $null }; $gc.Dispose()
     $script:caches[$v] = $bm; $script:gens[$v] = ++$script:genN; [Lv.Fotos]::Limpiar()
   }
   $script:cache = $script:caches[$v]
@@ -1829,12 +1904,12 @@ function Foto-Var($s, $base, [int]$va, [int]$vb) {
   if ($t.Contains('h')) { $t.h = [double]$va; $t.hover = [bool]$va }
   if (Pulso $t) { $t.fase = $(if ($vb) { 0 } else { 20 }) }
   if ($t.Contains('sweep')) { $t.sweep = -1.0 }
-  try { $script:lienzo = $bm; & $t.dibujar $s (New-Object System.Windows.Forms.PaintEventArgs($g, $dst)) }
+  try { $script:lienzo = $bm; [Lv.Cristal]::Lienzo = $bm; & $t.dibujar $s (New-Object System.Windows.Forms.PaintEventArgs($g, $dst)) }
   finally {
     if ($t.Contains('h')) { $t.h = $gh; $t.hover = $gv }
     if (Pulso $t) { $t.fase = $gf }
     if ($t.Contains('sweep')) { $t.sweep = $gs }
-    $script:lienzo = $null; $g.Dispose()
+    $script:lienzo = $null; [Lv.Cristal]::Lienzo = $null; $g.Dispose()
   }
   $t.fotos[$k] = $bm; $bm
 }
@@ -2308,7 +2383,7 @@ function Tarjeta-Emu($id, $x, $y) {
     $rt = Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)
     if ($sel) {
       # elegido: vidrio teñido de violeta, con el borde violeta además del brillo del vidrio
-      [Lv.Cristal]::Superficie($g, $script:lienzo, $rt, $RadioPanel, (C 70 40 140 150), 1.0, 0)
+      [Lv.Cristal]::Superficie($g, $script:lienzo, $rt, $RadioPanel, (C 70 40 140 112), 1.0, 0)
       $g.DrawPath((New-Object System.Drawing.Pen((C $Violeta.R $Violeta.G $Violeta.B 210), 1.6)), (RutaRedonda (Rect 1.3 1.3 ($s.Width - 2.6) ($s.Height - 2.6)) ($RadioPanel - 1)))
     } else { Vidrio $g $rt $RadioPanel -h $st.h }
     # luna chica si es el elegido, estrella si es el recomendado
