@@ -94,7 +94,8 @@ public static class Motor {
   }
   public static void Barrido(Graphics g, int w, int h, double sweep, float m) {
     float sx = (float)(-50 + (w + 100) * sweep);
-    using (var p = Redonda(new RectangleF(0.5f + m, 0.5f + m, w - 1 - 2 * m, h - 1 - 2 * m), 10))
+    // con la misma forma del botón (cápsula): con otra se veía una caja en las esquinas mientras cruzaba
+    using (var p = Redonda(new RectangleF(0.5f + m, 0.5f + m, w - 1 - 2 * m, h - 1 - 2 * m), (h - 1 - 2 * m) / 2f))
     using (var band = new LinearGradientBrush(new RectangleF(sx - 45, 0, 90, h), Color.Transparent, Color.Transparent, 0f)) {
       var cb = new ColorBlend(); cb.Colors = new Color[] { Color.FromArgb(0, 255, 255, 255), Color.FromArgb(70, 255, 255, 255), Color.FromArgb(0, 255, 255, 255) };
       cb.Positions = new float[] { 0, 0.5f, 1 }; band.InterpolationColors = cb;
@@ -295,6 +296,69 @@ public static class Cristal {
       g.DrawImageUnscaled(sal, (int)Math.Round(ir.X - ox), (int)Math.Round(ir.Y - oy));
     }
     return true;
+  }
+  // ---- Lupa: el vidrio líquido bajo el mouse ----
+  // Donde está el mouse el vidrio se vuelve una lente: lo de abajo se agranda hacia el puntero y, cerca del borde,
+  // se dobla hacia adentro con un leve corrimiento de colores; el borde se enciende solo en ese tramo. Afuera del
+  // alcance de la lente el botón queda igual (se funde de a poco). foto: la imagen ya armada del botón.
+  static Bitmap lupaFoto; static int[] lupaPx;
+  public static void Lupa(Graphics g, Bitmap foto, RectangleF r, float rad, float mx, float my, float fuerza) {
+    if (foto == null || fuerza <= 0.01f) return;
+    int w = foto.Width, h = foto.Height;
+    if (!ReferenceEquals(foto, lupaFoto) || lupaPx == null || lupaPx.Length != w * h) {
+      var px = new int[w * h];
+      using (var copia = new Bitmap(w, h, PixelFormat.Format32bppArgb)) {
+        using (var gc = Graphics.FromImage(copia)) { gc.CompositingMode = CompositingMode.SourceCopy; gc.DrawImageUnscaled(foto, 0, 0); }
+        var bd = copia.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        Marshal.Copy(bd.Scan0, px, 0, px.Length); copia.UnlockBits(bd);
+      }
+      lupaFoto = foto; lupaPx = px;
+    }
+    var src = lupaPx;
+    float R = Math.Max(28, Math.Min(r.Height * 1.2f, 56));
+    int x0 = Math.Max(0, (int)(mx - R)), y0 = Math.Max(0, (int)(my - R)), x1 = Math.Min(w, (int)(mx + R) + 1), y1 = Math.Min(h, (int)(my + R) + 1);
+    int bw = x1 - x0, bh = y1 - y0;
+    if (bw < 2 || bh < 2) return;
+    float cx = r.X + r.Width / 2f, cy = r.Y + r.Height / 2f, hw = r.Width / 2f, hh = r.Height / 2f;
+    rad = Math.Max(0.5f, Math.Min(rad, Math.Min(hw, hh)));
+    float bx = hw - rad, by = hh - rad, banda = Math.Min(12, hh * 0.8f);
+    var dst = new int[bw * bh];
+    for (int y = y0; y < y1; y++) {
+      for (int x = x0; x < x1; x++) {
+        float px = x + 0.5f - cx, py = y + 0.5f - cy;
+        float qx = Math.Abs(px) - bx, qy = Math.Abs(py) - by;
+        float ex = Math.Max(qx, 0), ey = Math.Max(qy, 0);
+        float fuera = (float)Math.Sqrt(ex * ex + ey * ey) + Math.Min(Math.Max(qx, qy), 0) - rad;
+        float cob = Math.Max(0, Math.Min(1, 0.5f - fuera));
+        if (cob <= 0) continue;
+        float dx = x + 0.5f - mx, dy = y + 0.5f - my, dist = (float)Math.Sqrt(dx * dx + dy * dy);
+        if (dist >= R) continue;
+        float f = 1 - dist / R; f = f * f * (3 - 2 * f);   // suave hacia afuera de la lente
+        float d = -fuera, nx, ny;
+        if (qx > 0 && qy > 0) { float l = (float)Math.Sqrt(qx * qx + qy * qy); nx = qx / l * Math.Sign(px); ny = qy / l * Math.Sign(py); }
+        else if (qx > qy) { nx = Math.Sign(px); ny = 0; } else { nx = 0; ny = Math.Sign(py); }
+        // agranda hacia el mouse y, cerca del borde, dobla hacia adentro
+        float k = 1 - 0.3f * fuerza * f;
+        float t = Math.Max(0, 1 - d / banda), s = banda * 0.8f * t * t * f * fuerza;
+        float sx = mx + dx * k - nx * s, sy = my + dy * k - ny * s;
+        float cr, cg, cb, tr, tg, tb;
+        Muestra(src, w, h, sx - nx * s * 0.18f - 0.5f, sy - ny * s * 0.18f - 0.5f, out cr, out tg, out tb);
+        Muestra(src, w, h, sx - 0.5f, sy - 0.5f, out tr, out cg, out tb);
+        Muestra(src, w, h, sx + nx * s * 0.18f - 0.5f, sy + ny * s * 0.18f - 0.5f, out tr, out tg, out cb);
+        // el borde junta luz solo en el tramo cerca del mouse; un poco más de brillo adentro de la lente
+        float luz = 255 * f * fuerza * (0.05f + 0.5f * t * t * t);
+        cr += luz; cg += luz; cb += luz;
+        int a = (int)(cob * Math.Min(1, f * 3.5f) * 255);
+        dst[(y - y0) * bw + (x - x0)] = (a << 24) | (Sat((int)cr) << 16) | (Sat((int)cg) << 8) | Sat((int)cb);
+      }
+    }
+    using (var sal = new Bitmap(bw, bh, PixelFormat.Format32bppArgb)) {
+      var bd = sal.LockBits(new Rectangle(0, 0, bw, bh), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+      Marshal.Copy(dst, 0, bd.Scan0, dst.Length); sal.UnlockBits(bd);
+      var cm = g.CompositingMode; g.CompositingMode = CompositingMode.SourceOver;
+      g.DrawImageUnscaled(sal, x0, y0);
+      g.CompositingMode = cm;
+    }
   }
   // Superficie grande (tarjetas, barra lateral): esmerila lo que hay atrás en "lienzo" (la imagen donde dibuja g).
   public static void Superficie(Graphics g, Bitmap lienzo, RectangleF r, float rad, Color tinte, float brillo, float sombra) {
@@ -1712,7 +1776,8 @@ $RectTeclas = Rect ($X0 + 268) 516 524 138
 $tarjetas = @{
   inicio    = @($RectTeclas)
   instalar  = @((Rect $X0 96 $ANCHO 240))
-  ajustes   = @((Rect $X0 96 $ANCHO 92), (Rect $X0 200 $ANCHO 134), (Rect $X0 340 $ANCHO 84), (Rect $X0 436 $ANCHO 98), (Rect $X0 546 $ANCHO 130))
+  # mismo aire arriba y abajo del contenido (18 px) y 12 px entre tarjetas
+  ajustes   = @((Rect $X0 96 $ANCHO 92), (Rect $X0 200 $ANCHO 143), (Rect $X0 355 $ANCHO 80), (Rect $X0 447 $ANCHO 98), (Rect $X0 557 $ANCHO 128))
   preguntas = @((Rect $X0 96 $ANCHO 584))
 }
 # Todo lo quieto (fondo, barra, portada, tarjetas) se dibuja UNA vez en $script:cache; cada repintado solo copia esa imagen
@@ -1950,7 +2015,9 @@ function Pintura($c, [scriptblock]$dibujar) {
       $lz = [double]$t.luz + 0.3 * $a
       if ($lz -gt 0.01) {
         $m = [float]$(if ($t.margen) { $t.margen } else { 0 }); $rr = Rect (0.5 + $m) (0.5 + $m) ($s.Width - 1 - 2 * $m) ($s.Height - 1 - 2 * $m)
-        [Lv.Cristal]::Luz($g, $rr, [float]($rr.Height / 2), [float]$t.lx, [float]$t.ly, [float][Math]::Min(1.0, $lz), [System.Drawing.Color]::White)
+        # vidrio líquido bajo el mouse: lente que sigue al puntero (más fuerte al apretar)
+        $fz = [Math]::Min(1.0, 0.7 * $a + 0.6 * [double]$t.luz)
+        [Lv.Cristal]::Lupa($g, $(if ($f10 -and $a -ge 0.5) { $f10 } else { $f00 }), $rr, [float]($rr.Height / 2), [float]$t.lx, [float]$t.ly, [float]$fz)
       }
     }
     if ($a -le 0 -and $b -le 0 -and $lz -le 0.01 -and -not ($t.sweep -ge 0 -and -not $t.apagado) -and -not ($t.brillo -and $t.parts)) { [Lv.Fotos]::Guardar($s, $f00) }
@@ -2973,24 +3040,24 @@ $swPantalla = Interruptor ($xd - 46) 250 $cfg.pantallaCompleta { Cambiar-Pantall
 Etiqueta 'Debug' ($X0 + 24) 290 400 22 (F 10) $Texto 'ajustes' | Out-Null
 Etiqueta (T 'Muestra la consola con el registro mientras jugás (para reportar errores).') ($X0 + 24) 310 560 18 (F 9) $Tenue 'ajustes' | Out-Null
 $swDebug = Interruptor ($xd - 46) 294 $cfg.debug { Cambiar-Debug } 'ajustes'
-Titulo-Tarjeta (T 'Carpetas') 354
-Etiqueta (T 'Las Vegas, los emuladores, tus partidas y la caché.') ($X0 + 24) 382 330 18 (F 9) $Tenue 'ajustes' | Out-Null
-Boton (T 'Carpeta de Las Vegas') ($xd - 190) 360 190 40 $Texto { Abrir-Carpeta $Base } 'ajustes' 'fantasma' | Out-Null
-Boton (T 'Transferir partidas') ($xd - 390) 360 190 40 $Texto { Ventana-Transferir $script:sel } 'ajustes' 'fantasma' | Out-Null
+Titulo-Tarjeta (T 'Carpetas') 369
+Etiqueta (T 'Las Vegas, los emuladores, tus partidas y la caché.') ($X0 + 24) 397 330 18 (F 9) $Tenue 'ajustes' | Out-Null
+Boton (T 'Carpeta de Las Vegas') ($xd - 190) 375 190 40 $Texto { Abrir-Carpeta $Base } 'ajustes' 'fantasma' | Out-Null
+Boton (T 'Transferir partidas') ($xd - 390) 375 190 40 $Texto { Ventana-Transferir $script:sel } 'ajustes' 'fantasma' | Out-Null
 # Memoria de shaders de NVIDIA: 1024 MiB en placas de 8 GB o menos, 2048 en las más grandes.
 function Mb-Heap { $v = try { (Datos-PC).vram } catch { 0 }; if ($v -gt 0 -and $v -le 8) { 1024 } else { 2048 } }
 $MbHeap = Mb-Heap
-Titulo-Tarjeta (T 'Tu PC') 450
-Etiqueta ((T "{0}  ·  {1} núcleos  ·  {2} GB de RAM") -f $(if ($PlacaVideo) { $PlacaVideo } else { (T 'Placa de video no detectada') }), $NucleosPC, $RamGB) ($X0 + 24) 476 560 20 (F 9.5) $Suave 'ajustes' | Out-Null
-$lblHeap = Etiqueta '' ($X0 + 24) 500 540 20 (F 9) $Tenue 'ajustes'
-$btnHeap = Boton ((T "Poner {0} MiB") -f $MbHeap) ($xd - 170) 474 170 40 $Violeta { Poner-Heap } 'ajustes'
+Titulo-Tarjeta (T 'Tu PC') 461
+Etiqueta ((T "{0}  ·  {1} núcleos  ·  {2} GB de RAM") -f $(if ($PlacaVideo) { $PlacaVideo } else { (T 'Placa de video no detectada') }), $NucleosPC, $RamGB) ($X0 + 24) 487 560 20 (F 9.5) $Suave 'ajustes' | Out-Null
+$lblHeap = Etiqueta '' ($X0 + 24) 511 540 20 (F 9) $Tenue 'ajustes'
+$btnHeap = Boton ((T "Poner {0} MiB") -f $MbHeap) ($xd - 170) 485 170 40 $Violeta { Poner-Heap } 'ajustes'
 $tip.SetToolTip($lblHeap, (T 'Memoria de shaders del driver de NVIDIA para el emulador. En 512 MiB puede cerrar el juego con 0x887A0005.'))
-Titulo-Tarjeta (T 'Acerca de Las Vegas') 560
-Etiqueta ((T "Las Vegas v{0}  ·  creado por 1lence") -f $VersionLasVegas) ($X0 + 24) 588 500 22 (F 10) $Suave 'ajustes' | Out-Null
-$lblSilAct = Etiqueta (T 'Todos los derechos reservados. Los emuladores son de sus autores (licencia GPL).') ($X0 + 24) 612 520 20 (F 9) $Tenue 'ajustes'
-$lnkDiscord = Etiqueta (T 'Discord de la comunidad') ($X0 + 24) 640 200 20 (F 9 'fuerte') $Lila 'ajustes'; $lnkDiscord.Cursor = 'Hand'; $lnkDiscord.Add_Click({ Start-Process $DiscordLasVegas })
-$lnkWeb = Etiqueta (T 'Página de Las Vegas') ($X0 + 230) 640 180 20 (F 9 'fuerte') $Lila 'ajustes'; $lnkWeb.Cursor = 'Hand'; $lnkWeb.Add_Click({ Start-Process $WebLasVegas })
-$lnkNovedades = Etiqueta (T 'Novedades') ($X0 + 420) 640 120 20 (F 9 'fuerte') $Lila 'ajustes'; $lnkNovedades.Cursor = 'Hand'; $lnkNovedades.Add_Click({ Ventana-Changelog })
+Titulo-Tarjeta (T 'Acerca de Las Vegas') 571
+Etiqueta ((T "Las Vegas v{0}  ·  creado por 1lence") -f $VersionLasVegas) ($X0 + 24) 599 500 22 (F 10) $Suave 'ajustes' | Out-Null
+$lblSilAct = Etiqueta (T 'Todos los derechos reservados. Los emuladores son de sus autores (licencia GPL).') ($X0 + 24) 623 520 20 (F 9) $Tenue 'ajustes'
+$lnkDiscord = Etiqueta (T 'Discord de la comunidad') ($X0 + 24) 651 200 20 (F 9 'fuerte') $Lila 'ajustes'; $lnkDiscord.Cursor = 'Hand'; $lnkDiscord.Add_Click({ Start-Process $DiscordLasVegas })
+$lnkWeb = Etiqueta (T 'Página de Las Vegas') ($X0 + 230) 651 180 20 (F 9 'fuerte') $Lila 'ajustes'; $lnkWeb.Cursor = 'Hand'; $lnkWeb.Add_Click({ Start-Process $WebLasVegas })
+$lnkNovedades = Etiqueta (T 'Novedades') ($X0 + 420) 651 120 20 (F 9 'fuerte') $Lila 'ajustes'; $lnkNovedades.Cursor = 'Hand'; $lnkNovedades.Add_Click({ Ventana-Changelog })
 # "Buscar actualización" del launcher va en la barra lateral, arriba (siempre visible, sin tapar el hero). La versión se pinta en la cabecera.
 # Con versión nueva el mismo botón brilla (contorno y partículas, en un margen de 5 px alrededor) y abre la actualización.
 $btnSilAct = Boton (T 'Buscar actualización') 11 ((SY 86 92) - 5) ($LAT - 22) 46 $Texto { if ($this.Tag.brillo) { Ventana-Lanzador } else { Buscar-Lanzador $true } } $null 'fantasma' $Lateral (F 9 'fuerte')

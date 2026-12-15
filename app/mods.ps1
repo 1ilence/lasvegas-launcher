@@ -491,7 +491,8 @@ foreach ($m in $ModsCat.Values) {
   $c.desc = Etiqueta $m.desc 24 42 ($xdM - 250) 18 (F 9) $Suave $null $Tarjeta $c.panel
   $c.estado = Etiqueta '' 24 64 ($xdM - 250) 18 (F 9 'fuerte') $Tenue $null $Tarjeta $c.panel
   $c.boton = Boton (T 'Instalar') ($xdM - 130) 27 130 38 $Violeta ([scriptblock]::Create("if (-not `$this.Tag.apagado) { Accion-Mod '$($m.id)' }")) $null 'lleno' $Tarjeta $null $c.panel
-  $c.web = Boton (T 'Página') ($xdM - 230) 27 90 38 $Texto ([scriptblock]::Create("Start-Process 'https://github.com/$($m.repo)'")) $null 'fantasma' $Tarjeta $null $c.panel
+  # la página del mod: botón redondo con el ícono de enlace
+  $c.web = Boton (Icono 0xE71B '🔗') ($xdM - 130 - 12 - 38) 27 38 38 $Texto ([scriptblock]::Create("Start-Process 'https://github.com/$($m.repo)'")) $null 'fantasma' $Tarjeta (F 12 'icono') $c.panel
   $tip.SetToolTip($c.web, "github.com/$($m.repo)")
   $tarjetasMods[$m.id] = $c
 }
