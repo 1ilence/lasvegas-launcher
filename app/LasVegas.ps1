@@ -2158,7 +2158,8 @@ function Nav($id, $texto, $icono, $y, $apagado = $false) {
       [System.Windows.Forms.TextRenderer]::DrawText($g, $st.texto, (F 10.5 'fuerte'), (New-Object System.Drawing.Rectangle(48, 0, 76, 40)), $tc, $flags)
       # chip PRONTO
       [Lv.Cristal]::Capa($g, (Rect ($s.Width - 70) 11 58 18), 9, (C 150 92 255 46), 0.6, 0.5)
-      [System.Windows.Forms.TextRenderer]::DrawText($g, 'BETA', (F 7.5 'fuerte'), (New-Object System.Drawing.Rectangle(($s.Width - 70), 11, 58, 18)), $Lila, (C 26 21 50), [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, SingleLine, NoPadding')
+      # texto suave y sin fondo (sobre el vidrio de la barra)
+      Texto-Liso ($g) ('BETA') (F 7.5 'fuerte') ((New-Object System.Drawing.Rectangle(($s.Width - 70), 11, 58, 18))) ($Lila) ([System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, NoPadding, SingleLine')
     } else {
       $tc = if ($sel -or $st.hover) { $Texto } else { $Suave }
       [System.Windows.Forms.TextRenderer]::DrawText($g, $st.icono, (F 12 'icono'), (New-Object System.Drawing.Rectangle(16, 0, 26, 40)), $(if ($sel) { $Lila } else { $tc }), $flags)
