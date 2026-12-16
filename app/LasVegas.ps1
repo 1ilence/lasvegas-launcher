@@ -398,6 +398,90 @@ public static class Cristal {
     Borde(g, r, rad, 0.7f * fuerza);
   }
 }
+// ---- Menú ⋯ con vidrio: el dibujo de los menús desplegables ----
+// Tag de cada opción: el ícono (un carácter de la fuente de íconos); "!" adelante = acción que borra (en rojo);
+// "titulo" = encabezado de grupo (chico, en mayúsculas, sin resaltar).
+public class MenuVidrio : ToolStripRenderer {
+  public Font Iconos;
+  public Color Texto = Color.FromArgb(236, 232, 250), Tenue = Color.FromArgb(150, 140, 188), Lila = Color.FromArgb(201, 160, 255), Peligro = Color.FromArgb(255, 112, 122);
+  static readonly Color F1 = Color.FromArgb(38, 30, 72), F2 = Color.FromArgb(22, 17, 44);
+  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int s);
+  // esquinas redondeadas de Windows 11 y su borde fino en el color del vidrio
+  public static void Redondear(Control c) {
+    try { int v = 2; DwmSetWindowAttribute(c.Handle, 33, ref v, 4); int b = 0x00684A54 /* BGR de (84,74,104) */; DwmSetWindowAttribute(c.Handle, 34, ref b, 4); } catch { }
+  }
+  static bool EsTitulo(ToolStripItem i) { return "titulo".Equals(i.Tag as string); }
+  static bool EsPeligro(ToolStripItem i) { var t = i.Tag as string; return t != null && t.StartsWith("!"); }
+  static string Glifo(ToolStripItem i) { var t = i.Tag as string; if (t == null || t == "titulo") return null; return t.StartsWith("!") ? t.Substring(1) : t; }
+  protected override void Initialize(ToolStrip ts) { base.Initialize(ts); ts.Padding = new Padding(0, 6, 0, 6); }
+  protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e) {
+    var r = new Rectangle(Point.Empty, e.ToolStrip.Size);
+    using (var b = new LinearGradientBrush(new Rectangle(r.X, r.Y - 1, r.Width, r.Height + 2), F1, F2, 90f)) e.Graphics.FillRectangle(b, r);
+    // brillo del vidrio arriba
+    using (var b = new LinearGradientBrush(new Rectangle(0, 0, r.Width, 40), Color.FromArgb(22, 255, 255, 255), Color.FromArgb(0, 255, 255, 255), 90f)) e.Graphics.FillRectangle(b, 0, 0, r.Width, 40);
+    using (var p = new Pen(Color.FromArgb(46, 255, 255, 255))) e.Graphics.DrawLine(p, 10, 0, r.Width - 10, 0);
+  }
+  protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e) { }
+  protected override void OnRenderImageMargin(ToolStripRenderEventArgs e) { }
+  // la imagen de cada opción es un hueco transparente (reserva el lugar del ícono, que se dibuja en OnRenderItemText)
+  protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e) { }
+  protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e) {
+    var i = e.Item; if (EsTitulo(i) || !i.Enabled || !(i.Selected || (i is ToolStripMenuItem && ((ToolStripMenuItem)i).DropDown.Visible))) return;
+    var g = e.Graphics; var sm = g.SmoothingMode; g.SmoothingMode = SmoothingMode.AntiAlias;
+    // dentro del ancho real del menú (el de la opción puede pasarse del borde)
+    float w = Math.Min(i.Width, e.ToolStrip.ClientSize.Width - i.Bounds.X);
+    var r = new RectangleF(6, 1, w - 12, i.Height - 2);
+    using (var p = Cristal.Ruta(r, 8)) {
+      Color c = EsPeligro(i) ? Color.FromArgb(46, 255, 90, 100) : Color.FromArgb(26, 255, 255, 255);
+      using (var b = new SolidBrush(c)) g.FillPath(b, p);
+      using (var pe = new Pen(EsPeligro(i) ? Color.FromArgb(60, 255, 112, 122) : Color.FromArgb(30, 255, 255, 255))) g.DrawPath(pe, p);
+    }
+    g.SmoothingMode = sm;
+  }
+  protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e) {
+    var i = e.Item; var g = e.Graphics;
+    var fl = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis;
+    if (EsTitulo(i)) {
+      TextRenderer.DrawText(g, e.Text.ToUpperInvariant(), e.TextFont, new Rectangle(18, 0, i.Width - 24, i.Height), Tenue, fl);
+      return;
+    }
+    Color tc = !i.Enabled ? Tenue : EsPeligro(i) ? Peligro : Texto;
+    var gl = Glifo(i);
+    if (gl != null && Iconos != null) {
+      // el ícono en un recuadro redondeado del color de la acción
+      var sm = g.SmoothingMode; g.SmoothingMode = SmoothingMode.AntiAlias;
+      var rc = new RectangleF(14, (i.Height - 24) / 2f, 24, 24);
+      Color ci = EsPeligro(i) ? Peligro : Lila;
+      using (var p = Cristal.Ruta(rc, 7)) {
+        using (var b = new SolidBrush(Color.FromArgb(i.Selected ? 52 : 34, ci))) g.FillPath(b, p);
+        using (var pe = new Pen(Color.FromArgb(i.Selected ? 90 : 56, ci))) g.DrawPath(pe, p);
+      }
+      g.SmoothingMode = sm;
+      TextRenderer.DrawText(g, gl, Iconos, Rectangle.Round(rc), i.Enabled ? ci : Tenue, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+    }
+    int tx = Math.Max(e.TextRectangle.X, 18);
+    int der = (i is ToolStripMenuItem && ((ToolStripMenuItem)i).HasDropDownItems) ? 30 : 14;   // lugar para la flecha solo si tiene submenú
+    var tr = new Rectangle(tx, 0, i.Width - tx - der, i.Height);
+    TextRenderer.DrawText(g, e.Text, e.TextFont, tr, tc, fl);
+  }
+  protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e) {
+    int y = e.Item.Height / 2;
+    using (var p = new Pen(Color.FromArgb(26, 255, 255, 255))) e.Graphics.DrawLine(p, 16, y, e.Item.Width - 16, y);
+  }
+  protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e) {
+    // flecha de submenú: un chevron fino
+    var g = e.Graphics; var sm = g.SmoothingMode; g.SmoothingMode = SmoothingMode.AntiAlias;
+    var r = e.ArrowRectangle; float cx = r.X + r.Width / 2f, cy = r.Y + r.Height / 2f;
+    using (var p = new Pen(e.Item.Selected ? Texto : Tenue, 1.6f)) { p.StartCap = p.EndCap = LineCap.Round; g.DrawLines(p, new[] { new PointF(cx - 2, cy - 4), new PointF(cx + 2, cy), new PointF(cx - 2, cy + 4) }); }
+    g.SmoothingMode = sm;
+  }
+  protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e) {
+    var g = e.Graphics; var sm = g.SmoothingMode; g.SmoothingMode = SmoothingMode.AntiAlias;
+    var r = e.ImageRectangle; float cx = r.X + r.Width / 2f, cy = r.Y + r.Height / 2f;
+    using (var p = new Pen(Lila, 2f)) { p.StartCap = p.EndCap = LineCap.Round; p.LineJoin = LineJoin.Round; g.DrawLines(p, new[] { new PointF(cx - 5, cy), new PointF(cx - 1.5f, cy + 3.5f), new PointF(cx + 5, cy - 4) }); }
+    g.SmoothingMode = sm;
+  }
+}
 public static class Vida {
   class Estrella { public Rectangle caja; public Bitmap[] spr; public double ph, vel; public bool portada, oculta; public int lvl; }
   class Chispa { public double x, y, v, t, ph, a; }
@@ -2021,7 +2105,8 @@ function Pintura($c, [scriptblock]$dibujar) {
         $m = [float]$(if ($t.margen) { $t.margen } else { 0 }); $rr = Rect (0.5 + $m) (0.5 + $m) ($s.Width - 1 - 2 * $m) ($s.Height - 1 - 2 * $m)
         # vidrio líquido bajo el mouse: lente que sigue al puntero (más fuerte al apretar)
         $fz = [Math]::Min(1.0, 0.7 * $a + 0.6 * [double]$t.luz)
-        [Lv.Cristal]::Lupa($g, $(if ($f10 -and $a -ge 0.5) { $f10 } else { $f00 }), $rr, [float]($rr.Height / 2), [float]$t.lx, [float]$t.ly, [float]$fz)
+        $radL = if ($t.radio) { [float]$t.radio } else { [float]($rr.Height / 2) }
+        [Lv.Cristal]::Lupa($g, $(if ($f10 -and $a -ge 0.5) { $f10 } else { $f00 }), $rr, $radL, [float]$t.lx, [float]$t.ly, [float]$fz)
       }
     }
     if ($a -le 0 -and $b -le 0 -and $lz -le 0.01 -and -not ($t.sweep -ge 0 -and -not $t.apagado) -and -not ($t.brillo -and $t.parts)) { [Lv.Fotos]::Guardar($s, $f00) }
@@ -2116,10 +2201,11 @@ function Boton($t, $x, $y, $w, $h, $color, $accion, $vista, $estilo = 'lleno', $
         $g.TextRenderingHint = 'AntiAliasGridFit'
         # centrado vertical exacto: se mide el alto real de cada texto (sin el margen de la fuente) y se ubica al medio
         $fmt = [System.Drawing.StringFormat]::GenericTypographic
-        $fi = F 12 'icono'; $hi = $g.MeasureString($st.icono, $fi, 100, $fmt).Height
-        $g.DrawString($st.icono, $fi, (Pinc $Estrella), [float]14, [float](($s.Height - $hi) / 2 + 0.5), $fmt)
-        $ht = $g.MeasureString($st.texto, $st.font, 1000, $fmt).Height
-        $g.DrawString($st.texto, $st.font, (Pinc $tc), [float]36, [float](($s.Height - $ht) / 2), $fmt)
+        $fi = F 12 'icono'; $mi = $g.MeasureString($st.icono, $fi, 100, $fmt); $mt = $g.MeasureString($st.texto, $st.font, 1000, $fmt)
+        # ícono y texto como un bloque centrado: el mismo aire a izquierda y derecha (ver Ancho-Capsula)
+        $x0 = [float](($s.Width - ($mi.Width + $EspIcono + $mt.Width)) / 2)
+        $g.DrawString($st.icono, $fi, (Pinc $Estrella), $x0, [float](($s.Height - $mi.Height) / 2 + 0.5), $fmt)
+        $g.DrawString($st.texto, $st.font, (Pinc $tc), [float]($x0 + $mi.Width + $EspIcono), [float](($s.Height - $mt.Height) / 2), $fmt)
         return
       }
     } elseif ($st.estilo -eq 'patreon') {
@@ -2435,8 +2521,18 @@ $hAct  = Boton $IcBuscar ($X0 + 406) $yb 54 54 $Blanco { Boton-Actualizacion } '
 $hMas  = Boton $IcMas ($X0 + 472) $yb 54 54 $Blanco { Menu-Emulador $this } 'inicio' 'vidrio' $Nada (F 13 'icono')
 # Precargar shaders a la vista (como el Prepare Shaders de VODKA al lado de Play): una cápsula al lado de "Listo para jugar".
 # Después de instalar o actualizar el emulador late y dice "(recomendado)" hasta que la uses o juegues una vez.
+# Cápsula con ícono: su ancho sale de lo que tiene adentro (ícono + espacio + texto) más el mismo aire a cada lado.
+$EspIcono = 7; $AireCapsula = 15
+function Ancho-Capsula($icono, $texto, $font) {
+  $bm = New-Object System.Drawing.Bitmap 1, 1; $g = [System.Drawing.Graphics]::FromImage($bm); $g.TextRenderingHint = 'AntiAliasGridFit'
+  $fmt = [System.Drawing.StringFormat]::GenericTypographic
+  $w = $g.MeasureString($icono, (F 12 'icono'), 100, $fmt).Width + $EspIcono + $g.MeasureString($texto, $font, 1000, $fmt).Width
+  $g.Dispose(); $bm.Dispose()
+  [int][Math]::Ceiling($w + 2 * $AireCapsula)
+}
 $hPre  = Boton (T 'Precargar shaders') ($X0 + 300) 208 170 34 $Blanco { Precargar-Shaders } 'inicio' 'capsula' $Nada (F 9 'fuerte')
 $hPre.Tag.late = $false; $hPre.Tag.fase = 0; $hPre.Tag.icono = Icono 0xE945 '⚡'   # rayo
+$hPre.Width = Ancho-Capsula $hPre.Tag.icono $hPre.Tag.texto $hPre.Tag.font
 $tip.SetToolTip($hPre, (T 'Arma los shaders antes de jugar, así el juego no se traba armándolos'))
 $timerPre = New-Object System.Windows.Forms.Timer; $timerPre.Interval = 60
 $timerPre.Add_Tick({ if (-not ($hPre.Visible -and $hPre.Tag.late)) { $timerPre.Stop(); $hPre.Invalidate(); return }; $hPre.Tag.fase = ($hPre.Tag.fase + 1) % 40; $hPre.Invalidate() })
@@ -2451,7 +2547,7 @@ $tarjetasEmu = [ordered]@{}
 function Tarjeta-Emu($id, $x, $y) {
   $p = New-Object System.Windows.Forms.Panel
   $p.Location = Punto $x $y; $p.Size = Tam 256 138; $p.BackColor = $Nada; $p.Cursor = 'Hand'; DobleBuffer $p
-  $p.Tag = @{ id = $id; hover = $false; h = 0.0; estado = ''; color = $Tenue }
+  $p.Tag = @{ id = $id; hover = $false; h = 0.0; estado = ''; color = $Tenue; luz = 0.0; luzObj = 0.0; lx = 0; ly = 0; radio = $RadioPanel }
   Pintura $p {
     param($s, $e); $g = $e.Graphics; Suavizar $g; $st = $s.Tag; $em = Emu $st.id; $sel = $script:sel -eq $st.id
     $rt = Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)
@@ -2488,7 +2584,11 @@ function Tarjeta-Emu($id, $x, $y) {
     $g.DrawString($st.estado, (F 9 'fuerte'), (Pinc $st.color), (Rect 14 108 160 22))
   }
   $p.Add_MouseEnter({ $this.Tag.hover = $true; Animar $this })
-  $p.Add_MouseLeave({ $this.Tag.hover = $false; Animar $this })
+  $p.Add_MouseLeave({ $this.Tag.hover = $false; $this.Tag.luzObj = 0.0; Animar $this })
+  # vidrio líquido bajo el mouse, como en los botones (la lente sigue al puntero y se hace más fuerte al apretar)
+  $p.Add_MouseMove({ param($o, $ev); $t = $this.Tag; if ([Math]::Abs($ev.X - $t.lx) + [Math]::Abs($ev.Y - $t.ly) -ge 2) { $t.lx = $ev.X; $t.ly = $ev.Y; if ($t.h -gt 0 -or $t.luz -gt 0) { $this.Invalidate() } } })
+  $p.Add_MouseDown({ param($o, $ev); $this.Tag.lx = $ev.X; $this.Tag.ly = $ev.Y; $this.Tag.luzObj = 1.0; Animar $this })
+  $p.Add_MouseUp({ $this.Tag.luzObj = 0.0; Animar $this })
   $p.Add_Click({ Elegir-Emu $this.Tag.id })
   Agregar $p 'inicio' | Out-Null
   $tarjetasEmu[$id] = $p
@@ -2507,38 +2607,96 @@ function Elegir-Emu($id) {
   $script:cacheSucio = $true; $f.Invalidate(); Refrescar
   if (-not (Emu-Para-Tu-Placa $id)) { Avisar ((T "{0} es para {1}: en tu placa puede no andar o andar lento.") -f $((Emu $id).nombre), $((Emu $id).para)) $Naranja }
 }$menu = New-Object System.Windows.Forms.ContextMenuStrip
-try { $menu.Renderer = New-Object System.Windows.Forms.ToolStripProfessionalRenderer((New-Object ColoresNoche)) } catch {}
-$menu.BackColor = C 24 19 46; $menu.ForeColor = $Texto; $menu.Font = F 9.5; $menu.ShowImageMargin = $false
-function Item-Menu($t, $accion) { $it = $menu.Items.Add($t); $it.ForeColor = $Texto; $it.Padding = New-Object System.Windows.Forms.Padding(4, 4, 4, 4); $it.Add_Click($accion) | Out-Null }
-# ⋯: corto y en grupos (lo que se usa seguido a la vista; versión, importar y reparar dentro de Herramientas).
+# Menús con vidrio (Lv.MenuVidrio): esquinas redondeadas, ícono en cada opción, títulos de grupo y lo que borra en rojo.
+$MenuRender = New-Object Lv.MenuVidrio; $MenuRender.Iconos = F 11 'icono'
+$MenuRender.Texto = $Texto; $MenuRender.Tenue = $Tenue; $MenuRender.Lila = $Lila
+function Menu-Vidrio($m) {
+  $m.Renderer = $MenuRender; $m.BackColor = C 30 24 58; $m.ForeColor = $Texto; $m.Font = F 9.5; $m.ShowImageMargin = $true
+  $m.Add_Opened({ [Lv.MenuVidrio]::Redondear($this) })
+}
+Menu-Vidrio $menu
+# Hueco transparente como imagen de cada opción: el menú reserva su lugar (el del ícono) al calcular el ancho.
+$ImgHueco = New-Object System.Drawing.Bitmap 34, 24
+function Hueco-Menu($it) { $it.Image = $ImgHueco; $it.ImageScaling = 'None'; $it.Padding = New-Object System.Windows.Forms.Padding(4, 8, 24, 8); $it.Margin = New-Object System.Windows.Forms.Padding(0, 1, 0, 1) }
+# Una opción: ícono (carácter de la fuente de íconos; con "!" adelante va en rojo, para lo que borra), texto y acción.
+function Opcion-Menu($items, $icono, $t, $accion, [switch]$Negrita) {
+  $it = New-Object System.Windows.Forms.ToolStripMenuItem($t); $it.Tag = $icono; $it.ForeColor = $Texto
+  if ($Negrita) { $it.Font = F 9.5 'fuerte' }
+  Hueco-Menu $it
+  if ($accion) { $it.Add_Click($accion) | Out-Null }
+  [void]$items.Add($it); $it
+}
+function Item-Menu($icono, $t, $accion, [switch]$Negrita) { Opcion-Menu $menu.Items $icono $t $accion -Negrita:$Negrita }
+function Sub-Item($sub, $icono, $t, $accion) { Opcion-Menu $sub.DropDownItems $icono $t $accion }
+function Titulo-Menu($t) {
+  $it = New-Object System.Windows.Forms.ToolStripMenuItem($t); $it.Tag = 'titulo'; $it.Enabled = $false; $it.Font = F 7.5 'fuerte'
+  $it.Padding = New-Object System.Windows.Forms.Padding(18, 6, 18, 2); [void]$menu.Items.Add($it)
+}
+function Separador-Menu($items) { $sp = New-Object System.Windows.Forms.ToolStripSeparator; $sp.Margin = New-Object System.Windows.Forms.Padding(0, 4, 0, 4); [void]$items.Add($sp) }
+function Submenu-Vidrio($it) {
+  $dd = $it.DropDown; $dd.Renderer = $MenuRender; $dd.BackColor = $menu.BackColor; $dd.ForeColor = $Texto; $dd.Font = $menu.Font
+  try { $dd.ShowImageMargin = $true } catch {}
+  $dd.Add_Opened({ [Lv.MenuVidrio]::Redondear($this) })
+}
+# ⋯: en grupos con título (Shaders, Archivos); versión, importar y reparar dentro de Herramientas.
 # Opciones, partidas y transferir no van: ya están a la vista (botón Opciones y los íconos de cada tarjeta).
-function Titulo-Menu($t) { $it = $menu.Items.Add($t); $it.Enabled = $false; $it.Font = F 7.5 'fuerte'; $it.Padding = New-Object System.Windows.Forms.Padding(4, 6, 4, 0) }
-function Sub-Item($sub, $t, $accion) { $it = $sub.DropDownItems.Add($t); $it.ForeColor = $Texto; $it.Padding = New-Object System.Windows.Forms.Padding(4, 4, 4, 4); $it.Add_Click($accion) | Out-Null; $it }
+$IcMenu = @{ rayo = (Icono 0xE945 '⚡'); borrar = ('!' + (Icono 0xE74D '✕')); carpeta = (Icono 0xE8B7 '▣'); registro = (Icono 0xE9F9 '≡')
+  herr = (Icono 0xE90F '⚙'); version = (Icono 0xE81C '↺'); importar = (Icono 0xE8B5 '↓'); reparar = (Icono 0xE72C '⟳'); web = (Icono 0xE774 '◎') }
 function Menu-Emulador($btn) {
   $menu.Items.Clear()
   $inst = Emu-Instalado $script:sel
-  $sep = { [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator)) }
-  if ((Sel).precarga -and $inst) {
-    Item-Menu ('⚡  ' + (T 'Precargar shaders (antes de jugar)')) { Precargar-Shaders }
-    $menu.Items[$menu.Items.Count - 1].Font = F 9.5 'fuerte'
-    & $sep
+  if ($inst) {
+    Titulo-Menu (T 'Shaders')
+    if ((Sel).precarga) { Item-Menu $IcMenu.rayo (T 'Precargar shaders (antes de jugar)') { Precargar-Shaders } -Negrita | Out-Null }
+    Item-Menu $IcMenu.borrar (T 'Borrar shaders…') { Borrar-Shaders } | Out-Null
+    Separador-Menu $menu.Items
   }
-  Titulo-Menu (T 'archivos').ToUpper()   # 'archivos' ya está traducida (las claves no distinguen mayúsculas)
-  Item-Menu (T 'Abrir la carpeta del emulador') { Abrir-Carpeta (Sel).dir }
-  Item-Menu (T 'Ver registros (errores)') { Abrir-Carpeta (Sel).logs }
-  & $sep
+  Titulo-Menu (T 'archivos')
+  Item-Menu $IcMenu.carpeta (T 'Abrir la carpeta del emulador') { Abrir-Carpeta (Sel).dir } | Out-Null
+  Item-Menu $IcMenu.registro (T 'Ver registros (errores)') { Abrir-Carpeta (Sel).logs } | Out-Null
+  Separador-Menu $menu.Items
   # Herramientas ▸: versión, importar y reparar
-  $her = New-Object System.Windows.Forms.ToolStripMenuItem((T 'Herramientas'))
-  $her.ForeColor = $Texto; $her.Padding = New-Object System.Windows.Forms.Padding(4, 4, 4, 4)
-  $dd = $her.DropDown; $dd.BackColor = $menu.BackColor; $dd.ForeColor = $Texto; $dd.Font = $menu.Font
-  try { $dd.Renderer = $menu.Renderer } catch {}; try { $dd.ShowImageMargin = $false } catch {}
+  $her = New-Object System.Windows.Forms.ToolStripMenuItem((T 'Herramientas')); $her.Tag = $IcMenu.herr; $her.ForeColor = $Texto
+  Hueco-Menu $her
+  Submenu-Vidrio $her
   if ($inst) { Menu-Versiones $her }
-  if ((Sel).compila) { Sub-Item $her (T 'Importar un LarpCity ya instalado…') { Importar-Emulador } | Out-Null }
-  if ($script:sel -eq 'vodka' -and $inst) { Sub-Item $her (T 'Importar la caché de un VODKA ya instalado…') { Importar-Cache-Vodka } | Out-Null }
-  if ($inst) { [void]$her.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator)); Sub-Item $her (T 'Reparar instalación (bajar de nuevo)') { Correr-Instalador 'reparar' } | Out-Null }
-  if ($her.DropDownItems.Count) { [void]$menu.Items.Add($her); & $sep }
-  Item-Menu ((T "Página oficial de {0}") -f $((Sel).nombre)) { Start-Process (Sel).web }
-  $menu.Show($btn, (Punto 0 ($btn.Height + 4)))
+  if ((Sel).compila) { Sub-Item $her $IcMenu.importar (T 'Importar un LarpCity ya instalado…') { Importar-Emulador } | Out-Null }
+  if ($script:sel -eq 'vodka' -and $inst) { Sub-Item $her $IcMenu.importar (T 'Importar la caché de un VODKA ya instalado…') { Importar-Cache-Vodka } | Out-Null }
+  if ($inst) { Separador-Menu $her.DropDownItems; Sub-Item $her $IcMenu.reparar (T 'Reparar instalación (bajar de nuevo)') { Correr-Instalador 'reparar' } | Out-Null }
+  if ($her.DropDownItems.Count) { [void]$menu.Items.Add($her) }
+  Item-Menu $IcMenu.web ((T "Página oficial de {0}") -f $((Sel).nombre)) { Start-Process (Sel).web } | Out-Null
+  $menu.Show($btn, (Punto 0 ($btn.Height + 6)))
+}
+# ⋯ → Shaders → Borrar shaders: borra los shaders y pipelines guardados del emulador elegido (su carpeta cache\shaders
+# y cache\pipelines; las imágenes y dstorage de la caché, las partidas y las opciones no se tocan). Las carpetas se
+# renombran al momento y se borran de fondo, así no se traba la ventana con miles de archivos.
+function Borrar-Shaders {
+  $em = Sel
+  if (Get-Process -Name $em.proceso -ErrorAction SilentlyContinue) { Mensaje ((T "Cerrá {0} antes de borrar sus shaders.") -f $($em.nombre)); return }
+  $cache = Join-Path $em.dir 'cache'
+  $dirs = @('shaders', 'pipelines' | ForEach-Object { Join-Path $cache $_ } | Where-Object { Test-Path -LiteralPath $_ })
+  if (-not $dirs.Count) { Mensaje ((T "{0} no tiene shaders guardados.") -f $($em.nombre)); return }
+  $f.Cursor = 'WaitCursor'
+  $bytes = 0L; foreach ($d in $dirs) { $bytes += [long](Get-ChildItem -LiteralPath $d -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum }
+  $f.Cursor = 'Default'
+  $tam = if ($bytes -ge 1GB) { '{0:N1} GB' -f ($bytes / 1GB) } else { '{0:N0} MB' -f ($bytes / 1MB) }
+  $r = [System.Windows.Forms.MessageBox]::Show(((T "Se borran los shaders y pipelines guardados de {0} ({1}).`n`nLa próxima vez que juegues se arman de nuevo y el juego se puede trabar hasta que terminen (o usá Precargar shaders). Tus partidas y opciones no se tocan.`n`n¿Los borro?") -f $($em.nombre), $tam), 'Las Vegas', 'YesNo', 'Warning')
+  if ($r -ne 'Yes') { return }
+  $ts = Get-Date -Format 'yyyyMMddHHmmss'; $borrar = @()
+  foreach ($d in $dirs) {
+    $nuevo = (Split-Path $d -Leaf) + "-borrando-$ts"
+    try { Rename-Item -LiteralPath $d -NewName $nuevo -ErrorAction Stop; $borrar += (Join-Path $cache $nuevo) } catch { Mensaje ((T "No pude borrar los shaders de {0}: {1}") -f $($em.nombre), $($_.Exception.Message)); break }
+  }
+  # también lo que haya quedado de un borrado anterior que no terminó
+  $borrar += @(Get-ChildItem -LiteralPath $cache -Directory -Filter '*-borrando-*' -ErrorAction SilentlyContinue | ForEach-Object FullName)
+  $borrar = @($borrar | Select-Object -Unique)
+  if ($borrar.Count) {
+    $cmd = ($borrar | ForEach-Object { "Remove-Item -LiteralPath '" + ($_ -replace "'", "''") + "' -Recurse -Force -ErrorAction SilentlyContinue" }) -join '; '
+    Start-Process powershell -WindowStyle Hidden -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', $cmd)
+  }
+  if (Test-Path -LiteralPath (Join-Path $cache 'shaders')) { return }   # el renombrado falló: ya se avisó
+  if ($em.precarga) { Marcar-Precarga $em.id $true; Refrescar }
+  Avisar ((T "Shaders de {0} borrados ({1}). La próxima vez se arman de nuevo.") -f $($em.nombre), $tam)
 }
 # ⋯ → Versión (como el launcher clásico): "Siempre la última" o una de las últimas 10. Se instala en la misma carpeta,
 # así la caché de shaders, las partidas y las opciones quedan (y el driver reaprovecha lo que ya armó).
@@ -2546,10 +2704,10 @@ $script:listaVersiones = @{}
 function Menu-Versiones($padre = $null) {
   $id = $script:sel; $elegida = $cfg.versiones[$id]; $instalada = Emu-Version $id
   $sub = New-Object System.Windows.Forms.ToolStripMenuItem(((T "Versión: {0}") -f $(if ($elegida) { $elegida } else { (T 'siempre la última') })))
-  $sub.ForeColor = $Texto; $sub.Padding = New-Object System.Windows.Forms.Padding(4, 4, 4, 4)
-  $dd = $sub.DropDown; $dd.BackColor = $menu.BackColor; $dd.ForeColor = $Texto; $dd.Font = $menu.Font
-  try { $dd.Renderer = $menu.Renderer } catch {}
-  try { $dd.ShowImageMargin = $false; $dd.ShowCheckMargin = $true } catch {}
+  $sub.ForeColor = $Texto; $sub.Tag = $IcMenu.version
+  Hueco-Menu $sub
+  Submenu-Vidrio $sub; $dd = $sub.DropDown
+  try { $dd.ShowCheckMargin = $true } catch {}
   $it = $sub.DropDownItems.Add((T 'Siempre la última')); $it.ForeColor = $Texto; $it.Checked = -not $elegida
   $it.Add_Click({ Elegir-Version '' }) | Out-Null
   [void]$sub.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator))
@@ -3690,7 +3848,7 @@ function Ventana-Opciones {
     $c.Add_MouseClick({ param($s, $e); $st = $s.Tag
       if ($st.seg) { if ($st.hover -ge 0) { $st.idx = $st.hover; $s.Invalidate() }; return }
       $m = New-Object System.Windows.Forms.ContextMenuStrip
-      try { $m.Renderer = New-Object System.Windows.Forms.ToolStripProfessionalRenderer((New-Object ColoresNoche)) } catch {}
+      $m.Renderer = $MenuRender; $m.Add_Opened({ [Lv.MenuVidrio]::Redondear($this) })
       $m.BackColor = C 24 19 46; $m.ForeColor = $Texto; $m.Font = F 9.5; $m.ShowImageMargin = $false; $m.ShowCheckMargin = $true
       for ($i = 0; $i -lt $st.keys.Count; $i++) {
         $t = $st.textos[$i]; if ($i -eq $st.rec) { $t = "$t · $(T 'para tu PC')" }
@@ -4135,7 +4293,7 @@ function Refrescar {
   # la cápsula de precarga: al lado del texto de estado, solo con el emulador listo para jugar
   $pend = @($cfg.precargar) -contains $em.id
   $tPre = if ($pend) { (T 'Precargar shaders (recomendado)') } else { (T 'Precargar shaders') }
-  if ($hPre.Tag.texto -ne $tPre) { $hPre.Tag.texto = $tPre; $hPre.Width = [System.Windows.Forms.TextRenderer]::MeasureText($tPre, (F 9 'fuerte')).Width + 52 }
+  if ($hPre.Tag.texto -ne $tPre) { $hPre.Tag.texto = $tPre; $hPre.Width = Ancho-Capsula $hPre.Tag.icono $tPre $hPre.Tag.font }
   $hPre.Left = $X0 + 31 + [System.Windows.Forms.TextRenderer]::MeasureText($hLbl.Text, (F 9.5 'fuerte')).Width + 14
   $hPre.Tag.late = $pend
   $script:hPreDebe = $inst -and $ok -and [bool](Sel).precarga -and -not $nuevaE

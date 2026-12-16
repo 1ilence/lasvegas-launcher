@@ -677,5 +677,12 @@
   "VIctory Bogdy vuelve a la lista: su versión 2.4 está otra vez en PortWatch. Es para AMD Radeon RX 6000 o más nueva (F10 opciones, F9 rendimiento, F2 Bogdy Menu).": "VIctory Bogdy is back on the list: its version 2.4 is on PortWatch again. It is for AMD Radeon RX 6000 or newer (F10 options, F9 performance, F2 Bogdy Menu).",
   "MiniXS sale de la lista porque PortWatch lo retiró.": "MiniXS leaves the list because PortWatch retired it.",
   "{0} quedó abierto en segundo plano, sin ventana (por ejemplo, de una precarga que se cortó).\n\n¿Lo cierro y sigo?": "{0} was left running in the background, with no window (for example, from a preload that was cut off).\n\nShould I close it and continue?",
-  "No pude cerrar {0}. Cerralo desde el Administrador de tareas y probá de nuevo.": "I couldn't close {0}. Close it from Task Manager and try again."
+  "No pude cerrar {0}. Cerralo desde el Administrador de tareas y probá de nuevo.": "I couldn't close {0}. Close it from Task Manager and try again.",
+  "Shaders": "Shaders",
+  "Borrar shaders…": "Delete shaders…",
+  "Cerrá {0} antes de borrar sus shaders.": "Close {0} before deleting its shaders.",
+  "{0} no tiene shaders guardados.": "{0} has no saved shaders.",
+  "Se borran los shaders y pipelines guardados de {0} ({1}).\n\nLa próxima vez que juegues se arman de nuevo y el juego se puede trabar hasta que terminen (o usá Precargar shaders). Tus partidas y opciones no se tocan.\n\n¿Los borro?": "This deletes the saved shaders and pipelines of {0} ({1}).\n\nNext time you play they are built again and the game may stutter until they finish (or use Preload shaders). Your saves and options are not touched.\n\nDelete them?",
+  "No pude borrar los shaders de {0}: {1}": "I couldn't delete the shaders of {0}: {1}",
+  "Shaders de {0} borrados ({1}). La próxima vez se arman de nuevo.": "{0} shaders deleted ({1}). They will be built again next time."
 }
