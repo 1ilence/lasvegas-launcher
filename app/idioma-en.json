@@ -684,5 +684,9 @@
   "{0} no tiene shaders guardados.": "{0} has no saved shaders.",
   "Se borran los shaders y pipelines guardados de {0} ({1}).\n\nLa próxima vez que juegues se arman de nuevo y el juego se puede trabar hasta que terminen (o usá Precargar shaders). Tus partidas y opciones no se tocan.\n\n¿Los borro?": "This deletes the saved shaders and pipelines of {0} ({1}).\n\nNext time you play they are built again and the game may stutter until they finish (or use Preload shaders). Your saves and options are not touched.\n\nDelete them?",
   "No pude borrar los shaders de {0}: {1}": "I couldn't delete the shaders of {0}: {1}",
-  "Shaders de {0} borrados ({1}). La próxima vez se arman de nuevo.": "{0} shaders deleted ({1}). They will be built again next time."
+  "Shaders de {0} borrados ({1}). La próxima vez se arman de nuevo.": "{0} shaders deleted ({1}). They will be built again next time.",
+  "Precargar shaders ya no se traba si quedó un emulador abierto sin ventana (por ejemplo, de una precarga cortada): te ofrece cerrarlo y seguir.": "Preload shaders no longer gets stuck if an emulator was left running without a window (for example, from a cut-off preload): it offers to close it and continue.",
+  "Nuevo ⋯ → Borrar shaders: borra los shaders guardados de cada emulador por separado. Tus partidas y opciones no se tocan.": "New ⋯ → Delete shaders: deletes the saved shaders of each emulator separately. Your saves and options are not touched.",
+  "Menú ⋯ rediseñado con íconos y grupos, vidrio líquido en las tarjetas de los emuladores y el botón de precarga con el ancho justo.": "Redesigned ⋯ menu with icons and groups, liquid glass on the emulator cards, and the preload button sized to fit.",
+  "VIctory Bogdy sale de la lista.": "VIctory Bogdy leaves the list."
 }
