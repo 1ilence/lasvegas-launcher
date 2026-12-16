@@ -688,5 +688,6 @@
   "Precargar shaders ya no se traba si quedó un emulador abierto sin ventana (por ejemplo, de una precarga cortada): te ofrece cerrarlo y seguir.": "Preload shaders no longer gets stuck if an emulator was left running without a window (for example, from a cut-off preload): it offers to close it and continue.",
   "Nuevo ⋯ → Borrar shaders: borra los shaders guardados de cada emulador por separado. Tus partidas y opciones no se tocan.": "New ⋯ → Delete shaders: deletes the saved shaders of each emulator separately. Your saves and options are not touched.",
   "Menú ⋯ rediseñado con íconos y grupos, vidrio líquido en las tarjetas de los emuladores y el botón de precarga con el ancho justo.": "Redesigned ⋯ menu with icons and groups, liquid glass on the emulator cards, and the preload button sized to fit.",
-  "VIctory Bogdy sale de la lista.": "VIctory Bogdy leaves the list."
+  "VIctory Bogdy sale de la lista.": "VIctory Bogdy leaves the list.",
+  "Las teclas del juego en Inicio ahora se ven como las de un teclado clásico, y las combinaciones (Alt + Intro) van en teclas separadas.": "The in-game keys on Home now look like classic keyboard keys, and combinations (Alt + Enter) are shown as separate keys."
 }
