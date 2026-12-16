@@ -1934,16 +1934,30 @@ function Pintar-Fondo($g) {
     $g.DrawString((Sel).nombre.ToUpper(), (F 7.5 'fuerte'), (Pinc $Lila), ($T.X + 14 + $g.MeasureString((T 'TECLAS EN EL JUEGO  '), (F 7.5 'fuerte')).Width), ($T.Y + 12))
     $teclas = (Sel).teclas
     $fk = F 8 'fuerte'
-    $anchoK = 34; foreach ($tk in $teclas) { $anchoK = [Math]::Max($anchoK, $g.MeasureString($tk[0], $fk).Width + 12) }
+    # Teclas como las de un teclado clásico: blancas, con relieve (borde de abajo más oscuro) y sombra.
+    # Las combinaciones ("Alt + Intro") van en teclas separadas con un + entre medio.
+    $altoK = 24; $minK = 30
+    $anchoTecla = { param($t) [Math]::Max($minK, $g.MeasureString($t, $fk).Width + 14) }
+    $anchoCombo = { param($t) $ps = @($t -split '\s*\+\s*'); $w = 0; foreach ($q in $ps) { $w += & $anchoTecla $q }; $w + ($ps.Count - 1) * 16 }
+    $cols = if ($T.Width -ge 400) { 2 } else { 1 }; $filas = [Math]::Ceiling($teclas.Count / $cols)
+    # las descripciones se alinean por columna, con la tecla más ancha de esa columna
+    $anchoCol = @{}; for ($k = 0; $k -lt $teclas.Count; $k++) { $cn = [Math]::Floor($k / $filas); $anchoCol[$cn] = [Math]::Max([double]$anchoCol[$cn], (& $anchoCombo $teclas[$k][0])) }
+    $paso = [Math]::Min(31, [Math]::Floor(($T.Height - 36 - 12) / [Math]::Max(1, $filas)))
     for ($k = 0; $k -lt $teclas.Count; $k++) {
-      # en dos columnas si entra (las primeras tres a la izquierda); en una sola, filas más juntas
-      $cols = if ($T.Width -ge 400) { 2 } else { 1 }; $filas = [Math]::Ceiling($teclas.Count / $cols)
-      $paso = [Math]::Min(28, [Math]::Floor(($T.Height - 40 - 12) / [Math]::Max(1, $filas)))
-      $x = $T.X + 14 + [Math]::Floor($k / $filas) * 262; $y = $T.Y + 40 + ($k % $filas) * $paso
-      $kp = RutaRedonda (Rect $x $y $anchoK 17) 5
-      $g.FillPath((Pinc $Hover), $kp); $g.DrawPath((New-Object System.Drawing.Pen($Borde, 1)), $kp)
-      $g.DrawString($teclas[$k][0], $fk, (Pinc $Lila), (Rect $x $y $anchoK 17), (Centrado))
-      $g.DrawString($teclas[$k][1], (F 8.5), (Pinc $Suave), ($x + $anchoK + 8), ($y + 1))
+      $x = $T.X + 14 + [Math]::Floor($k / $filas) * 262; $y = $T.Y + 36 + ($k % $filas) * $paso
+      $xk = $x; $partes = @($teclas[$k][0] -split '\s*\+\s*')
+      for ($q = 0; $q -lt $partes.Count; $q++) {
+        if ($q -gt 0) { $g.DrawString('+', $fk, (Pinc $Tenue), (Rect $xk $y 16 ($altoK - 2)), (Centrado)); $xk += 16 }
+        $wk = & $anchoTecla $partes[$q]
+        $g.FillPath((Pinc (C 0 0 0 110)), (RutaRedonda (Rect $xk ($y + 2) $wk $altoK) 5))                                  # sombra
+        $g.FillPath((Pinc (C 178 175 192)), (RutaRedonda (Rect $xk $y $wk $altoK) 5))                                      # costado de la tecla
+        $cara = Rect ($xk + 1) ($y + 0.5) ($wk - 2) ($altoK - 4)
+        $g.FillPath((New-Object System.Drawing.Drawing2D.LinearGradientBrush((Rect $cara.X ($cara.Y - 1) $cara.Width ($cara.Height + 2)), (C 255 255 255), (C 232 230 240), 90.0)), (RutaRedonda $cara 4))   # cara
+        $g.DrawPath((New-Object System.Drawing.Pen((C 255 255 255 200), 1)), (RutaRedonda (Rect ($cara.X + 0.5) ($cara.Y + 0.5) ($cara.Width - 1) ($cara.Height - 1)) 3.5))   # brillo del borde
+        $g.DrawString($partes[$q], $fk, (Pinc (C 38 34 52)), $cara, (Centrado))
+        $xk += $wk
+      }
+      $g.DrawString($teclas[$k][1], (F 8.5), (Pinc $Suave), ($x + $anchoCol[[Math]::Floor($k / $filas)] + 10), ($y + 4))
     }
   }
   if ($script:vista -eq 'instalar') {
