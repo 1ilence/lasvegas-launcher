@@ -44,7 +44,7 @@ $EsJsonUrl = 'https://git.larpcity.xyz/larpcity/larp/raw/branch/main/locales/es.
 # carpeta: dentro de emulador\ · zip: carpeta raíz dentro del zip ('' = sin carpeta) · exe y dll: para saber si está
 # instalado · proceso: nombre del proceso del juego · menu: la tecla de opciones del juego · placas: para qué placas es.
 $Emuladores = [ordered]@{
-  # Orden: el del ranking de Nightcrawler (VODKA, LarpCity, larp-amd).
+  # Orden: el del ranking de Nightcrawler (VIctory Bogdy, VODKA, LarpCity).
   # precarga (⋯ → Precargar shaders, como el launcher viejo), lo que trae cada uno:
   #   'preload'         LarpCity y MiniXS: LARP_PRELOAD=1 abre el juego, arma los shaders y pipelines que usaron las partidas
   #                     anteriores, los guarda y se cierra solo (hace falta haber jugado una vez).
@@ -52,7 +52,16 @@ $Emuladores = [ordered]@{
   #                     como el botón Prepare Shaders de su launcher (con barra de progreso en el launcher).
   #   'prepare-ps1'     VIctory Bogdy: su scripts\PREPARE_AMD.ps1, sin abrir el juego (hace falta haber jugado una vez).
   #   larp-amd no trae precarga: arma todo en el primer arranque.
-  # VIctory Bogdy: sacado de la lista (pedido el 15/12/2026). Su código de abajo queda, sin uso.
+  # VIctory Bogdy: su repo de GitHub fue bajado por DMCA (16/12/2026); el autor lo publica en su propio servidor
+  # (Forgejo, misma forma de API que GitHub para las versiones). Paquete en pedazos (.zip.001…): ver Emu-Paquete.
+  bogdy = @{ id = 'bogdy'; nombre = 'VIctory Bogdy'; repo = 'victory-bogdy/victory-bogdy'; carpeta = 'victory-bogdy'; zip = ''
+    api = 'https://git.victorybogdy.com/api/v1/repos/victory-bogdy/victory-bogdy'; web = 'https://git.victorybogdy.com/victory-bogdy/victory-bogdy'
+    crudo = 'https://git.victorybogdy.com/victory-bogdy/victory-bogdy/raw/tag'
+    precarga = 'prepare-ps1'; exe = 'victory-amd.exe'; dll = 'D3D12\D3D12Core.dll'; proceso = 'victory-amd'; menu = 'F10'; placas = @('amd'); tags = @('AMD RX 6000+', 'Windows')
+    para = (T 'AMD Radeon RX 6000 o más nueva'); detalle = (T 'Hecho para AMD Ryzen y Radeon (RX 6000 o más nueva)  ·  no trae el juego')
+    tarjeta = (T 'Para AMD Radeon RX 6000 o más nueva')
+    fuente = 'crates/bogdy-game/src/settings.rs'
+    teclas = @(@('F10', (T 'Menú de opciones')), @('F9', (T 'Panel de rendimiento')), @('F2', 'Bogdy Menu'), @((T 'Alt + Intro'), (T 'Pantalla completa'))) }
   vodka = @{ id = 'vodka'; nombre = 'VODKA'; repo = 'skuza-oss/vodka'; carpeta = 'vodka'; zip = ''
     # su código no tiene LARP_PRELOAD_THREADS, LARP_PIPELINE_WAIT_MS, LARP_DISPLAY_REFRESH, LARP_SKIP_INTRO ni LARP_CONTROLS
     sinArranque = @('preload_threads', 'pipeline_wait', 'refresh', 'skip_intro', 'controls')
@@ -68,16 +77,12 @@ $Emuladores = [ordered]@{
     fuente = 'crates/larp-game/src/settings.rs'
     teclas = @(@('F10', (T 'Menú de opciones')), @('F9', (T 'Panel de rendimiento')), @('F7', (T 'Primera persona')), @('F8', (T 'Centrado del auto')), @((T 'Alt + Intro'), (T 'Pantalla completa'))) }
   # MiniXS: sacado (PortWatch lo retiró). Su código de abajo queda para quien ya lo tenía instalado, sin uso.
-  larpamd = @{ id = 'larpamd'; nombre = 'larp-amd'; repo = 'iceboerg00/larp-amd'; carpeta = 'larp-amd'; zip = ''
-    exe = 'bin\larp.exe'; dll = 'bin\D3D12\D3D12Core.dll'; proceso = 'larp'; menu = 'F10'; placas = @('amd', 'nvidia'); tags = @('AMD RX 6000+', 'NVIDIA', 'Windows')
-    para = (T 'AMD y NVIDIA'); detalle = (T 'Para AMD Radeon RX 6000, 7000 y 9000  ·  también NVIDIA  ·  no trae el juego')
-    tarjeta = (T 'Hecho para AMD Radeon RX 6000 o más nueva')
-    fuente = 'crates/larp-game/src/settings.rs'
-    teclas = @(@('F10', (T 'Menú de opciones')), @('F9', (T 'Panel de rendimiento')), @((T 'Alt + Intro'), (T 'Pantalla completa'))) }
+  # larp-amd: sacado (su repo de GitHub fue bajado por DMCA el 16/12/2026). Su código de abajo queda, sin uso.
 }
 foreach ($e in $Emuladores.Values) {
   $e.dir = Join-Path $EmuDir $e.carpeta
   if (-not $e.web) { $e.web = "https://github.com/$($e.repo)" }   # LarpCity ya trae su web (git.larpcity.xyz)
+  if (-not $e.api) { $e.api = "https://api.github.com/repos/$($e.repo)" }   # Bogdy trae la de su servidor
   $e.datos = Join-Path $e.dir 'data'
   $e.ini = Join-Path $e.dir 'data\7952987A\settings.ini'
   $e.logs = Join-Path $e.dir 'logs'
@@ -87,6 +92,8 @@ foreach ($e in $Emuladores.Values) {
   $e.src = Join-Path $e.dir 'src'   # LarpCity: la copia del código (larpcity/larp) que se compila
 }
 function Emu($id) { $Emuladores[$id] }
+# Lista de versiones publicadas (GitHub o el Forgejo del autor: per_page lo lee GitHub, limit el Forgejo).
+function Url-Releases($id) { "$((Emu $id).api)/releases?per_page=50&limit=50" }
 
 # ---------- la PC ----------
 # La placa de video real (la de más memoria, sin monitores virtuales ni el adaptador básico de Windows).
@@ -149,7 +156,14 @@ function Emu-Paquete($id, $rel, $tipo = 'FULL') {
       else { $z | Where-Object { $_.name -notmatch 'amd|linux' } | Select-Object -First 1 }
     }
     'larpamd' { $todos | Where-Object { $_.name -match '^larp-amd.*\.zip$' } | Select-Object -First 1 }
-    'bogdy'   { $todos | Where-Object { $_.name -match '^victory-bogdy-.*windows-x64.*\.zip$' } | Select-Object -First 1 }
+    'bogdy'   {
+      # entero (.zip) o en pedazos (.zip.001, .002…): los pedazos se bajan, se unen y se verifica el zip entero
+      $z = $todos | Where-Object { $_.name -match '^victory-bogdy-v.*windows-x64.*\.zip$' } | Select-Object -First 1
+      if ($z) { $z } else {
+        $pz = @($todos | Where-Object { $_.name -match '^victory-bogdy-v.*windows-x64.*\.zip\.\d{3}$' } | Sort-Object name)
+        if ($pz.Count) { [pscustomobject]@{ name = ($pz[0].name -replace '\.\d{3}$', ''); size = [long](($pz | Measure-Object size -Sum).Sum); partes = $pz; browser_download_url = $pz[0].browser_download_url; digest = $null } }
+      }
+    }
     'minixs'  { $todos | Where-Object { $_.name -eq 'MiniXS.exe' } | Select-Object -First 1 }
     'vodka'   { $todos | Where-Object { $_.name -eq 'vodka-win64.zip' } | Select-Object -First 1 }
   }
@@ -187,7 +201,7 @@ function Error-Api($e, $err) {
 function Emu-Ultima($id) {
   $e = Emu $id
   # 50: MiniXS publica muchas versiones de prueba seguidas y la estable puede quedar más abajo.
-  $rels = try { @(Invoke-RestMethod "https://api.github.com/repos/$($e.repo)/releases?per_page=50" -TimeoutSec 15 -Headers $CabeceraWeb | ForEach-Object { $_ }) } catch {
+  $rels = try { @(Invoke-RestMethod (Url-Releases $id) -TimeoutSec 15 -Headers $CabeceraWeb | ForEach-Object { $_ }) } catch {
     $err = $_; $d = try { Emu-Directo $id } catch { $null }
     if ($d) { Write-Host (T '  ! GitHub no respondió la consulta: se baja por el enlace directo de la última versión.') -ForegroundColor Yellow; return $d }
     throw (Error-Api $e $err)
@@ -202,7 +216,7 @@ function Emu-Ultima($id) {
 # Una versión publicada en particular (⋯ → Versión).
 function Emu-Release($id, $tag) {
   $e = Emu $id
-  $r = try { Invoke-RestMethod "https://api.github.com/repos/$($e.repo)/releases/tags/$tag" -TimeoutSec 15 -Headers $CabeceraWeb } catch {
+  $r = try { Invoke-RestMethod "$($e.api)/releases/tags/$tag" -TimeoutSec 15 -Headers $CabeceraWeb } catch {
     $err = $_; $d = try { Emu-Directo $id $tag } catch { $null }
     if ($d) { Write-Host (T '  ! GitHub no respondió la consulta: se baja por el enlace directo de esa versión.') -ForegroundColor Yellow; return $d }
     throw (Error-Api $e $err)
@@ -228,7 +242,7 @@ function Versiones-Emu($id) {
     return @(@(& $git -C $e.src tag --list 'v*') | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } |
       Sort-Object { [version]($_ -replace '^v', '') } -Descending | Select-Object -First 10)
   }
-  $rels = @(Invoke-RestMethod "https://api.github.com/repos/$($e.repo)/releases?per_page=50" -TimeoutSec 15 -Headers $CabeceraWeb | ForEach-Object { $_ })
+  $rels = @(Invoke-RestMethod (Url-Releases $id) -TimeoutSec 15 -Headers $CabeceraWeb | ForEach-Object { $_ })
   @($rels | Where-Object { -not $_.prerelease -and -not $_.draft -and (Emu-Paquete $id @{ archivos = @($_.assets) } 'FULL') } |
     ForEach-Object { [string]$_.tag_name } | Select-Object -First 10)
 }
@@ -246,8 +260,9 @@ function Emu-Bajar-Fuente($id, $tag) {
     try { Invoke-WebRequest "$base/locales/es.json" -OutFile (Join-Path $e.textos 'es.json') -UseBasicParsing -TimeoutSec 30 -Headers $CabeceraWeb } catch {}
     return
   }
-  # larp-amd y VIctory Bogdy siguen en GitHub.
-  try { Invoke-WebRequest "https://raw.githubusercontent.com/$($e.repo)/$tag/$($e.fuente)" -OutFile (Join-Path $e.textos 'settings.rs') -UseBasicParsing -TimeoutSec 30 -Headers $CabeceraWeb } catch {}
+  # Los demás: el raw de su repo (Bogdy: el de su servidor).
+  $crudo = if ($e.crudo) { "$($e.crudo)/$tag" } else { "https://raw.githubusercontent.com/$($e.repo)/$tag" }
+  try { Invoke-WebRequest "$crudo/$($e.fuente)" -OutFile (Join-Path $e.textos 'settings.rs') -UseBasicParsing -TimeoutSec 30 -Headers $CabeceraWeb } catch {}
   try { Invoke-WebRequest $EsJsonUrl -OutFile (Join-Path $e.textos 'es.json') -UseBasicParsing -TimeoutSec 30 -Headers $CabeceraWeb } catch {}
 }
 # La versión es otra que la publicada como última.

@@ -689,5 +689,12 @@
   "Nuevo ⋯ → Borrar shaders: borra los shaders guardados de cada emulador por separado. Tus partidas y opciones no se tocan.": "New ⋯ → Delete shaders: deletes the saved shaders of each emulator separately. Your saves and options are not touched.",
   "Menú ⋯ rediseñado con íconos y grupos, vidrio líquido en las tarjetas de los emuladores y el botón de precarga con el ancho justo.": "Redesigned ⋯ menu with icons and groups, liquid glass on the emulator cards, and the preload button sized to fit.",
   "VIctory Bogdy sale de la lista.": "VIctory Bogdy leaves the list.",
-  "Las teclas del juego en Inicio ahora se ven como las de un teclado clásico, y las combinaciones (Alt + Intro) van en teclas separadas.": "The in-game keys on Home now look like classic keyboard keys, and combinations (Alt + Enter) are shown as separate keys."
+  "Las teclas del juego en Inicio ahora se ven como las de un teclado clásico, y las combinaciones (Alt + Intro) van en teclas separadas.": "The in-game keys on Home now look like classic keyboard keys, and combinations (Alt + Enter) are shown as separate keys.",
+  "Bajando la parte {0} de {1} ({2} MB)…": "Downloading part {0} of {1} ({2} MB)…",
+  "Uniendo las partes…": "Joining the parts…",
+  "Calles": "Streets",
+  "↑ acelerar · ← → doblar · juntá fichas y escapá de la policía": "↑ accelerate · ← → steer · grab the chips and escape the police",
+  "VIctory Bogdy vuelve (solo AMD): se baja del servidor de su autor y se verifica antes de instalar.": "VIctory Bogdy is back (AMD only): downloaded from its author's server and verified before installing.",
+  "Se sacó larp-amd.": "larp-amd was removed.",
+  "Nuevo juego para la precarga: Calles, la ciudad vista desde arriba. Manejá, juntá fichas y escapá de la policía.": "New game for the preload: Streets, the city seen from above. Drive, grab chips and escape the police."
 }

@@ -768,6 +768,12 @@ public class Selector : Control {
         using (var b = new SolidBrush(Mezcla(Color.FromArgb(200, 30, 24, 60), Color.White, k)))
           foreach (var q in new[] { new PointF(-3, -3), new PointF(0, 0), new PointF(3, 3) }) g.FillEllipse(b, cx + q.X - 1.3f, cy + q.Y - 1.3f, 2.6f, 2.6f);
         break; }
+      case 4: { // calles: un autito visto desde arriba
+        var r = new RectangleF(cx - 8, cy - 4.5f, 16, 9);
+        using (var p = Ruta(r, 3f)) using (var b = new SolidBrush(Mezcla(apagado, Color.FromArgb(176, 126, 255), k))) g.FillPath(b, p);
+        using (var p = Ruta(new RectangleF(cx - 3.5f, cy - 3, 6, 6), 1.5f)) using (var b = new SolidBrush(Mezcla(apagado, Color.FromArgb(232, 214, 255), k))) g.FillPath(b, p);
+        using (var b = new SolidBrush(Mezcla(Color.FromArgb(0, 255, 222, 140), Color.FromArgb(255, 255, 240, 200), k))) { g.FillEllipse(b, cx + 5, cy - 3.5f, 2.4f, 2.4f); g.FillEllipse(b, cx + 5, cy + 1.1f, 2.4f, 2.4f); }
+        break; }
       default: { // saltos: la luna saltando un arco
         using (var pn = new Pen(Mezcla(Color.FromArgb(0, 200, 180, 255), Color.FromArgb(130, 200, 180, 255), k), 1.2f) { DashPattern = new[] { 1.5f, 2f } })
           g.DrawArc(pn, cx - 9, cy - 5, 18, 14, 200, 140);
@@ -1380,6 +1386,227 @@ public class Saltos : Arcade {
     g.Restore(sv);
   }
 }
+// Calles: la ciudad vista desde arriba. Manejás el auto violeta, juntás fichas de casino y te persigue la policía
+// (más patrulleros cuantas más fichas juntes). ↑ acelerar, ↓ frenar / marcha atrás, ← → doblar. 3 vidas.
+public class Calles : Arcade {
+  const int T = 22, BLOQUE = 6, TX = BLOQUE * 7 + 2, TY = BLOQUE * 5 + 2;
+  const float MAXV = 3.3f, ATRAS = -1.5f, RC = 6f;
+  class Auto { public float x, y, a, v; }
+  Auto yo = new Auto(); List<Auto> poli = new List<Auto>();
+  bool arriba, abajo, izq, der; int vidas, fichas; float fx, fy; double invul, calcular;
+  int[,] dist = new int[TY, TX]; Bitmap mapa; int[,] tipo = new int[5, 7];
+  public Calles() { Reiniciar(); }
+  protected override void Dispose(bool d) { if (d && mapa != null) mapa.Dispose(); base.Dispose(d); }
+  static bool Calle(int tx, int ty) { return tx % BLOQUE < 2 || ty % BLOQUE < 2; }
+  static bool Solido(int tx, int ty) { return tx < 0 || ty < 0 || tx >= TX || ty >= TY || !Calle(tx, ty); }
+  static bool SolidoEn(float x, float y) { return Solido((int)Math.Floor(x / T), (int)Math.Floor(y / T)); }
+  static bool Choca(float x, float y) {
+    return SolidoEn(x - RC, y - RC) || SolidoEn(x + RC, y - RC) || SolidoEn(x - RC, y + RC) || SolidoEn(x + RC, y + RC);
+  }
+  int Buscado { get { return Math.Min(5, 1 + fichas / 2); } }
+  protected override void Reiniciar() {
+    vidas = 3; fichas = 0; invul = 0; arriba = abajo = izq = der = false;
+    yo.x = T; yo.y = T; yo.a = 0; yo.v = 0;   // la esquina de arriba a la izquierda (centro de la calle doble)
+    for (int by = 0; by < 5; by++) for (int bx = 0; bx < 7; bx++) tipo[by, bx] = azar.Next(10);
+    ArmarMapa(); poli.Clear(); NuevaFicha(); Distancias(); Patrulleros();
+  }
+  PointF CentroCalle(int tx, int ty) { return new PointF(tx * T + T / 2f, ty * T + T / 2f); }
+  // Una baldosa de calle al azar, lejos del auto.
+  PointF Lejos(float minimo) {
+    for (int k = 0; k < 400; k++) {
+      int tx = azar.Next(TX), ty = azar.Next(TY); if (Solido(tx, ty)) continue;
+      var p = CentroCalle(tx, ty); if (Math.Abs(p.X - yo.x) + Math.Abs(p.Y - yo.y) >= minimo) return p;
+    }
+    return CentroCalle(TX - 1, TY - 1);
+  }
+  void NuevaFicha() { var p = Lejos(14 * T); fx = p.X; fy = p.Y; }
+  void Patrulleros() {
+    while (poli.Count < Buscado) { var p = Lejos(12 * T); poli.Add(new Auto { x = p.X, y = p.Y, a = (float)(azar.NextDouble() * 6.28) }); }
+  }
+  // Distancia por calles desde el auto a cada baldosa: los patrulleros van siempre a la vecina que más se acerca.
+  void Distancias() {
+    for (int y = 0; y < TY; y++) for (int x = 0; x < TX; x++) dist[y, x] = int.MaxValue;
+    int sx = Math.Max(0, Math.Min(TX - 1, (int)(yo.x / T))), sy = Math.Max(0, Math.Min(TY - 1, (int)(yo.y / T)));
+    if (Solido(sx, sy)) return;
+    var q = new Queue<Point>(); dist[sy, sx] = 0; q.Enqueue(new Point(sx, sy));
+    while (q.Count > 0) {
+      var p = q.Dequeue(); int d = dist[p.Y, p.X] + 1;
+      if (!Solido(p.X + 1, p.Y) && dist[p.Y, p.X + 1] > d) { dist[p.Y, p.X + 1] = d; q.Enqueue(new Point(p.X + 1, p.Y)); }
+      if (!Solido(p.X - 1, p.Y) && dist[p.Y, p.X - 1] > d) { dist[p.Y, p.X - 1] = d; q.Enqueue(new Point(p.X - 1, p.Y)); }
+      if (!Solido(p.X, p.Y + 1) && dist[p.Y + 1, p.X] > d) { dist[p.Y + 1, p.X] = d; q.Enqueue(new Point(p.X, p.Y + 1)); }
+      if (!Solido(p.X, p.Y - 1) && dist[p.Y - 1, p.X] > d) { dist[p.Y - 1, p.X] = d; q.Enqueue(new Point(p.X, p.Y - 1)); }
+    }
+  }
+  protected override void Tecla(Keys k, bool baja) {
+    switch (k) {
+      case Keys.Up: case Keys.W: arriba = baja; break;
+      case Keys.Down: case Keys.S: abajo = baja; break;
+      case Keys.Left: case Keys.A: izq = baja; break;
+      case Keys.Right: case Keys.D: der = baja; break;
+    }
+  }
+  protected override void OnLostFocus(EventArgs e) { arriba = abajo = izq = der = false; base.OnLostFocus(e); }
+  static float Angulo(float a) { while (a > Math.PI) a -= (float)(2 * Math.PI); while (a < -Math.PI) a += (float)(2 * Math.PI); return a; }
+  protected override void Actualizar(double dt) {
+    float f = (float)(dt / 15); if (invul > 0) invul -= dt;
+    // el auto: acelera, frena, dobla según la velocidad (quieto no gira)
+    if (arriba) yo.v += 0.09f * f; else if (abajo) yo.v -= (yo.v > 0 ? 0.16f : 0.06f) * f; else yo.v *= (float)Math.Pow(0.97, f);
+    yo.v = Math.Max(ATRAS, Math.Min(MAXV, yo.v)); if (!arriba && !abajo && Math.Abs(yo.v) < 0.03f) yo.v = 0;
+    float giro = (izq ? -1 : 0) + (der ? 1 : 0);
+    yo.a += giro * 0.075f * f * Math.Min(1f, Math.Abs(yo.v) / 1.4f) * Math.Sign(yo.v);
+    float nx = yo.x + (float)Math.Cos(yo.a) * yo.v * f, ny = yo.y + (float)Math.Sin(yo.a) * yo.v * f;
+    bool golpe = false;
+    if (!Choca(nx, yo.y)) yo.x = nx; else golpe = true;
+    if (!Choca(yo.x, ny)) yo.y = ny; else golpe = true;
+    if (golpe) { if (Math.Abs(yo.v) > 1.8f) Estallido(Pantalla(yo.x, yo.y).X, Pantalla(yo.x, yo.y).Y, Color.FromArgb(255, 214, 120), 6); yo.v *= -0.25f; }
+    // la ficha
+    if (Math.Abs(yo.x - fx) < 13 && Math.Abs(yo.y - fy) < 13) {
+      var p = Pantalla(fx, fy); Estallido(p.X, p.Y, Color.FromArgb(255, 222, 140), 22);
+      fichas++; Sumar(10 * Buscado); NuevaFicha(); Patrulleros();
+    }
+    // la policía
+    calcular -= dt; if (calcular <= 0) { Distancias(); calcular = 200; }
+    float vp = Math.Min(MAXV - 0.45f, 1.7f + 0.22f * Buscado);
+    foreach (var c in poli) {
+      int tx = (int)(c.x / T), ty = (int)(c.y / T); var meta = new PointF(yo.x, yo.y);
+      if (!Solido(tx, ty) && dist[ty, tx] > 1 && dist[ty, tx] != int.MaxValue) {
+        int mejor = dist[ty, tx]; Point m = new Point(tx, ty);
+        foreach (var d in new[] { new Point(1, 0), new Point(-1, 0), new Point(0, 1), new Point(0, -1) }) {
+          int ax = tx + d.X, ay = ty + d.Y; if (!Solido(ax, ay) && dist[ay, ax] < mejor) { mejor = dist[ay, ax]; m = new Point(ax, ay); }
+        }
+        meta = CentroCalle(m.X, m.Y);
+      }
+      float quiere = (float)Math.Atan2(meta.Y - c.y, meta.X - c.x), dif = Angulo(quiere - c.a);
+      c.a += Math.Max(-0.16f * f, Math.Min(0.16f * f, dif));
+      float avance = vp * f * (Math.Abs(dif) > 1.2f ? 0.45f : 1f);
+      float px = c.x + (float)Math.Cos(c.a) * avance, py = c.y + (float)Math.Sin(c.a) * avance;
+      if (!Choca(px, c.y)) c.x = px; if (!Choca(c.x, py)) c.y = py;
+      if (Choca(c.x, c.y)) { c.x = (float)Math.Round((c.x - T / 2f) / T) * T + T / 2f; c.y = (float)Math.Round((c.y - T / 2f) / T) * T + T / 2f; }
+      if (invul <= 0 && Math.Abs(c.x - yo.x) < 13 && Math.Abs(c.y - yo.y) < 13) {
+        var p = Pantalla(yo.x, yo.y); Estallido(p.X, p.Y, Color.FromArgb(255, 110, 150), 26);
+        vidas--; invul = 1800; yo.v = 0;
+        var lj = Lejos(12 * T); c.x = lj.X; c.y = lj.Y;
+        if (vidas <= 0) { Perder(); return; }
+      }
+    }
+  }
+  // cámara: sigue al auto sin salirse de la ciudad
+  float CamX { get { var c = Campo; return Math.Max(0, Math.Min(TX * T - c.Width, yo.x - c.Width / 2)); } }
+  float CamY { get { var c = Campo; return Math.Max(0, Math.Min(TY * T - c.Height, yo.y - c.Height / 2)); } }
+  PointF Pantalla(float x, float y) { var c = Campo; return new PointF(c.X + x - CamX, c.Y + y - CamY); }
+  // La ciudad entera se dibuja una vez: calles con líneas, veredas y manzanas (casinos con neón, edificios, plazas).
+  void ArmarMapa() {
+    if (mapa != null) mapa.Dispose();
+    mapa = new Bitmap(TX * T, TY * T);
+    using (var g = Graphics.FromImage(mapa)) {
+      g.SmoothingMode = SmoothingMode.AntiAlias;
+      g.Clear(Color.FromArgb(38, 32, 66));
+      using (var pn = new Pen(Color.FromArgb(70, 230, 220, 255), 1.4f) { DashPattern = new[] { 4f, 4f } }) {
+        for (int k = 0; k <= 7; k++) { float x = (k * BLOQUE + 1) * T; g.DrawLine(pn, x, 0, x, TY * T); }
+        for (int k = 0; k <= 5; k++) { float y = (k * BLOQUE + 1) * T; g.DrawLine(pn, 0, y, TX * T, y); }
+      }
+      var r2 = new Random(azar.Next());
+      Color[] neon = { Color.FromArgb(255, 110, 180), Color.FromArgb(110, 210, 255), Color.FromArgb(255, 214, 120), Color.FromArgb(186, 150, 255) };
+      for (int by = 0; by < 5; by++) for (int bx = 0; bx < 7; bx++) {
+        var m = new RectangleF((bx * BLOQUE + 2) * T, (by * BLOQUE + 2) * T, 4 * T, 4 * T);
+        using (var p = Redonda(m, 6)) using (var b = new SolidBrush(Color.FromArgb(62, 54, 98))) g.FillPath(b, p);   // vereda
+        var r = RectangleF.Inflate(m, -5, -5); int t = tipo[by, bx];
+        if (t < 2) {   // plaza con árboles
+          using (var p = Redonda(r, 6)) using (var b = new SolidBrush(Color.FromArgb(36, 92, 74))) g.FillPath(b, p);
+          for (int k = 0; k < 7; k++) {
+            float x = r.X + 10 + (float)r2.NextDouble() * (r.Width - 20), y = r.Y + 10 + (float)r2.NextDouble() * (r.Height - 20);
+            using (var b = new SolidBrush(Color.FromArgb(70, 160, 120))) g.FillEllipse(b, x - 7, y - 7, 14, 14);
+            using (var b = new SolidBrush(Color.FromArgb(110, 200, 150))) g.FillEllipse(b, x - 4, y - 5, 7, 7);
+          }
+        } else if (t < 5) {   // casino: techo con borde de neón y un cartel
+          var c = neon[t % neon.Length];
+          using (var p = Redonda(r, 8)) {
+            using (var b = new LinearGradientBrush(r, Color.FromArgb(78, 52, 128), Color.FromArgb(44, 30, 80), 45f)) g.FillPath(b, p);
+            using (var pn = new Pen(Color.FromArgb(70, c), 6f)) g.DrawPath(pn, p);
+            using (var pn = new Pen(c, 1.8f)) g.DrawPath(pn, p);
+          }
+          float cx = r.X + r.Width / 2, cy = r.Y + r.Height / 2;
+          for (int k = 0; k < 5; k++) Destello(g, cx + (k - 2) * 12, cy, 4.5f, Color.FromArgb(230, c));
+        } else {   // edificios: dos o cuatro techos con ventanas prendidas
+          int n = t < 8 ? 2 : 4;
+          for (int k = 0; k < n; k++) {
+            var e = n == 2 ? new RectangleF(r.X + k * r.Width / 2 + 2, r.Y + 2, r.Width / 2 - 4, r.Height - 4)
+                           : new RectangleF(r.X + (k % 2) * r.Width / 2 + 2, r.Y + (k / 2) * r.Height / 2 + 2, r.Width / 2 - 4, r.Height / 2 - 4);
+            using (var p = Redonda(e, 4)) {
+              using (var b = new SolidBrush(Color.FromArgb(52 + 8 * k, 44, 90 + 6 * k))) g.FillPath(b, p);
+              using (var pn = new Pen(Color.FromArgb(90, 200, 180, 255), 1f)) g.DrawPath(pn, p);
+            }
+            for (float wy = e.Y + 6; wy < e.Bottom - 5; wy += 7) for (float wx = e.X + 6; wx < e.Right - 5; wx += 7)
+              if (r2.Next(3) == 0) using (var b = new SolidBrush(r2.Next(2) == 0 ? Color.FromArgb(200, 255, 222, 140) : Color.FromArgb(170, 200, 180, 255))) g.FillRectangle(b, wx, wy, 2.5f, 2.5f);
+          }
+        }
+      }
+    }
+  }
+  void DibujarAuto(Graphics g, PointF p, float a, Color cuerpo, Color techo, bool policia, double t) {
+    var sv = g.Save(); g.TranslateTransform(p.X, p.Y); g.RotateTransform((float)(a * 180 / Math.PI));
+    using (var b = new SolidBrush(Color.FromArgb(90, 0, 0, 0))) g.FillEllipse(b, -10, -6, 22, 14);   // sombra
+    var r = new RectangleF(-9, -5.5f, 18, 11);
+    using (var pa = Redonda(r, 3.5f)) {
+      using (var b = new LinearGradientBrush(new RectangleF(r.X, r.Y - 1, r.Width, r.Height + 2), Claro(cuerpo, 0.3f), cuerpo, 90f)) g.FillPath(b, pa);
+      using (var pn = new Pen(Color.FromArgb(150, 255, 255, 255), 1f)) g.DrawPath(pn, pa);
+    }
+    using (var pa = Redonda(new RectangleF(-4, -4f, 8, 8), 2)) using (var b = new SolidBrush(techo)) g.FillPath(b, pa);
+    using (var b = new SolidBrush(Color.FromArgb(200, 170, 220, 255))) g.FillRectangle(b, 3.5f, -3.8f, 2.2f, 7.6f);   // parabrisas
+    using (var b = new SolidBrush(Color.FromArgb(255, 250, 220))) { g.FillEllipse(b, 7, -4.5f, 2.6f, 2.6f); g.FillEllipse(b, 7, 1.9f, 2.6f, 2.6f); }
+    if (policia) {
+      bool alterna = ((int)(t / 160)) % 2 == 0;
+      using (var b = new SolidBrush(Color.FromArgb(255, 70, 90))) g.FillRectangle(b, -2, -4, 2, 3.5f);
+      using (var b = new SolidBrush(Color.FromArgb(60, 140, 255))) g.FillRectangle(b, -2, 0.5f, 2, 3.5f);
+    }
+    g.Restore(sv);
+  }
+  protected override void Dibujar(Graphics g, RectangleF c, double t) {
+    if (mapa == null) return;
+    float cx = CamX, cy = CamY;
+    g.DrawImage(mapa, new RectangleF(c.X, c.Y, c.Width, c.Height), new RectangleF(cx, cy, c.Width, c.Height), GraphicsUnit.Pixel);
+    // la ficha: brilla y late
+    var pf = Pantalla(fx, fy); float lat = (float)(1 + 0.12 * Math.Sin(t / 160));
+    using (var b = new SolidBrush(Color.FromArgb(60, 255, 222, 140))) g.FillEllipse(b, pf.X - 14 * lat, pf.Y - 14 * lat, 28 * lat, 28 * lat);
+    using (var b = new SolidBrush(Color.FromArgb(255, 205, 110))) g.FillEllipse(b, pf.X - 7, pf.Y - 7, 14, 14);
+    using (var pn = new Pen(Color.White, 2f) { DashPattern = new[] { 1.4f, 1.6f } }) g.DrawEllipse(pn, pf.X - 5.5f, pf.Y - 5.5f, 11, 11);
+    using (var b = new SolidBrush(Color.FromArgb(200, 80, 40, 120))) g.FillEllipse(b, pf.X - 3, pf.Y - 3, 6, 6);
+    // patrulleros: con sus luces que alumbran la calle
+    foreach (var p in poli) {
+      var q = Pantalla(p.x, p.y); bool alterna = ((int)(t / 160)) % 2 == 0;
+      using (var b = new SolidBrush(alterna ? Color.FromArgb(50, 255, 70, 90) : Color.FromArgb(50, 60, 140, 255))) g.FillEllipse(b, q.X - 20, q.Y - 20, 40, 40);
+      DibujarAuto(g, q, p.a, Color.FromArgb(40, 40, 60), Color.FromArgb(235, 235, 245), true, t);
+    }
+    // el auto (titila mientras es invulnerable)
+    if (invul <= 0 || ((int)(invul / 120)) % 2 == 0)
+      DibujarAuto(g, Pantalla(yo.x, yo.y), yo.a, Color.FromArgb(150, 92, 240), Color.FromArgb(206, 172, 255), false, t);
+    // flecha hacia la ficha cuando no se ve
+    if (!RectangleF.Inflate(c, -6, -6).Contains(pf)) {
+      var yp = Pantalla(yo.x, yo.y); double ang = Math.Atan2(pf.Y - yp.Y, pf.X - yp.X);
+      float ex = (float)Math.Cos(ang), ey = (float)Math.Sin(ang);
+      float s = Math.Min((c.Width / 2 - 16) / Math.Max(0.001f, Math.Abs(ex)), (c.Height / 2 - 16) / Math.Max(0.001f, Math.Abs(ey)));
+      float ax = c.X + c.Width / 2 + ex * s, ay = c.Y + c.Height / 2 + ey * s;
+      var sv = g.Save(); g.TranslateTransform(ax, ay); g.RotateTransform((float)(ang * 180 / Math.PI));
+      using (var b = new SolidBrush(Color.FromArgb(230, 255, 214, 120))) g.FillPolygon(b, new[] { new PointF(8, 0), new PointF(-5, -6), new PointF(-2, 0), new PointF(-5, 6) });
+      g.Restore(sv);
+    }
+  }
+  // arriba, al medio: las vidas y el nivel de búsqueda
+  protected override void DibujarHud(Graphics g) {
+    float cx = Width / 2f;
+    for (int k = 0; k < 3; k++) {
+      var col = k < vidas ? Color.FromArgb(255, 110, 150) : Color.FromArgb(70, 200, 180, 255);
+      float x = cx - 78 + k * 15, y = 9;
+      using (var b = new SolidBrush(col)) {
+        g.FillEllipse(b, x, y, 7, 7); g.FillEllipse(b, x + 5, y, 7, 7);
+        g.FillPolygon(b, new[] { new PointF(x + 0.3f, y + 4.6f), new PointF(x + 11.7f, y + 4.6f), new PointF(x + 6, y + 11) });
+      }
+    }
+    int bus = estado == 0 ? 0 : Buscado;
+    for (int k = 0; k < 5; k++) Destello(g, cx + 6 + k * 15, 14, 6, k < bus ? Color.FromArgb(255, 222, 140) : Color.FromArgb(70, 200, 180, 255));
+  }
+}
+
 // ---------- Música de fondo: tema en loop, con fundido al prender, apagar o cambiar el volumen ----------
 // Se reproduce con waveOut y el volumen del launcher se aplica a las muestras (no toca el volumen de la app en el
 // mezclador de Windows, que el usuario puede subir o bajar aparte).
@@ -1558,10 +1785,10 @@ $Instalador = Join-Path $App 'instalar.ps1'
 
 # ---------- configuración ----------
 # juego: carpeta del juego · debug: consola con el registro · pantallaCompleta: sin bordes al abrir.
-# emu: el emulador elegido (bogdy, vodka, larpcity o larpamd).
+# emu: el emulador elegido (bogdy, vodka o larpcity).
 # idioma: en (por defecto) o es; lo lee emulador.ps1 ($Idioma) al cargar.
-$cfg = @{ juego = ''; debug = $false; pantallaCompleta = $true; emu = 'larpcity'; idioma = $Idioma; copias = $true; onlineSiempre = $false; precargar = @(); recordViborita = 0; recordBloques = 0; recordLaberinto = 0; recordSaltos = 0; volumenMusica = 3; musicaMuda = $false; mezcladorLibre = $false }
-if (Test-Path $CfgFile) { try { $j = Get-Content $CfgFile -Raw | ConvertFrom-Json; foreach ($k in 'juego', 'debug', 'pantallaCompleta', 'emu', 'idioma', 'copias', 'onlineSiempre', 'precargar', 'recordViborita', 'recordBloques', 'recordLaberinto', 'recordSaltos', 'volumenMusica', 'musicaMuda', 'mezcladorLibre') { if ($null -ne $j.$k) { $cfg[$k] = $j.$k } } } catch {} }
+$cfg = @{ juego = ''; debug = $false; pantallaCompleta = $true; emu = 'larpcity'; idioma = $Idioma; copias = $true; onlineSiempre = $false; precargar = @(); recordViborita = 0; recordBloques = 0; recordLaberinto = 0; recordSaltos = 0; recordCalles = 0; volumenMusica = 3; musicaMuda = $false; mezcladorLibre = $false }
+if (Test-Path $CfgFile) { try { $j = Get-Content $CfgFile -Raw | ConvertFrom-Json; foreach ($k in 'juego', 'debug', 'pantallaCompleta', 'emu', 'idioma', 'copias', 'onlineSiempre', 'precargar', 'recordViborita', 'recordBloques', 'recordLaberinto', 'recordSaltos', 'recordCalles', 'volumenMusica', 'musicaMuda', 'mezcladorLibre') { if ($null -ne $j.$k) { $cfg[$k] = $j.$k } } } catch {} }
 if (-not $Emuladores.Contains([string]$cfg.emu)) { $cfg.emu = 'larpcity' }
 # versiones.<id>: la versión elegida a mano en ⋯ → Versión (como el launcher clásico). Si no está, siempre la última.
 $cfg.versiones = @{}
@@ -3028,6 +3255,7 @@ Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu pro
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.5.4'; fecha = '17/12/2026'; cambios = @((T 'VIctory Bogdy vuelve (solo AMD): se baja del servidor de su autor y se verifica antes de instalar.'), (T 'Se sacó larp-amd.'), (T 'Nuevo juego para la precarga: Calles, la ciudad vista desde arriba. Manejá, juntá fichas y escapá de la policía.')) }
   @{ v = 'v1.5.3'; fecha = '16/12/2026'; cambios = @((T 'Las teclas del juego en Inicio ahora se ven como las de un teclado clásico, y las combinaciones (Alt + Intro) van en teclas separadas.')) }
   @{ v = 'v1.5.2'; fecha = '15/12/2026'; cambios = @((T 'Precargar shaders ya no se traba si quedó un emulador abierto sin ventana (por ejemplo, de una precarga cortada): te ofrece cerrarlo y seguir.'), (T 'Nuevo ⋯ → Borrar shaders: borra los shaders guardados de cada emulador por separado. Tus partidas y opciones no se tocan.'), (T 'Menú ⋯ rediseñado con íconos y grupos, vidrio líquido en las tarjetas de los emuladores y el botón de precarga con el ancho justo.'), (T 'VIctory Bogdy sale de la lista.')) }
   @{ v = 'v1.5.1'; fecha = '15/12/2026'; cambios = @((T 'VIctory Bogdy vuelve a la lista: su versión 2.4 está otra vez en PortWatch. Es para AMD Radeon RX 6000 o más nueva (F10 opciones, F9 rendimiento, F2 Bogdy Menu).'), (T 'MiniXS sale de la lista porque PortWatch lo retiró.')) }
@@ -3317,7 +3545,7 @@ function Mostrar($v) {
 #         larp.exe y MiniXS.exe "nv-profile --mb N"; VODKA "nvprofile" (pone 1024, lo mismo que su launcher en cada Play).
 $script:heapMb = -1          # la del emulador elegido: -1 sin leer, -2 no es NVIDIA, 0 no se pudo leer, o los MiB
 $script:heapExes = $null     # .exe -> MiB, de todos los emuladores instalados
-$HeapExe = [ordered]@{ larpcity = 'larp.exe'; larpamd = 'larp.exe'; vodka = 'vodka.exe' }
+$HeapExe = [ordered]@{ larpcity = 'larp.exe'; vodka = 'vodka.exe' }
 $HeapMinimo = 1024
 function Ruta-Exe-Heap($id) {
   $e = Emu $id
@@ -3575,7 +3803,7 @@ function Elegir-Juego {
     Mensaje (T 'En esa carpeta no está el juego (game_scarlett_master.exe o MicrosoftGame.Config). Elegí la carpeta principal del juego.'); return }
   $cfg.juego = $c; Guardar-Config
   # Así también funcionan los .cmd de los paquetes oficiales de LarpCity y larp-amd.
-  foreach ($id in 'larpcity', 'larpamd') { $d2 = (Emu $id).dir; if (Test-Path $d2) { try { Set-Content (Join-Path $d2 'game-dir.txt') $c -Encoding UTF8 } catch {} } }
+  foreach ($id in @('larpcity', 'larpamd') | Where-Object { Emu $_ }) { $d2 = (Emu $id).dir; if (Test-Path $d2) { try { Set-Content (Join-Path $d2 'game-dir.txt') $c -Encoding UTF8 } catch {} } }
   Refrescar; Avisar (T 'Carpeta del juego guardada')
 }
 function Cambiar-Pantalla {
@@ -3650,13 +3878,13 @@ function Ventana-Shaders($em, $proc, $log) {
     else { $x.titulo.Text = (T 'La precarga se cortó'); $x.estado.Text = (T 'Volvé a correrla: lo armado queda guardado y sigue desde ahí. Si se corta siempre, mirá el registro (menú ⋯ → Ver registros).'); $x.estado.ForeColor = $Naranja }
   })
   $d.Add_FormClosing({ param($s, $ev) if (-not $script:shd.fin) { $r = [System.Windows.Forms.MessageBox]::Show((T "¿Corto la precarga? Lo que ya está armado queda guardado."), 'Las Vegas', 'YesNo'); if ($r -eq 'Yes') { try { Stop-Process -Id $script:shd.proc.Id -Force } catch {} } else { $ev.Cancel = $true } } })
-  # Juegos para mientras se preparan: se elige arriba (viborita, bloques, laberinto, saltos). Cada uno guarda su récord.
-  $sel = New-Object Lv.Selector; $sel.Location = Punto 22 122; $sel.Size = Tam 436 42; $sel.BackColor = $Fondo; $sel.Fuente = F 9 'fuerte'
-  $sel.Items = [string[]]@((T 'Viborita'), (T 'Bloques'), (T 'Laberinto'), (T 'Saltos'))
+  # Juegos para mientras se preparan: se elige arriba (viborita, bloques, laberinto, saltos, calles). Cada uno guarda su récord.
+  $sel = New-Object Lv.Selector; $sel.Location = Punto 22 122; $sel.Size = Tam 436 42; $sel.BackColor = $Fondo; $sel.Fuente = F 8.25 'fuerte'
+  $sel.Items = [string[]]@((T 'Viborita'), (T 'Bloques'), (T 'Laberinto'), (T 'Saltos'), (T 'Calles'))
   $d.Controls.Add($sel)
-  $juegos = @((New-Object Lv.Viborita), (New-Object Lv.Bloques), (New-Object Lv.Laberinto), (New-Object Lv.Saltos))
-  $claves = 'recordViborita', 'recordBloques', 'recordLaberinto', 'recordSaltos'
-  $inicios = @((T 'Tocá una flecha para jugar'), (T '← → mover · ↑ girar · ↓ bajar · Espacio soltar'), (T 'Flechas: juntá las estrellas y escapá de los dados'), (T 'Espacio o ↑ para saltar · ↓ para agacharte'))
+  $juegos = @((New-Object Lv.Viborita), (New-Object Lv.Bloques), (New-Object Lv.Laberinto), (New-Object Lv.Saltos), (New-Object Lv.Calles))
+  $claves = 'recordViborita', 'recordBloques', 'recordLaberinto', 'recordSaltos', 'recordCalles'
+  $inicios = @((T 'Tocá una flecha para jugar'), (T '← → mover · ↑ girar · ↓ bajar · Espacio soltar'), (T 'Flechas: juntá las estrellas y escapá de los dados'), (T 'Espacio o ↑ para saltar · ↓ para agacharte'), (T '↑ acelerar · ← → doblar · juntá fichas y escapá de la policía'))
   for ($i = 0; $i -lt $juegos.Count; $i++) {
     $j = $juegos[$i]; $j.Location = Punto 22 174; $j.BackColor = $Fondo; $j.Visible = ($i -eq 0)
     $j.Fuente = F 9 'fuerte'; $j.FuenteChica = F 9.5 'fuerte'; $j.Record = [int]$cfg[$claves[$i]]
@@ -4113,7 +4341,7 @@ function Buscar-En-Segundo-Plano {
   foreach ($id in $Emuladores.Keys) {
     if (-not (Emu-Instalado $id)) { continue }
     # LarpCity se compila: su versión se sigue por tags (no publica releases). Los otros, por releases.
-    $url = if ($id -eq 'larpcity') { "$ApiLarp/branches/$RamaLarp" } elseif ((Emu $id).compila) { "https://api.github.com/repos/$((Emu $id).repo)/tags?per_page=50" } else { "https://api.github.com/repos/$((Emu $id).repo)/releases?per_page=50" }
+    $url = if ($id -eq 'larpcity') { "$ApiLarp/branches/$RamaLarp" } elseif ((Emu $id).compila) { "https://api.github.com/repos/$((Emu $id).repo)/tags?per_page=50" } else { Url-Releases $id }
     $script:pedidos["emu-$id"] = Pedido-Web $url
   }
   $script:pedidos.sil = Pedido-Web "https://api.github.com/repos/$RepoLanzador/releases/latest"

@@ -40,7 +40,7 @@ function Fin($ok, $t) {
 }
 
 # Baja un archivo mostrando el avance, y lo compara con la huella "sha256:..." que publica GitHub.
-function Bajar($url, $destino, $huella, $tam) {
+function Bajar($url, $destino, $huella, $tam, [switch]$SinHuella) {
   Add-Type -AssemblyName System.Net.Http
   New-Item -ItemType Directory -Force (Split-Path $destino) | Out-Null
   $cli = New-Object System.Net.Http.HttpClient; $cli.Timeout = [TimeSpan]::FromMinutes(30)
@@ -61,11 +61,36 @@ function Bajar($url, $destino, $huella, $tam) {
     }
   } finally { $out.Close(); $in.Close(); $cli.Dispose() }
   Write-Host ("`r    100 %   {0:N1} MB                    " -f ($hecho / 1MB))
+  if (-not $SinHuella) { Verificar-Huella $destino $huella }
+}
+function Verificar-Huella($archivo, $huella) {
   if ($huella -match '^sha256:([0-9a-fA-F]{64})$') {
-    $h = (Get-FileHash $destino -Algorithm SHA256).Hash
-    if ($h -ne $Matches[1].ToUpper()) { Remove-Item $destino -Force; throw (T 'la huella SHA256 no coincide: el archivo llegó dañado o no es el oficial. No se usó.') }
+    $h = (Get-FileHash $archivo -Algorithm SHA256).Hash
+    if ($h -ne $Matches[1].ToUpper()) { Remove-Item $archivo -Force; throw (T 'la huella SHA256 no coincide: el archivo llegó dañado o no es el oficial. No se usó.') }
     Bien (T 'Verificado: la huella SHA256 coincide con la publicada.')
   } else { Write-Host (T '  ! GitHub no publicó la huella de este archivo: no se pudo verificar.') -ForegroundColor Yellow }
+}
+# Paquete en pedazos (VIctory Bogdy en su servidor: .zip.001, .002…): se bajan, se unen en el zip y se verifica el
+# zip entero con la huella de su SHA256SUMS.txt (la única que publica: la de cada pedazo no).
+function Bajar-En-Pedazos($paq, $rel, $zip) {
+  $huella = $null
+  $sumas = @($rel.archivos) | Where-Object { $_.name -eq 'SHA256SUMS.txt' } | Select-Object -First 1
+  if ($sumas) {
+    try {
+      $txt = (Invoke-WebRequest $sumas.browser_download_url -UseBasicParsing -TimeoutSec 30 -Headers $CabeceraWeb).Content
+      if ($txt -is [byte[]]) { $txt = [Text.Encoding]::UTF8.GetString($txt) }
+      foreach ($l in ($txt -split "`r?`n")) { if ($l -match '^([0-9a-fA-F]{64})\s+\*?(.+?)\s*$' -and $Matches[2] -eq $paq.name) { $huella = 'sha256:' + $Matches[1] } }
+    } catch {}
+  }
+  $piezas = @(); $n = @($paq.partes).Count; $i = 0
+  foreach ($pt in $paq.partes) {
+    $i++; Paso ((T "Bajando la parte {0} de {1} ({2} MB)…") -f $i, $n, $([Math]::Round($pt.size / 1MB)))
+    $d = Join-Path (Split-Path $zip) $pt.name; Bajar $pt.browser_download_url $d $null $pt.size -SinHuella; $piezas += $d
+  }
+  Paso (T 'Uniendo las partes…')
+  $out = [IO.File]::Create($zip)
+  try { foreach ($d in $piezas) { $in = [IO.File]::OpenRead($d); try { $in.CopyTo($out) } finally { $in.Close() }; Remove-Item -LiteralPath $d -Force } } finally { $out.Close() }
+  Verificar-Huella $zip $huella
 }
 
 # Descomprime en una carpeta temporal y copia encima (lo que no viene en el zip queda como está).
@@ -178,7 +203,7 @@ try {
   if (-not $paq) { throw ((T "la versión {0} no trae un paquete para tu placa. Mirá {1}") -f $($rel.tag), $($rel.web)) }
   Paso ((T "Bajando {0} ({1} MB)…") -f $($paq.name), $([Math]::Round($paq.size / 1MB)))
   $zip = Join-Path $EmuDir "descargas\$($paq.name)"
-  Bajar $paq.browser_download_url $zip $paq.digest $paq.size
+  if ($paq.partes) { Bajar-En-Pedazos $paq $rel $zip } else { Bajar $paq.browser_download_url $zip $paq.digest $paq.size }
   Paso (T 'Descomprimiendo (tus partidas, caché y opciones no se tocan)…')
   # El options.ini de larp-amd viene en el paquete: el que ya tenés queda (Las Vegas le escribe tus opciones al abrir).
   $guardado = $null; $oi = Join-Path $e.dir 'options.ini'
