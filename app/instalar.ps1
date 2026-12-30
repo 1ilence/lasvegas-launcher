@@ -15,14 +15,13 @@
 #   -Accion lanzador    baja la versión nueva de Las Vegas y la pone en lugar de esta (datos y emuladores no se tocan)
 #   -Version <tag>      con actualizar: pasa a esa versión (⋯ → Versión), en la misma carpeta: caché de shaders y partidas quedan
 # Todo lo que se baja se verifica con su huella SHA256 publicada en GitHub antes de usarlo.
-param([ValidateSet('instalar', 'reparar', 'actualizar', 'lanzador', 'online')][string]$Accion = 'instalar',
-  [ValidateSet('larpcity', 'larpamd', 'bogdy', 'minixs', 'vodka')][string]$Emu = 'larpcity', [int]$Esperar = 0,
+param([ValidateSet('instalar', 'reparar', 'actualizar', 'lanzador')][string]$Accion = 'instalar',
+  [ValidateSet('larpcity', 'larpamd', 'bogdy', 'minixs', 'vodka', 'suspect')][string]$Emu = 'larpcity', [int]$Esperar = 0,
   [ValidatePattern('^[\w.\-]*$')][string]$Version = '')
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'emulador.ps1')
 $Host.UI.RawUI.WindowTitle = (T 'Las Vegas · instalación')
 $RepoLanzador = '1ilence/lasvegas-launcher'
-$RepoMod = 'TideOPL/GotTwoApples'   # el mod del modo online (co-op)
 # Cuando lo abre Las Vegas, corre oculto y le informa el avance por este archivo (porcentaje|mensaje).
 # pct >= 0: determinado · -2: en marcha (sin porcentaje) · -1: error · 100: terminado.
 $Prog = $env:LASVEGAS_PROGRESO
@@ -135,40 +134,8 @@ try {
     exit 0
   }
 
-  # Instala el online (GotTwoApples) al lado del exe del emulador: larp.exe de LarpCity o vodka.exe de VODKA.
-  if ($Accion -eq 'online') {
-    $idOn = if ($Emu -eq 'vodka') { 'vodka' } else { 'larpcity' }
-    $e = Emu $idOn; $rel = if ($idOn -eq 'vodka') { $e.dir } else { Larp-Rel $e }
-    Titulo ((T "Instalar el modo online (GotTwoApples) en {0}") -f $($e.nombre))
-    if (-not $rel -or -not (Test-Path (Join-Path $rel $(if ($idOn -eq 'vodka') { 'vodka.exe' } else { 'larp.exe' })))) { Fin $false ((T "Primero instalá {0}.") -f $($e.nombre)) }
-    Paso (T 'Buscando la última versión del mod…')
-    $r = Invoke-RestMethod "https://api.github.com/repos/$RepoMod/releases/latest" -TimeoutSec 20 -Headers $CabeceraWeb
-    $a = @($r.assets | Where-Object { $_.name -like 'GotTwoApples-*.zip' })[0]
-    if (-not $a) { Fin $false (T 'la versión publicada del mod no trae su zip') }
-    Paso ((T "Bajando {0} ({1} MB)…") -f $($a.name), $([Math]::Round($a.size / 1MB)))
-    $zip = Join-Path $env:TEMP 'GotTwoApples.zip'
-    Bajar $a.browser_download_url $zip $a.digest $a.size
-    Paso ((T "Instalando al lado de {0}…") -f $(if ($idOn -eq 'vodka') { 'vodka.exe' } else { 'larp.exe' }))
-    $tmp = Join-Path $env:TEMP ('gta-mod-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
-    Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $tmp | Out-Null
-    Expand-Archive -LiteralPath $zip -DestinationPath $tmp -Force
-    $src = Join-Path $tmp 'files'
-    if (-not (Test-Path (Join-Path $src 'dxgi.dll'))) { Fin $false 'el zip del mod no trae files\dxgi.dll' }
-    $dll = Join-Path $rel 'dxgi.dll'; $bak = Join-Path $rel 'GotTwoApples-backup'
-    New-Item -ItemType Directory -Force $bak | Out-Null
-    # Respaldo del dxgi.dll previo (si no es del mod), para poder volver atrás.
-    if ((Test-Path $dll) -and -not (Test-Path (Join-Path $bak 'dxgi.dll'))) {
-      $txt = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($dll))
-      if (-not ($txt.Contains('GotTwoApples') -or $txt.Contains("Tide's Trainer"))) { Copy-Item $dll (Join-Path $bak 'dxgi.dll') -Force }
-    }
-    Copy-Item (Join-Path $src 'dxgi.dll') $dll -Force
-    Remove-Item -LiteralPath (Join-Path $rel 'dxgi.dll.apagado') -Force -ErrorAction SilentlyContinue   # la copia apagada vieja (Las Vegas la prende solo para el online)
-    Copy-Item (Join-Path $src 'GotTwoApples') $rel -Recurse -Force   # no pisa tu GotTwoApples.ini (no viene en el zip)
-    Remove-Item $zip, $tmp -Recurse -Force -ErrorAction SilentlyContinue
-    Fin $true ((T "Modo online instalado en {0}. Volvé a Las Vegas y tocá `"Unirse al server`".") -f $($e.nombre))
-  }
-
   $e = Emu $Emu
+  if (-not $e -or $e.retirado) { Fin $false (T 'Ese emulador ya no se publica: no se puede instalar, reparar ni actualizar.') }
   Titulo "$($e.nombre) · $(@{ instalar = 'instalar'; reparar = (T 'reparar la instalación'); actualizar = 'actualizar' }[$Accion])"
   # abierto, Windows no deja reemplazar sus archivos (solo cuenta si tiene ventana: no las consultas ocultas de Las Vegas)
   if ($e.proceso -and @(Get-Process -Name $e.proceso -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }).Count) { Fin $false ((T "{0} está abierto: cerralo y probá de nuevo.") -f $($e.nombre)) }
@@ -216,7 +183,7 @@ try {
   if (-not (Test-Path (Join-Path $e.dir $e.dll))) { [void](Bajar-Agility (Split-Path (Join-Path $e.dir $e.exe))) }
   Remove-Item -LiteralPath (Split-Path $zip) -Recurse -Force -ErrorAction SilentlyContinue
   Paso ((T "Bajando la lista de opciones del {0} de esta versión…") -f $($e.menu))
-  Emu-Bajar-Fuente $Emu $rel.tag
+  Emu-Bajar-Fuente $Emu $(if ($rel.tagRepo) { $rel.tagRepo } else { $rel.tag })
   Set-Content $e.version "$($rel.tag)|$(if ($Marca) { $Marca } else { 'nvidia' })|$tipo|$((Get-Date).ToString('yyyy-MM-dd HH:mm'))" -Encoding UTF8
   if (-not (Emu-Instalado $Emu)) {
     # qué falta dice por qué: el exe lo suele borrar el antivirus; el D3D12Core.dll sale de nuget.org (red o firewall)

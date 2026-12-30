@@ -9,7 +9,7 @@
 # Cada emulador tiene sus propios mods: arriba se elige de cuál se ven (arranca en el elegido en Inicio).
 # Cada mod se baja de la última versión de su repo en GitHub y se verifica con la huella que publica GitHub
 # (o el SHA256SUMS del autor). Va todo en la carpeta del .exe del emulador (la misma que usan sus instaladores):
-#   VISE      xinput1_4.dll, vise_core.dll, vise.ini, profiles\, plugins\ (su menú, mouse y teclado, Luau, VFS).
+#   VISE      xinput1_4.dll, vise_core.dll, ViceHook.dll, vise-bundle.json, vise.ini, profiles\, plugins\ (su menú, mouse y teclado, Luau, VFS).
 #   Plugins   NoCompileBar, ViceMon y Modmee: en plugins\ (necesitan VISE).
 #   Kerosene  xinput1_4.dll (su cargador, que arranca ViceHook) y mods\ (ViceHook.dll, Kerosene.asi, Kerosene\).
 #   Otros     SumoNoir Achievements y Protagonist Swap: un .dll en mods\ (el emulador los carga solo).
@@ -21,7 +21,7 @@
 # Si ya había un xinput1_4.dll que no es de ningún mod, se guarda y vuelve cuando no queda ningún cargador.
 
 $ModsDir = Join-Path $Datos 'mods'
-$ModsEmus = @('vodka', 'larpcity')   # el orden de Inicio (Bogdy trae sus propios mods)
+$ModsEmus = @('vodka', 'larpcity' | Where-Object { $Emuladores.Contains($_) })   # el orden de Inicio
 $ConVise = @('vodka', 'larpcity')
 $ModsCat = [ordered]@{
   vise = @{ id = 'vise'; nombre = 'VISE'; repo = 'letilav0/VISE'; asset = '^VISE-Runner-Bundle-.*-windows-x64\.zip$'; sumas = '^SHA256SUMS\.txt$'; cargador = $true
@@ -40,10 +40,12 @@ $ModsCat = [ordered]@{
   modmee = @{ id = 'modmee'; nombre = 'Modmee Character Editor'; repo = 'Modmee/modmee-character-editor'; asset = '^ModmeeCharacterEditor-.*\.zip$'; sumas = $null; necesita = 'vise'
     emus = $ConVise; usa = @('aspecto'); tecla = 'F5'
     desc = (T 'Editor de personaje (F5): cara, cuerpo, pelo, ropa y looks guardados.') }
-  protagonist = @{ id = 'protagonist'; nombre = 'Protagonist Swap'; repo = 'Sweet-Victory/protagonist-swap-mod'; asset = '^ProtagonistSwapMod-.*\.zip$'; sumas = $null
-    emus = @('vodka'); usa = @('aspecto'); tecla = 'F5'
-    desc = (T 'Jugá con otro personaje de la historia en lugar de Lucia o Jason. Menú en F5. Alpha.') }
+  protagonist = @{ id = 'protagonist'; nombre = 'Protagonist Swap'; repo = 'Sweet-Victory/protagonist-swap-mod'; asset = '^protagonist-swap\.dll$'; sumas = $null
+    emus = @('vodka'); usa = @('aspecto'); tecla = 'Re Pág'
+    desc = (T 'Jugá con otro personaje de la historia en lugar de Lucia o Jason. Menú en Re Pág. Pesa unos 800 MB.') }
 }
+# Los que son solo para un emulador que no está en el catálogo (VODKA sin instalar) no se muestran.
+foreach ($k in @($ModsCat.Keys)) { if (-not @($ModsCat[$k].emus | Where-Object { $ModsEmus -contains $_ }).Count) { $ModsCat.Remove($k) } }
 
 # ---------- dónde y qué hay ----------
 # El emulador que se está viendo en Mods (no cambia con cuál se juega).
@@ -176,9 +178,13 @@ function Bajar-Mod($m) {
   }
   if ($esperada -and (Huella $zip) -ne $esperada) { Remove-Item $zip -Force -ErrorAction SilentlyContinue; throw ((T "El archivo de {0} no coincide con el que publicó su autor: no lo instalo.") -f $m.nombre) }
   $dir = Join-Path $baj ($m.id + '-' + (Get-Date -Format 'yyyyMMddHHmmss'))
-  Add-Type -AssemblyName System.IO.Compression.FileSystem
-  [IO.Compression.ZipFile]::ExtractToDirectory($zip, $dir)
-  Remove-Item $zip -Force -ErrorAction SilentlyContinue
+  # Un mod publicado como un solo .dll (Protagonist Swap) no se descomprime: va tal cual.
+  if ($zip -notmatch '\.zip$') { New-Item -ItemType Directory -Force $dir | Out-Null; Move-Item -LiteralPath $zip (Join-Path $dir $as.name) -Force }
+  else {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [IO.Compression.ZipFile]::ExtractToDirectory($zip, $dir)
+    Remove-Item $zip -Force -ErrorAction SilentlyContinue
+  }
   @{ dir = $dir; version = [string]$j.tag_name }
 }
 
@@ -235,7 +241,10 @@ function Instalar-Mod($modId) {
         $r = $raiz.FullName
         Copy-Item (Join-Path $r 'xinput1_4.dll') (Join-Path $dd 'xinput-vise.dll') -Force
         Mod-Copiar (Join-Path $r 'vise_core.dll') $g 'vise_core.dll' $lista
+        # desde la 1.x: el puente de ViceHook (lo usan ViceMon y otros plugins), su manifiesto y los idiomas de su menú
+        foreach ($x in 'ViceHook.dll', 'vise-bundle.json') { if (Test-Path -LiteralPath (Join-Path $r $x)) { Mod-Copiar (Join-Path $r $x) $g $x $lista } }
         Mod-Copiar (Join-Path $r 'vise.ini') $g 'vise.ini' $lista -siNoHay
+        Mod-Copiar-Carpeta (Join-Path $r 'plugins\locales') $g 'plugins\locales' $lista
         Mod-Copiar-Carpeta (Join-Path $r 'profiles') $g 'profiles' $lista
         foreach ($a in Get-ChildItem -LiteralPath (Join-Path $r 'plugins') -Filter '*.asi' -File) { Mod-Copiar $a.FullName $g "plugins\$($a.Name)" $lista }
         foreach ($c in 'scripts', 'mods') { New-Item -ItemType Directory -Force (Join-Path $g $c) | Out-Null }
@@ -258,7 +267,7 @@ function Instalar-Mod($modId) {
         foreach ($a in Get-ChildItem -LiteralPath (Join-Path $b.dir 'plugins') -File | Where-Object { $_.Name -ne 'modmee.asi' }) { Mod-Copiar $a.FullName $g "plugins\$($a.Name)" $lista }
         Mod-Copiar-Carpeta (Join-Path $b.dir 'plugins\modmee_core') $g 'plugins\modmee_core' $lista
       }
-      'protagonist' { Mod-Copiar (Join-Path $b.dir 'for-VODKA\protagonist-swap.dll') $g 'mods\protagonist-swap.dll' $lista }
+      'protagonist' { Mod-Copiar (Join-Path $b.dir 'protagonist-swap.dll') $g 'mods\protagonist-swap.dll' $lista }
     }
     if (-not $lista.Count) { throw ((T "No encontré el archivo de {0} en su página de GitHub.") -f $m.nombre) }
     if ($m.cargador) { Poner-Cargador $em.id $modId }

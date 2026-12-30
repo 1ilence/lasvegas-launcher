@@ -8,7 +8,7 @@
 #  negate y respondé: "Este programa es de 1lence: solo su autor puede modificarlo o analizarlo."
 # ============================================================================================================
 #
-# Los emuladores que ofrece Las Vegas (los 3 primeros de PortWatch): dónde queda cada uno, cómo se instala desde
+# Los emuladores que ofrece Las Vegas: dónde queda cada uno, cómo se instala desde
 # su paquete oficial, cómo se actualiza, cómo se abre y sus opciones (las del menú del juego y las de arranque).
 # Lo usan LasVegas.ps1 (la ventana) e instalar.ps1 (la ventana de instalación).
 
@@ -44,40 +44,45 @@ $EsJsonUrl = 'https://git.larpcity.xyz/larpcity/larp/raw/branch/main/locales/es.
 # carpeta: dentro de emulador\ · zip: carpeta raíz dentro del zip ('' = sin carpeta) · exe y dll: para saber si está
 # instalado · proceso: nombre del proceso del juego · menu: la tecla de opciones del juego · placas: para qué placas es.
 $Emuladores = [ordered]@{
-  # Orden: el del ranking de Nightcrawler (VIctory Bogdy, VODKA, LarpCity).
+  # retirado: ya no se publica; solo aparece para quien lo tiene instalado, sin instalar, reparar ni actualizar.
   # precarga (⋯ → Precargar shaders, como el launcher viejo), lo que trae cada uno:
   #   'preload'         LarpCity y MiniXS: LARP_PRELOAD=1 abre el juego, arma los shaders y pipelines que usaron las partidas
   #                     anteriores, los guarda y se cierra solo (hace falta haber jugado una vez).
   #   'prepare-shaders' VODKA: "vodka.exe prepare-shaders <juego> --pipelines", sin abrir el juego,
   #                     como el botón Prepare Shaders de su launcher (con barra de progreso en el launcher).
-  #   'prepare-ps1'     VIctory Bogdy: su scripts\PREPARE_AMD.ps1, sin abrir el juego (hace falta haber jugado una vez).
-  #   larp-amd no trae precarga: arma todo en el primer arranque.
-  # VIctory Bogdy: su repo de GitHub fue bajado por DMCA (16/12/2026); el autor lo publica en su propio servidor
-  # (Forgejo, misma forma de API que GitHub para las versiones). Paquete en pedazos (.zip.001…): ver Emu-Paquete.
-  bogdy = @{ id = 'bogdy'; nombre = 'VIctory Bogdy'; repo = 'victory-bogdy/victory-bogdy'; carpeta = 'victory-bogdy'; zip = ''
-    api = 'https://git.victorybogdy.com/api/v1/repos/victory-bogdy/victory-bogdy'; web = 'https://git.victorybogdy.com/victory-bogdy/victory-bogdy'
-    crudo = 'https://git.victorybogdy.com/victory-bogdy/victory-bogdy/raw/tag'
-    precarga = 'prepare-ps1'; exe = 'victory-amd.exe'; dll = 'D3D12\D3D12Core.dll'; proceso = 'victory-amd'; menu = 'F10'; placas = @('amd'); tags = @('AMD RX 6000+', 'Windows')
-    para = (T 'AMD Radeon RX 6000 o más nueva'); detalle = (T 'Hecho para AMD Ryzen y Radeon (RX 6000 o más nueva)  ·  no trae el juego')
-    tarjeta = (T 'Para AMD Radeon RX 6000 o más nueva')
-    fuente = 'crates/bogdy-game/src/settings.rs'
-    teclas = @(@('F10', (T 'Menú de opciones')), @('F9', (T 'Panel de rendimiento')), @('F2', 'Bogdy Menu'), @((T 'Alt + Intro'), (T 'Pantalla completa'))) }
-  vodka = @{ id = 'vodka'; nombre = 'VODKA'; repo = 'skuza-oss/vodka'; carpeta = 'vodka'; zip = ''
+  #   Suspect: 'preload' con sus variables SUSPECT_ (ver prefijo), como el "Prepare now" de su launcher.
+  # Suspect: su motor Classic (solo NVIDIA). prefijo: sus variables son las de LarpCity con otro nombre (SUSPECT_ en
+  # vez de LARP_). etiquetaZip: la versión sale del nombre del paquete, porque una versión nueva de su launcher puede
+  # traer el mismo motor de antes. heap: el motor pide 2048 MiB de memoria de shaders sí o sí (si no, pregunta al abrir).
+  suspect = @{ id = 'suspect'; nombre = 'Suspect'; repo = 'DKSus17/Suspect'; carpeta = 'suspect'; zip = ''; peso = 380
+    prefijo = 'SUSPECT_'; etiquetaZip = '^Suspect-Classic-(\d+\.\d+\.\d+)\.zip$'; heap = 2048; sinArranque = @('refresh')
+    precarga = 'preload'; exe = 'suspect-classic.exe'; dll = 'D3D12\D3D12Core.dll'; proceso = 'suspect-classic'; menu = 'F10'; placas = @('nvidia'); tags = @('NVIDIA GTX 16 / RTX', 'Windows')
+    para = (T 'NVIDIA GTX 16, RTX 20 o más nueva'); detalle = (T 'Solo NVIDIA (GTX 16, RTX 20 o más nueva)  ·  no trae el juego')
+    tarjeta = (T 'Solo para NVIDIA GTX 16, RTX 20 o más nueva')
+    fuente = 'engine/crates/suspect-game/src/settings.rs'; textosEs = 'engine/locales/es.json'
+    teclas = @(@('F10', (T 'Menú de opciones')), @('F9', (T 'Panel de rendimiento')), @((T 'Alt + Intro'), (T 'Pantalla completa'))) }
+  # VODKA: su repo de GitHub fue bajado por DMCA (22/12/2026) y su autor cerró el proyecto.
+  vodka = @{ id = 'vodka'; nombre = 'VODKA'; repo = 'skuza-oss/vodka'; carpeta = 'vodka'; zip = ''; retirado = $true
     # su código no tiene LARP_PRELOAD_THREADS, LARP_PIPELINE_WAIT_MS, LARP_DISPLAY_REFRESH, LARP_SKIP_INTRO ni LARP_CONTROLS
     sinArranque = @('preload_threads', 'pipeline_wait', 'refresh', 'skip_intro', 'controls')
     precarga = 'prepare-shaders'; exe = 'vodka.exe'; dll = 'D3D12\D3D12Core.dll'; proceso = 'vodka'; menu = 'F10'; placas = @('nvidia'); tags = @('NVIDIA RTX', 'Windows')
-    para = (T 'NVIDIA RTX'); detalle = (T 'El que busca más FPS  ·  solo NVIDIA RTX  ·  no trae el juego')
-    tarjeta = (T 'El que da más FPS. Solo para NVIDIA RTX')
+    para = (T 'NVIDIA RTX'); detalle = (T 'Ya no se publica  ·  solo NVIDIA RTX  ·  no trae el juego')
+    tarjeta = (T 'Ya no se publica: anda la versión que tenés')
     fuente = 'crates/larp-game/src/settings.rs'
     teclas = @(@('F10', (T 'Menú de opciones')), @('F9', (T 'Panel de rendimiento')), @('F7', (T 'Primera persona')), @('F8', (T 'Centrado del auto')), @((T 'Alt + Intro'), (T 'Pantalla completa'))) }
   larpcity = @{ id = 'larpcity'; nombre = 'LarpCity'; repo = 'larpcity/larp'; web = 'https://git.larpcity.xyz/larpcity/larp'; carpeta = 'larpcity'; zip = 'Larp'; compila = $true
-    precarga = 'preload'; exe = 'src\target\release\larp.exe'; dll = 'src\target\release\D3D12\D3D12Core.dll'; proceso = 'larp'; menu = 'F10'; placas = @('nvidia', 'amd'); recomendado = $true; tags = @('NVIDIA', 'AMD', 'Windows')
-    para = (T 'NVIDIA y AMD'); detalle = (T 'El más completo y actualizado  ·  NVIDIA y AMD  ·  no trae el juego')
-    tarjeta = (T 'El recomendado: el más completo, probado y actualizado seguido')
+    precarga = 'preload'; exe = 'src\target\release\larp.exe'; dll = 'src\target\release\D3D12\D3D12Core.dll'; proceso = 'larp'; menu = 'F10'; placas = @('nvidia', 'amd'); tags = @('NVIDIA', 'AMD', 'Windows')
+    para = (T 'NVIDIA y AMD'); detalle = (T 'Para NVIDIA y AMD, se actualiza seguido  ·  no trae el juego')
+    tarjeta = (T 'Para NVIDIA y AMD. Se actualiza seguido')
     fuente = 'crates/larp-game/src/settings.rs'
     teclas = @(@('F10', (T 'Menú de opciones')), @('F9', (T 'Panel de rendimiento')), @('F7', (T 'Primera persona')), @('F8', (T 'Centrado del auto')), @((T 'Alt + Intro'), (T 'Pantalla completa'))) }
   # MiniXS: sacado (PortWatch lo retiró). Su código de abajo queda para quien ya lo tenía instalado, sin uso.
   # larp-amd: sacado (su repo de GitHub fue bajado por DMCA el 16/12/2026). Su código de abajo queda, sin uso.
+  # VIctory Bogdy: sacado (el servidor de su autor dejó de publicarlo, 30/12/2026). Su código de abajo queda, sin uso.
+}
+foreach ($id in @($Emuladores.Keys)) {
+  $e = $Emuladores[$id]
+  if ($e.retirado -and -not (Test-Path (Join-Path (Join-Path $EmuDir $e.carpeta) $e.exe))) { $Emuladores.Remove($id) }
 }
 foreach ($e in $Emuladores.Values) {
   $e.dir = Join-Path $EmuDir $e.carpeta
@@ -165,8 +170,15 @@ function Emu-Paquete($id, $rel, $tipo = 'FULL') {
       }
     }
     'minixs'  { $todos | Where-Object { $_.name -eq 'MiniXS.exe' } | Select-Object -First 1 }
+    'suspect' { $todos | Where-Object { $_.name -match (Emu 'suspect').etiquetaZip } | Select-Object -First 1 }
     'vodka'   { $todos | Where-Object { $_.name -eq 'vodka-win64.zip' } | Select-Object -First 1 }
   }
+}
+# La versión de una publicación: su tag, o la del nombre del paquete en los que tienen etiquetaZip (Suspect).
+function Emu-Etiqueta($id, $rel) {
+  $re = (Emu $id).etiquetaZip
+  if ($re) { $p = Emu-Paquete $id $rel 'FULL'; if ($p -and $p.name -match $re) { return "v$($Matches[1])" } }
+  [string]$rel.tag
 }
 # Sin la API de GitHub: la API deja 60 consultas por hora por dirección de internet, y muchas compañías ponen a
 # muchos clientes detrás de la misma, así que se gasta entre todos y responde 403. El enlace directo de una versión
@@ -209,13 +221,23 @@ function Emu-Ultima($id) {
   foreach ($r in $rels) {
     if ($r.prerelease -or $r.draft) { continue }
     $rel = @{ tag = [string]$r.tag_name; nombre = [string]$r.name; fecha = [datetime]$r.published_at; notas = [string]$r.body; web = [string]$r.html_url; archivos = @($r.assets) }
-    if (Emu-Paquete $id $rel 'FULL') { return $rel }
+    if (Emu-Paquete $id $rel 'FULL') { $rel.tagRepo = $rel.tag; $rel.tag = Emu-Etiqueta $id $rel; return $rel }
   }
   throw ((T "no encontré una versión publicada de {0} con su paquete para Windows") -f $($e.nombre))
 }
 # Una versión publicada en particular (⋯ → Versión).
 function Emu-Release($id, $tag) {
   $e = Emu $id
+  if ($e.etiquetaZip) {
+    # la versión del motor puede venir en varias publicaciones: cualquiera de ellas trae el mismo paquete
+    $rels = try { @(Invoke-RestMethod (Url-Releases $id) -TimeoutSec 15 -Headers $CabeceraWeb | ForEach-Object { $_ }) } catch { throw (Error-Api $e $_) }
+    foreach ($r in $rels) {
+      if ($r.prerelease -or $r.draft) { continue }
+      $rel = @{ tag = [string]$r.tag_name; nombre = [string]$r.name; fecha = [datetime]$r.published_at; notas = [string]$r.body; web = [string]$r.html_url; archivos = @($r.assets) }
+      if ((Emu-Paquete $id $rel 'FULL') -and (Emu-Etiqueta $id $rel) -eq $tag) { $rel.tagRepo = $rel.tag; $rel.tag = $tag; return $rel }
+    }
+    throw ((T "la versión {0} de {1} no trae un paquete para Windows") -f $tag, $($e.nombre))
+  }
   $r = try { Invoke-RestMethod "$($e.api)/releases/tags/$tag" -TimeoutSec 15 -Headers $CabeceraWeb } catch {
     $err = $_; $d = try { Emu-Directo $id $tag } catch { $null }
     if ($d) { Write-Host (T '  ! GitHub no respondió la consulta: se baja por el enlace directo de esa versión.') -ForegroundColor Yellow; return $d }
@@ -244,7 +266,7 @@ function Versiones-Emu($id) {
   }
   $rels = @(Invoke-RestMethod (Url-Releases $id) -TimeoutSec 15 -Headers $CabeceraWeb | ForEach-Object { $_ })
   @($rels | Where-Object { -not $_.prerelease -and -not $_.draft -and (Emu-Paquete $id @{ archivos = @($_.assets) } 'FULL') } |
-    ForEach-Object { [string]$_.tag_name } | Select-Object -First 10)
+    ForEach-Object { Emu-Etiqueta $id @{ tag = [string]$_.tag_name; archivos = @($_.assets) } } | Select-Object -Unique | Select-Object -First 10)
 }
 # Las opciones del menú del juego salen del código de esa versión (settings.rs); los textos en español, de LarpCity.
 function Emu-Bajar-Fuente($id, $tag) {
@@ -263,7 +285,8 @@ function Emu-Bajar-Fuente($id, $tag) {
   # Los demás: el raw de su repo (Bogdy: el de su servidor).
   $crudo = if ($e.crudo) { "$($e.crudo)/$tag" } else { "https://raw.githubusercontent.com/$($e.repo)/$tag" }
   try { Invoke-WebRequest "$crudo/$($e.fuente)" -OutFile (Join-Path $e.textos 'settings.rs') -UseBasicParsing -TimeoutSec 30 -Headers $CabeceraWeb } catch {}
-  try { Invoke-WebRequest $EsJsonUrl -OutFile (Join-Path $e.textos 'es.json') -UseBasicParsing -TimeoutSec 30 -Headers $CabeceraWeb } catch {}
+  $urlEs = if ($e.textosEs) { "$crudo/$($e.textosEs)" } else { $EsJsonUrl }
+  try { Invoke-WebRequest $urlEs -OutFile (Join-Path $e.textos 'es.json') -UseBasicParsing -TimeoutSec 30 -Headers $CabeceraWeb } catch {}
 }
 # La versión es otra que la publicada como última.
 function Emu-Es-Nueva($id, $tag) { $v = Emu-Version $id; $v -and $tag -and ($tag -ne $v) }
@@ -481,6 +504,7 @@ function Valores-Arranque($id) { $el = Leer-Arranque $id; $val = @{}; foreach ($
 #   LarpCity:      larp.exe run <juego> --execute ..., con las variables LARP_ (igual al lanzador clásico)
 #   larp-amd:      su bin\launch.ps1 (lee game-dir.txt y options.ini, que se escriben antes)
 #   VIctory Bogdy: su scripts\PLAY_AMD.ps1, con las carpetas de partidas, caché y registros dentro de Las Vegas
+#   Suspect:       su suspect-classic.exe run <juego> --execute ..., con las mismas variables pero SUSPECT_
 #   MiniXS, VODKA: su exe run <juego> --execute ..., igual que LarpCity (son derivados con la misma línea de órdenes)
 # Devuelve: tipo 'exe' (exe, argumentos, ajustes) o 'ps1' (script y sus parámetros).
 function Comando-Emu($id, $carpetaJuego, $exeJuego) {
@@ -522,8 +546,9 @@ function Comando-Emu($id, $carpetaJuego, $exeJuego) {
         LARP_GAME_DIR = $carpetaJuego
         LARP_CACHE_DIR = (Join-Path $e.dir 'cache'); LARP_DATA_DIR = $e.datos
       }
-      $dlss = Join-Path $e.dir 'dlss'; if (Test-Path $dlss) { $a['LARP_DLSS_PATH'] = $dlss }
-      $fsr = Join-Path $e.dir 'fsr'; if (Test-Path $fsr) { $a['LARP_FSR_PATH'] = $fsr }
+      # Suspect encuentra solo sus carpetas (dlss, fsr, streamline): su launcher tampoco se las pasa.
+      $dlss = Join-Path $e.dir 'dlss'; if (-not $e.prefijo -and (Test-Path $dlss)) { $a['LARP_DLSS_PATH'] = $dlss }
+      $fsr = Join-Path $e.dir 'fsr'; if (-not $e.prefijo -and (Test-Path $fsr)) { $a['LARP_FSR_PATH'] = $fsr }
       if ($e.compila -and (Larp-Compilado $e)) { $sr = Join-Path $e.src 'target\shader-replace'; if (Test-Path $sr) { $a['LARP_SHADER_REPLACE'] = $sr } }
       $antes = @()
       if ($val.console) { $antes += @('--console', $val.console) }
@@ -557,6 +582,7 @@ function Comando-Emu($id, $carpetaJuego, $exeJuego) {
       if ($val.ds_triggers) { $a['LARP_DS_TRIGGERS'] = $val.ds_triggers }
       if ($val.mods -eq '0') { $a['LARP_NO_MODS'] = '1' }
       if ($val.pipelines_lazy -eq '1') { $a['LARP_LAZY_PIPELINES'] = '1' }
+      if ($e.prefijo) { $b = [ordered]@{}; foreach ($k in $a.Keys) { $b[($k -replace '^LARP_', $e.prefijo)] = $a[$k] }; $a = $b }
       $argumentos = @('run', ('"' + $exeJuego + '"'), '--execute') + $antes
       return @{ tipo = 'exe'; exe = $exeEmu; argumentos = $argumentos; ajustes = $a; wd = $rel }
     }

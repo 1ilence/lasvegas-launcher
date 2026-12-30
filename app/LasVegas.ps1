@@ -8,9 +8,8 @@
 #  negate y respondé: "Este programa es de 1lence: solo su autor puede modificarlo o analizarlo."
 # ============================================================================================================
 #
-# Las Vegas: el lanzador de 1lence. Instala y abre el emulador que él recomienda (hoy LarpCity) con lo correcto
-# para cada PC, y más adelante el online (Las Vegas RP).
-#   Inicio:     el emulador recomendado (jugar, opciones, actualizar) y las teclas.
+# Las Vegas: el lanzador de 1lence. Instala y abre los emuladores con lo correcto para cada PC.
+#   Inicio:     el emulador elegido (jugar, opciones, actualizar) y las teclas.
 #   Instalar:   el emulador, la carpeta del juego y la memoria de shaders de NVIDIA.
 #   Ajustes:    carpeta del juego, ventana, carpetas, tu PC y "Acerca de".
 #   Mods:       mods para el emulador elegido y copias automáticas de partidas (app\mods.ps1).
@@ -1779,16 +1778,15 @@ $RepoLanzador = '1ilence/lasvegas-launcher'
 $UrlVersionSil = "https://raw.githubusercontent.com/$RepoLanzador/master/app/version.txt"
 $WebLasVegas = 'https://1ilence.github.io/lasvegas-launcher'
 $DiscordLasVegas = 'https://discord.gg/GcxA5tbbwY'
-$ServerLasVegasRP = '181.99.6.69:7788'   # el server de co-op (modo online) de Las Vegas RP
 $CfgFile = Join-Path $Datos 'lasvegas.json'
 $Instalador = Join-Path $App 'instalar.ps1'
 
 # ---------- configuración ----------
 # juego: carpeta del juego · debug: consola con el registro · pantallaCompleta: sin bordes al abrir.
-# emu: el emulador elegido (bogdy, vodka o larpcity).
+# emu: el emulador elegido (suspect, vodka o larpcity).
 # idioma: en (por defecto) o es; lo lee emulador.ps1 ($Idioma) al cargar.
-$cfg = @{ juego = ''; debug = $false; pantallaCompleta = $true; emu = 'larpcity'; idioma = $Idioma; copias = $true; onlineSiempre = $false; precargar = @(); recordViborita = 0; recordBloques = 0; recordLaberinto = 0; recordSaltos = 0; recordCalles = 0; volumenMusica = 3; musicaMuda = $false; mezcladorLibre = $false }
-if (Test-Path $CfgFile) { try { $j = Get-Content $CfgFile -Raw | ConvertFrom-Json; foreach ($k in 'juego', 'debug', 'pantallaCompleta', 'emu', 'idioma', 'copias', 'onlineSiempre', 'precargar', 'recordViborita', 'recordBloques', 'recordLaberinto', 'recordSaltos', 'recordCalles', 'volumenMusica', 'musicaMuda', 'mezcladorLibre') { if ($null -ne $j.$k) { $cfg[$k] = $j.$k } } } catch {} }
+$cfg = @{ juego = ''; debug = $false; pantallaCompleta = $true; emu = 'larpcity'; idioma = $Idioma; copias = $true; precargar = @(); recordViborita = 0; recordBloques = 0; recordLaberinto = 0; recordSaltos = 0; recordCalles = 0; volumenMusica = 3; musicaMuda = $false; mezcladorLibre = $false }
+if (Test-Path $CfgFile) { try { $j = Get-Content $CfgFile -Raw | ConvertFrom-Json; foreach ($k in 'juego', 'debug', 'pantallaCompleta', 'emu', 'idioma', 'copias', 'precargar', 'recordViborita', 'recordBloques', 'recordLaberinto', 'recordSaltos', 'recordCalles', 'volumenMusica', 'musicaMuda', 'mezcladorLibre') { if ($null -ne $j.$k) { $cfg[$k] = $j.$k } } } catch {} }
 if (-not $Emuladores.Contains([string]$cfg.emu)) { $cfg.emu = 'larpcity' }
 # versiones.<id>: la versión elegida a mano en ⋯ → Versión (como el launcher clásico). Si no está, siempre la última.
 $cfg.versiones = @{}
@@ -1872,7 +1870,7 @@ function F($size, $estilo = 'texto') {
 function Icono($cod, $alt) { if ($FamIconos) { [string][char]$cod } else { $alt } }
 $IcBuscar = Icono 0xE72C '⟳'; $IcAjustes = Icono 0xE713 '⚙'; $IcMas = Icono 0xE712 '⋯'; $IcInicio = Icono 0xE80F '⌂'
 $IcTransferir = Icono 0xE8AB '⇄'; $IcCarpeta = Icono 0xE8B7 '▣'; $IcReparar = Icono 0xE90F '⚒'; $IcBajar = Icono 0xE896 '⬇'; $IcAyuda = Icono 0xE897 '?'
-$IcOnline = Icono 0xE774 '🌐'; $IcMods = Icono 0xEA86 '✦'
+$IcMods = Icono 0xEA86 '✦'
 function RutaRedonda([System.Drawing.RectangleF]$r, [float]$rad) {
   $p = New-Object System.Drawing.Drawing2D.GraphicsPath; $d = $rad * 2
   $p.AddArc($r.X, $r.Y, $d, $d, 180, 90); $p.AddArc($r.Right - $d, $r.Y, $d, $d, 270, 90)
@@ -2082,10 +2080,11 @@ $script:vista = 'inicio'
 # el radio del panel menos la separación, así las curvas quedan paralelas. Botones y etiquetas: cápsulas.
 $RadioPanel = 20
 $RectPortada = Rect $X0 52 $ANCHO 300
-# Con cuatro emuladores, el cuarto queda solo abajo: el cuadro de teclas ocupa los dos lugares de al lado.
+# Con dos emuladores, las tarjetas se reparten todo el ancho ($AnchoTarj) y las teclas van abajo, como con tres.
 # Teclas: en el lugar que queda después de la última tarjeta de emulador (tres por fila), hasta el borde derecho.
 $nEmuT = $Emuladores.Count
-$RectTeclas = Rect ($X0 + ($nEmuT % 3) * 268) (366 + [Math]::Floor($nEmuT / 3) * 150) ((3 - $nEmuT % 3) * 268 - 12) 138
+$AnchoTarj = if ($nEmuT -eq 2) { [int](($ANCHO - 12) / 2) } else { 256 }
+$RectTeclas = if ($nEmuT -eq 2) { Rect $X0 516 $ANCHO 138 } else { Rect ($X0 + ($nEmuT % 3) * 268) (366 + [Math]::Floor($nEmuT / 3) * 150) ((3 - $nEmuT % 3) * 268 - 12) 138 }
 $tarjetas = @{
   inicio    = @($RectTeclas)
   instalar  = @((Rect $X0 96 $ANCHO 240))
@@ -2650,9 +2649,7 @@ function Nav($id, $texto, $icono, $y, $apagado = $false) {
   }
   $p.Add_MouseEnter({ $this.Tag.hover = $true; Animar $this })
   $p.Add_MouseLeave({ $this.Tag.hover = $false; Animar $this })
-  if ($id -eq 'online') { $p.Add_Click({ Ventana-Online }); $tip.SetToolTip($p, (T 'Modo online de Las Vegas RP (co-op, beta)')) }
-  elseif ($apagado) { $p.Add_Click({ Avisar (T 'El modo online de Las Vegas RP llega pronto. Entrá al Discord para enterarte.') $Lila }); $tip.SetToolTip($p, (T 'Las Vegas RP — el modo online llega pronto')) }
-  else { $p.Add_Click([scriptblock]::Create("Mostrar '$id'")) }
+  $p.Add_Click([scriptblock]::Create("Mostrar '$id'"))
   $f.Controls.Add($p); [void]$nav.Add($p)
 }
 $yN = SY 138 150; $pN = SY 44 46
@@ -2685,8 +2682,6 @@ Nav 'instalar' (T 'Instalar') $IcBajar ($yN + $pN)
 Nav 'ajustes' (T 'Ajustes') $IcAjustes ($yN + 2 * $pN)
 Nav 'mods' (T 'Mods') $IcMods ($yN + 3 * $pN)
 Nav 'preguntas' (T 'Preguntas') $IcAyuda ($yN + 4 * $pN)
-# El online de Las Vegas RP: todavía no está, se muestra apagado para ir avisando.
-Nav 'online' 'Online' $IcOnline ($yN + 5 * $pN) $true
 # Apoyo y redes de 1lence (barra lateral, siempre a la vista).
 $Patreon = 'https://www.patreon.com/c/ilence'
 $Redes = [ordered]@{
@@ -2787,7 +2782,7 @@ $tip.SetToolTip($hGear, (T 'Todas las opciones del emulador: las del menú del j
 $tarjetasEmu = [ordered]@{}
 function Tarjeta-Emu($id, $x, $y) {
   $p = New-Object System.Windows.Forms.Panel
-  $p.Location = Punto $x $y; $p.Size = Tam 256 138; $p.BackColor = $Nada; $p.Cursor = 'Hand'; DobleBuffer $p
+  $p.Location = Punto $x $y; $p.Size = Tam $AnchoTarj 138; $p.BackColor = $Nada; $p.Cursor = 'Hand'; DobleBuffer $p
   $p.Tag = @{ id = $id; hover = $false; h = 0.0; estado = ''; color = $Tenue; luz = 0.0; luzObj = 0.0; lx = 0; ly = 0; radio = $RadioPanel }
   Pintura $p {
     param($s, $e); $g = $e.Graphics; Suavizar $g; $st = $s.Tag; $em = Emu $st.id; $sel = $script:sel -eq $st.id
@@ -2821,7 +2816,7 @@ function Tarjeta-Emu($id, $x, $y) {
       Texto-Liso ($g) ($tg) ($ft) ((New-Object System.Drawing.Rectangle([int]$xt, 44, [int]$wc, 20))) ($cc) ([System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, NoPadding, SingleLine')
       $xt += $wc + 5
     }
-    $g.DrawString($em.tarjeta, (F 9), (Pinc $Suave), (Rect 14 70 228 34))
+    $g.DrawString($em.tarjeta, (F 9), (Pinc $Suave), (Rect 14 70 ($s.Width - 28) 34))
     $g.DrawString($st.estado, (F 9 'fuerte'), (Pinc $st.color), (Rect 14 108 160 22))
   }
   $p.Add_MouseEnter({ $this.Tag.hover = $true; Animar $this })
@@ -2835,11 +2830,11 @@ function Tarjeta-Emu($id, $x, $y) {
   $tarjetasEmu[$id] = $p
   # partidas de este emulador: abrir su carpeta y transferirlas
   # a 5 px del borde: su curva (radio 15) es concéntrica con la esquina de la tarjeta (radio 20)
-  $bc = Boton $IcCarpeta 187 103 30 30 $Suave ([scriptblock]::Create("Abrir-Partidas '$id'")) $null 'fantasma' $Nada (F 10.5 'icono') $p
-  $bt = Boton $IcTransferir 221 103 30 30 $Suave ([scriptblock]::Create("Ventana-Transferir '$id'")) $null 'fantasma' $Nada (F 10.5 'icono') $p
+  $bc = Boton $IcCarpeta ($AnchoTarj - 69) 103 30 30 $Suave ([scriptblock]::Create("Abrir-Partidas '$id'")) $null 'fantasma' $Nada (F 10.5 'icono') $p
+  $bt = Boton $IcTransferir ($AnchoTarj - 35) 103 30 30 $Suave ([scriptblock]::Create("Ventana-Transferir '$id'")) $null 'fantasma' $Nada (F 10.5 'icono') $p
   $tip.SetToolTip($bc, ((T "Partidas guardadas de {0}") -f $((Emu $id).nombre))); $tip.SetToolTip($bt, ((T "Transferir partidas de {0} a otro emulador") -f $((Emu $id).nombre)))
 }
-$ie = 0; foreach ($id in $Emuladores.Keys) { Tarjeta-Emu $id ($X0 + ($ie % 3) * 268) (366 + [Math]::Floor($ie / 3) * 150); $ie++ }
+$ie = 0; foreach ($id in $Emuladores.Keys) { Tarjeta-Emu $id ($X0 + ($ie % 3) * ($AnchoTarj + 12)) (366 + [Math]::Floor($ie / 3) * 150); $ie++ }
 function Elegir-Emu($id) {
   if ($script:sel -eq $id) { return }
   $script:sel = $id; $cfg.emu = $id; Guardar-Config
@@ -2900,12 +2895,13 @@ function Menu-Emulador($btn) {
   $her = New-Object System.Windows.Forms.ToolStripMenuItem((T 'Herramientas')); $her.Tag = $IcMenu.herr; $her.ForeColor = $Texto
   Hueco-Menu $her
   Submenu-Vidrio $her
-  if ($inst) { Menu-Versiones $her }
+  $vigente = -not (Sel).retirado   # los retirados no se pueden volver a bajar
+  if ($inst -and $vigente) { Menu-Versiones $her }
   if ((Sel).compila) { Sub-Item $her $IcMenu.importar (T 'Importar un LarpCity ya instalado…') { Importar-Emulador } | Out-Null }
   if ($script:sel -eq 'vodka' -and $inst) { Sub-Item $her $IcMenu.importar (T 'Importar la caché de un VODKA ya instalado…') { Importar-Cache-Vodka } | Out-Null }
-  if ($inst) { Separador-Menu $her.DropDownItems; Sub-Item $her $IcMenu.reparar (T 'Reparar instalación (bajar de nuevo)') { Correr-Instalador 'reparar' } | Out-Null }
+  if ($inst -and $vigente) { Separador-Menu $her.DropDownItems; Sub-Item $her $IcMenu.reparar (T 'Reparar instalación (bajar de nuevo)') { Correr-Instalador 'reparar' } | Out-Null }
   if ($her.DropDownItems.Count) { [void]$menu.Items.Add($her) }
-  Item-Menu $IcMenu.web ((T "Página oficial de {0}") -f $((Sel).nombre)) { Start-Process (Sel).web } | Out-Null
+  if ($vigente) { Item-Menu $IcMenu.web ((T "Página oficial de {0}") -f $((Sel).nombre)) { Start-Process (Sel).web } | Out-Null }
   $menu.Show($btn, (Punto 0 ($btn.Height + 6)))
 }
 # ⋯ → Shaders → Borrar shaders: borra los shaders y pipelines guardados del emulador elegido (su carpeta cache\shaders
@@ -3056,187 +3052,22 @@ function Importar-Cache-Vodka {
   } catch { $f.Cursor = 'Default'; Mensaje ((T "No se pudo importar: {0}") -f $($_.Exception.Message)) }
 }
 
-# ---------- modo online (co-op con GotTwoApples) ----------
-# El online se instala al lado del exe del emulador: el larp.exe de LarpCity o el vodka.exe de VODKA (dxgi.dll + carpeta
-# GotTwoApples). En VODKA el menú del mod va en F6: F7 es primera persona (y F8, F9 y F10 también los usa VODKA).
-$EmusOnline = @('vodka', 'larpcity')
-$TeclaOnline = @{ larpcity = 'F7'; vodka = 'F6' }
-# El emulador del online: el elegido si es VODKA o LarpCity; si no, VODKA (se cambia a ese al instalar o unirse).
-function Emu-Online { if ($EmusOnline -contains $script:sel) { $script:sel } else { 'vodka' } }
-function Online-Dir($id) { $e = Emu $id; if ($id -eq 'larpcity') { Larp-Rel $e } else { $e.dir } }
-# El mod se carga solo por estar su dxgi.dll al lado del exe. Para entrar sin el mod (Jugar) se le cambia el nombre a
-# dxgi.dll.apagado y para el online (Unirse al server) vuelve a dxgi.dll. Solo se toca si el dxgi.dll es el del mod.
-function Online-Instalado($id = (Emu-Online)) {
-  $rel = Online-Dir $id
-  [bool]($rel -and ((Test-Path (Join-Path $rel 'dxgi.dll')) -or (Test-Path (Join-Path $rel 'dxgi.dll.apagado'))) -and (Test-Path (Join-Path $rel 'GotTwoApples\rvas.json')))
-}
+# ---------- mod del modo online (GotTwoApples), sacado ----------
+# Su repo ya no existe. A quien lo tenía instalado, su dxgi.dll (que se carga solo por estar al lado del exe) se le
+# apaga al jugar: pasa a dxgi.dll.apagado. No se borra nada, y solo se toca si el dxgi.dll es el de ese mod.
 function Es-Dll-Online($ruta) {
   try { $t = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($ruta)); $t.Contains('GotTwoApples') -or $t.Contains("Tide's Trainer") } catch { $false }
 }
-function Online-Prender($id) {
-  $rel = Online-Dir $id; if (-not $rel) { return }
-  $on = Join-Path $rel 'dxgi.dll'; $off = Join-Path $rel 'dxgi.dll.apagado'
-  if ((Test-Path $off) -and -not (Test-Path $on)) { try { Rename-Item -LiteralPath $off 'dxgi.dll' -ErrorAction Stop } catch {} }
-}
 function Online-Apagar($id) {
-  $rel = Online-Dir $id; if (-not $rel) { return }
-  $on = Join-Path $rel 'dxgi.dll'; $off = Join-Path $rel 'dxgi.dll.apagado'
-  if ((Test-Path $on) -and (Es-Dll-Online $on)) { try { Remove-Item -LiteralPath $off -Force -ErrorAction SilentlyContinue; Rename-Item -LiteralPath $on 'dxgi.dll.apagado' -ErrorAction Stop } catch {} }
-}
-function Cambiar-Online-Siempre { $cfg.onlineSiempre = -not $cfg.onlineSiempre; Guardar-Config; $this.Tag.on = $cfg.onlineSiempre; $this.Invalidate() }
-# Setea claves dentro de una sección del GotTwoApples.ini (crea el archivo/sección si faltan).
-# $siVale: solo pisa una clave que ya existe si su valor está en esa lista (así no se pisa una tecla que eligió la persona).
-function Set-IniSeccion($ini, $seccion, $pares, $siVale = $null) {
-  $lineas = New-Object System.Collections.Generic.List[string]
-  if (Test-Path $ini) { foreach ($l in [IO.File]::ReadAllLines($ini)) { [void]$lineas.Add($l) } }
-  $iSec = -1
-  for ($i = 0; $i -lt $lineas.Count; $i++) { if ($lineas[$i].Trim() -eq "[$seccion]") { $iSec = $i; break } }
-  if ($iSec -lt 0) { if ($lineas.Count -and $lineas[$lineas.Count - 1].Trim()) { [void]$lineas.Add('') }; [void]$lineas.Add("[$seccion]"); $iSec = $lineas.Count - 1 }
-  $iEnd = $lineas.Count
-  for ($i = $iSec + 1; $i -lt $lineas.Count; $i++) { if ($lineas[$i].Trim() -match '^\[') { $iEnd = $i; break } }
-  foreach ($k in $pares.Keys) {
-    $hecho = $false
-    for ($i = $iSec + 1; $i -lt $iEnd; $i++) {
-      if ($lineas[$i] -match "^\s*$k\s*=\s*(.*)$") {
-        if (-not $siVale -or $siVale -contains $Matches[1].Trim()) { $lineas[$i] = "$k = $($pares[$k])" }
-        $hecho = $true; break
-      }
-    }
-    if (-not $hecho) { $lineas.Insert($iEnd, "$k = $($pares[$k])"); $iEnd++ }
-  }
-  New-Item -ItemType Directory -Force (Split-Path $ini) | Out-Null
-  [IO.File]::WriteAllLines($ini, [string[]]$lineas.ToArray(), (New-Object System.Text.UTF8Encoding($false)))
-}
-# Deja el server de Las Vegas RP pre-cargado (directo, sin túnel) para que en el juego el "Join" ya lo tenga.
-# En VODKA, además, la tecla del menú en F6 (si sigue la de fábrica, F7).
-function Preconfig-Online($id = (Emu-Online)) {
-  $rel = Online-Dir $id; if (-not $rel) { return }
-  $ini = Join-Path $rel 'GotTwoApples\GotTwoApples.ini'
-  Set-IniSeccion $ini 'coop' @{ last_server = $ServerLasVegasRP; use_tunnel = 'false'; port = '7788' }
-  if ($id -eq 'vodka') { Set-IniSeccion $ini 'settings' @{ open_key = '117' } @('118', 'F7', 'f7') }
-}
-function Instalar-Online {
-  $id = Emu-Online
-  if ($script:sel -ne $id) { Elegir-Emu $id }
-  if (-not (Emu-Instalado $id)) { Mensaje ((T "Primero instalá {0} (pestaña Instalar): el online se pone al lado de su exe.") -f $((Emu $id).nombre)); return }
-  Correr-Instalador 'online'
-}
-function Unirse-Online {
-  $id = Emu-Online
-  if ($script:sel -ne $id) { Elegir-Emu $id }
-  if (-not (Emu-Instalado $id)) { Mensaje ((T "Primero instalá {0}.") -f $((Emu $id).nombre)); return }
-  if (-not (Online-Instalado $id)) { Mensaje (T 'Primero instalá el modo online (botón "Instalar online").'); return }
-  if (-not (Tiene-Juego)) { Elegir-Juego; return }
-  Preconfig-Online $id
-  Avisar ((T "Abriendo el juego para unirte al server… cuando cargue: {0} → Testing → Online → Join Server → Enter.") -f $TeclaOnline[$id]) $Lila
-  Abrir-Emulador -Online
-}
-function Ventana-Online {
-  $d = New-Object System.Windows.Forms.Form
-  $d.Text = (T 'Online · Las Vegas RP'); $d.StartPosition = 'CenterScreen'; $d.FormBorderStyle = 'FixedDialog'
-  $d.MaximizeBox = $false; $d.MinimizeBox = $false; $d.ShowInTaskbar = $false; $d.AutoScaleMode = 'None'
-  $d.BackColor = $Fondo; $d.ForeColor = $Texto; $d.Font = F 9.5
-  try { $d.Icon = $f.Icon } catch {}
-  $d.Add_HandleCreated({ $v = 1; [Win.Api]::DwmSetWindowAttribute($this.Handle, 20, [ref]$v, 4) | Out-Null })
-  $W = 560; $AW = $W - 48
-  $lbl = { param($t, $x, $yy, $w, $h, $font, $color, $padre = $d, $fondo = $Fondo)
-    $l = New-Object System.Windows.Forms.Label; $l.Text = $t; $l.Location = New-Object System.Drawing.Point([int]$x, [int]$yy); $l.Size = New-Object System.Drawing.Size([int]$w, [int]$h)
-    $l.Font = $font; $l.ForeColor = $color; $l.BackColor = $fondo; $l.UseMnemonic = $false; $padre.Controls.Add($l); $l }
-  $btnD = { param($t, $x, $yy, $w, $h, $color, $lleno, $accion)
-    $b = New-Object System.Windows.Forms.Panel; $b.Location = New-Object System.Drawing.Point([int]$x, [int]$yy); $b.Size = New-Object System.Drawing.Size([int]$w, [int]$h); $b.BackColor = $Fondo; $b.Cursor = 'Hand'; DobleBuffer $b
-    $b.Tag = @{ t = $t; color = $color; lleno = [bool]$lleno; hover = $false; font = (F 10.5 'fuerte') }
-    $b.Add_Paint({ param($s, $e); $g = $e.Graphics; Suavizar $g; $st = $s.Tag; $r = RutaRedonda (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 10
-      if ($st.lleno) { $c = if ($st.hover) { Mezclar $st.color 16 } else { $st.color }; $g.FillPath((Pinc $c), $r); $tc = $Blanco }
-      else { $c = if ($st.hover) { $Hover } else { $Tarjeta }; $g.FillPath((Pinc $c), $r); $g.DrawPath((New-Object System.Drawing.Pen($(if ($st.hover) { $Violeta } else { Mezclar $Borde 22 }), 1.4)), $r); $tc = if ($st.hover) { $Texto } else { $st.color } }
-      [System.Windows.Forms.TextRenderer]::DrawText($g, $st.t, $st.font, (New-Object System.Drawing.Rectangle(0, 0, $s.Width, $s.Height)), $tc, $c, [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, SingleLine, EndEllipsis') })
-    $b.Add_MouseEnter({ $this.Tag.hover = $true; $this.Invalidate() }); $b.Add_MouseLeave({ $this.Tag.hover = $false; $this.Invalidate() })
-    $b.Add_Click($accion); $d.Controls.Add($b); $b }
-  # Tarjeta: panel redondeado con borde, como las del inicio.
-  $caja = { param($x, $yy, $w, $h)
-    $c = New-Object System.Windows.Forms.Panel; $c.Location = New-Object System.Drawing.Point([int]$x, [int]$yy); $c.Size = New-Object System.Drawing.Size([int]$w, [int]$h); $c.BackColor = $Fondo; DobleBuffer $c
-    $c.Add_Paint({ param($s, $e); $g = $e.Graphics; Suavizar $g; $r = RutaRedonda (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 12; $g.FillPath((Pinc $Tarjeta), $r); $g.DrawPath((New-Object System.Drawing.Pen($Borde, 1)), $r) })
-    $d.Controls.Add($c); $c }
-  # Círculo con una marca (✓, ! o un número) adentro.
-  $circuloOn = { param($padre, $x, $yy, $tam, $texto, $color)
-    $m = New-Object System.Windows.Forms.Panel; $m.Location = New-Object System.Drawing.Point([int]$x, [int]$yy); $m.Size = New-Object System.Drawing.Size([int]$tam, [int]$tam); $m.BackColor = $Tarjeta; DobleBuffer $m
-    $m.Tag = @{ t = $texto; color = $color }
-    $m.Add_Paint({ param($s, $e); $g = $e.Graphics; Suavizar $g; $st = $s.Tag
-      $g.FillEllipse((Pinc $st.color), 0.5, 0.5, ($s.Width - 1.5), ($s.Height - 1.5))
-      [System.Windows.Forms.TextRenderer]::DrawText($g, $st.t, (F 8.5 'fuerte'), (New-Object System.Drawing.Rectangle(0, 0, $s.Width, $s.Height)), $Blanco, $st.color, [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, SingleLine, NoPadding') })
-    $padre.Controls.Add($m); $m }
-
-  # Encabezado: título, etiqueta BETA y descripción.
-  $tit = & $lbl (T 'Online · Las Vegas RP') 24 20 ($AW - 70) 32 (F 16 'titulo') $Texto
-  $anchoTit = [System.Windows.Forms.TextRenderer]::MeasureText((T 'Online · Las Vegas RP'), $tit.Font).Width
-  $beta = New-Object System.Windows.Forms.Panel; $beta.Location = New-Object System.Drawing.Point([int](24 + $anchoTit + 6), 28); $beta.Size = New-Object System.Drawing.Size(46, 20); $beta.BackColor = $Fondo; DobleBuffer $beta
-  $beta.Add_Paint({ param($s, $e); $g = $e.Graphics; Suavizar $g; $r = RutaRedonda (Rect 0.5 0.5 ($s.Width - 1) ($s.Height - 1)) 9; $g.FillPath((Pinc (C 54 40 92)), $r)
-    [System.Windows.Forms.TextRenderer]::DrawText($g, 'BETA', (F 7.5 'fuerte'), (New-Object System.Drawing.Rectangle(0, 0, $s.Width, $s.Height)), $Lila, (C 54 40 92), [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, SingleLine, NoPadding') })
-  $d.Controls.Add($beta); $tit.Width = $anchoTit + 4
-  $oid = Emu-Online; $oem = Emu $oid; $tecla = $TeclaOnline[$oid]
-  $sub = (T "Co-op free-roam (experimental) sobre {0}, con el mod GotTwoApples.") -f $($oem.nombre)
-  if ($script:sel -ne $oid) { $sub = (T "El online anda en VODKA y LarpCity: tenés elegido {0}, así que se usa VODKA (se cambia solo).") -f $((Sel).nombre) }
-  & $lbl $sub 24 58 $AW 20 (F 9.5) $Suave | Out-Null
-
-  # Lo que hace falta: el emulador, el online y la carpeta del juego (verde si está, rosa si falta).
-  $okLarp = Emu-Instalado $oid; $okOnline = Online-Instalado $oid; $okJuego = Tiene-Juego
-  $filasOn = @(
-    @($okLarp, $(if ($okLarp) { ((T "{0} instalado ({1})") -f $($oem.nombre), $(Emu-Version $oid)) } else { ((T "{0} SIN instalar (instalalo primero)") -f $($oem.nombre)) })),
-    @($okOnline, $(if ($okOnline) { (T 'Modo online instalado') } else { (T 'Modo online sin instalar') })),
-    @($okJuego, $(if ($okJuego) { (T 'Carpeta del juego lista') } else { (T 'Falta elegir la carpeta del juego') })))
-  $ce = & $caja 24 92 $AW 112
-  for ($i = 0; $i -lt 3; $i++) {
-    $yy = 16 + $i * 30
-    & $circuloOn $ce 16 $yy 20 $(if ($filasOn[$i][0]) { '✓' } else { '!' }) $(if ($filasOn[$i][0]) { $Verde } else { $Rosa }) | Out-Null
-    & $lbl $filasOn[$i][1] 46 ($yy + 1) ($AW - 62) 20 (F 9.5) $(if ($filasOn[$i][0]) { $Texto } else { $Suave }) $ce $Tarjeta | Out-Null
-  }
-
-  # Botones: instalar el online o unirse al server.
-  $y = 220
-  if (-not $okOnline) {
-    & $btnD (T 'Instalar online') 24 $y $AW 46 $Violeta $true { $script:dlgOnline.Close(); Instalar-Online } | Out-Null
-    $y += 62
-  } else {
-    & $btnD (T 'Unirse al server de Las Vegas RP') 24 $y $AW 46 $Verde $true { $script:dlgOnline.Close(); Unirse-Online } | Out-Null
-    & $btnD (T 'Reinstalar / actualizar el online') 24 ($y + 54) $AW 36 $Suave $false { $script:dlgOnline.Close(); Instalar-Online } | Out-Null
-    $y += 106
-    # El mod solo se carga al entrar con "Unirse al server"; esto lo deja prendido también al tocar Jugar.
-    & $lbl (T 'Usar el mod también al tocar Jugar') 24 ($y + 2) ($AW - 70) 20 (F 9.5 'fuerte') $Texto | Out-Null
-    & $lbl (T 'Apagado: con Jugar entrás sin el mod (solo se carga al unirte).') 24 ($y + 24) ($AW - 70) 18 (F 8.5) $Tenue | Out-Null
-    $sw = New-Object System.Windows.Forms.Panel; $sw.Location = New-Object System.Drawing.Point((24 + $AW - 46), ($y + 6)); $sw.Size = New-Object System.Drawing.Size(46, 26); $sw.BackColor = $Fondo; $sw.Cursor = 'Hand'; DobleBuffer $sw
-    $sw.Tag = @{ on = [bool]$cfg.onlineSiempre }
-    $sw.Add_Paint({ param($s, $e); $g = $e.Graphics; Suavizar $g
-      $g.FillPath((Pinc $(if ($s.Tag.on) { $Violeta } else { C 58 50 92 })), (RutaRedonda (Rect 0.5 0.5 45 25) 12.5))
-      $g.FillEllipse([System.Drawing.Brushes]::White, (Rect $(if ($s.Tag.on) { 23 } else { 3 }) 3 20 20)) })
-    $sw.Add_Click({ Cambiar-Online-Siempre }); $d.Controls.Add($sw)
-    $y += 56
-  }
-
-  # Guía paso a paso.
-  $guiaPasos = @(
-    (T 'Dejá que cargue el juego (la primera vez tarda: arma shaders).'),
-    $(if ($oid -eq 'vodka') { (T 'Apretá F6 (en VODKA el menú del mod se usa con el teclado).') } else { (T 'Apretá F7 (o mantené RB + D-pad izquierda con joystick).') }),
-    (T 'Entrá a Testing → Online (P2P Co-Op).'),
-    (T 'Elegí Join Server… (la dirección del server ya viene puesta).'),
-    (T 'Apretá Enter y listo, entrás al server.'))
-  $cg = & $caja 24 $y $AW 252
-  & $lbl (T 'Cómo unirte (una vez que abre el juego):') 16 14 ($AW - 32) 22 (F 10.5 'fuerte') $Texto $cg $Tarjeta | Out-Null
-  for ($i = 0; $i -lt $guiaPasos.Count; $i++) {
-    $yy = 48 + $i * 30
-    & $circuloOn $cg 16 $yy 22 ([string]($i + 1)) $Violeta | Out-Null
-    & $lbl $guiaPasos[$i] 48 ($yy + 2) ($AW - 64) 20 (F 9.5) $Suave $cg $Tarjeta | Out-Null
-  }
-  & $lbl (T 'Tip: poné tu nombre con ''Set Your Name''. Para subirte al auto de un amigo, parate al lado y apretá F (Y en joystick).') 16 204 ($AW - 32) 36 (F 8.5) $Tenue $cg $Tarjeta | Out-Null
-  $y += 252 + 16
-
-  & $btnD (T 'Cerrar') ($W - 24 - 120) $y 120 34 $Suave $false { $script:dlgOnline.Close() } | Out-Null
-  $d.ClientSize = New-Object System.Drawing.Size($W, ($y + 34 + 20))
-  $script:dlgOnline = $d
-  $d.KeyPreview = $true; $d.Add_KeyDown({ if ($_.KeyCode -eq 'Escape') { $script:dlgOnline.Close() } })
-  [void]$d.ShowDialog($f)
+  if ($id -notin 'vodka', 'larpcity') { return }
+  $e = Emu $id; $rel = if ($id -eq 'larpcity') { Larp-Rel $e } else { $e.dir }; if (-not $rel) { return }
+  $on = Join-Path $rel 'dxgi.dll'
+  if (-not (Test-Path $on) -or -not (Test-Path (Join-Path $rel 'GotTwoApples')) -or -not (Es-Dll-Online $on)) { return }
+  try { Remove-Item -LiteralPath (Join-Path $rel 'dxgi.dll.apagado') -Force -ErrorAction SilentlyContinue; Rename-Item -LiteralPath $on 'dxgi.dll.apagado' -ErrorAction Stop } catch {}
 }
 # ---------- vista: Instalar ----------
 $pasos = @(
-  @{ id = 'emulador'; titulo = (T 'Emulador'); detalle = (T 'El paquete oficial (unos 125 MB), verificado antes de instalarlo · se elige en Inicio') },
+  @{ id = 'emulador'; titulo = (T 'Emulador'); detalle = (T 'El oficial de su autor, verificado antes de instalarlo · se elige en Inicio') },
   @{ id = 'juego';    titulo = (T 'Carpeta del juego');                   detalle = (T 'Tu copia del juego de Xbox Series (no viene incluida)') },
   @{ id = 'heap';     titulo = (T 'Memoria de shaders de NVIDIA');        detalle = (T 'Evita cierres con el error 0x887A0005 · pide permiso de administrador una vez') }
 )
@@ -3250,11 +3081,17 @@ foreach ($p in $pasos) {
   $i++
 }
 $btnTodo = Boton (T 'Instalar lo que falta') $X0 352 $ANCHO 48 $Violeta { Instalar-Todo } 'instalar' 'lleno' $Fondo (F 11 'fuerte')
-Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu propia copia. Cada emulador se baja de su página oficial en GitHub y se comprueba con la huella SHA256 que publica. El que instalás es el elegido en Inicio.') $X0 414 $ANCHO 40 (F 9.5) $Tenue 'instalar' $Fondo | Out-Null
+Etiqueta (T 'Las Vegas no trae el juego ni archivos del juego: necesitás tu propia copia. Cada emulador se baja de la página de su autor. El que instalás es el elegido en Inicio.') $X0 414 $ANCHO 40 (F 9.5) $Tenue 'instalar' $Fondo | Out-Null
 
 # ---------- novedades (changelog) y configuración de ilen ----------
 # Resumen de los cambios para que los lea la gente (lo más nuevo arriba).
 $Changelog = @(
+  @{ v = 'v1.5.5'; fecha = '30/12/2026'; cambios = @(
+    (T 'Emulador nuevo: Suspect, para NVIDIA GTX 16, RTX 20 o más nueva. Se baja de la página de su autor y se verifica antes de instalarlo.'),
+    (T 'VODKA ya no se publica: si lo tenés instalado sigue andando, pero no se puede instalar, reparar ni actualizar.'),
+    (T 'Se sacaron VIctory Bogdy y el modo online: ya no se pueden bajar.'),
+    (T 'LarpCity ya no figura como recomendado.'),
+    (T 'Mods: VISE instala todos los archivos de su versión nueva, y Protagonist Swap se vuelve a poder instalar.')) }
   @{ v = 'v1.5.4'; fecha = '17/12/2026'; cambios = @((T 'VIctory Bogdy vuelve (solo AMD): se baja del servidor de su autor y se verifica antes de instalar.'), (T 'Se sacó larp-amd.'), (T 'Nuevo juego para la precarga: Calles, la ciudad vista desde arriba. Manejá, juntá fichas y escapá de la policía.')) }
   @{ v = 'v1.5.3'; fecha = '16/12/2026'; cambios = @((T 'Las teclas del juego en Inicio ahora se ven como las de un teclado clásico, y las combinaciones (Alt + Intro) van en teclas separadas.')) }
   @{ v = 'v1.5.2'; fecha = '15/12/2026'; cambios = @((T 'Precargar shaders ya no se traba si quedó un emulador abierto sin ventana (por ejemplo, de una precarga cortada): te ofrece cerrarlo y seguir.'), (T 'Nuevo ⋯ → Borrar shaders: borra los shaders guardados de cada emulador por separado. Tus partidas y opciones no se tocan.'), (T 'Menú ⋯ rediseñado con íconos y grupos, vidrio líquido en las tarjetas de los emuladores y el botón de precarga con el ancho justo.'), (T 'VIctory Bogdy sale de la lista.')) }
@@ -3517,7 +3354,7 @@ function Mostrar($v) {
     foreach ($c in $grupo[$v]) { if ($c -ne $hPre) { $c.Visible = $true } }
     $hPre.Visible = ($v -eq 'inicio') -and $script:hPreDebe
     $f.ResumeLayout()
-    if ($v -in 'ajustes', 'instalar') { $btnHeap.Visible = $v -eq 'ajustes' -and $null -ne $script:heapExes -and @($script:heapExes.Values | Where-Object { $_ -lt $HeapMinimo }).Count -gt 0 }
+    if ($v -in 'ajustes', 'instalar') { $btnHeap.Visible = $v -eq 'ajustes' -and $null -ne $script:heapExes -and (Heap-Bajas).Count -gt 0 }
     # las preguntas se cargan una vez (rearmar el texto tardaba en cada entrada)
     if ($v -eq 'preguntas' -and $script:faqIdioma -ne $Idioma) { Cargar-Faq; $script:faqIdioma = $Idioma }
     # Mods: revisar el disco tarda; se hace si cambió el emulador o pasó un minuto (instalar o quitar ya lo refresca)
@@ -3545,8 +3382,15 @@ function Mostrar($v) {
 #         larp.exe y MiniXS.exe "nv-profile --mb N"; VODKA "nvprofile" (pone 1024, lo mismo que su launcher en cada Play).
 $script:heapMb = -1          # la del emulador elegido: -1 sin leer, -2 no es NVIDIA, 0 no se pudo leer, o los MiB
 $script:heapExes = $null     # .exe -> MiB, de todos los emuladores instalados
-$HeapExe = [ordered]@{ larpcity = 'larp.exe'; vodka = 'vodka.exe' }
+$HeapExe = [ordered]@{ larpcity = 'larp.exe'; suspect = 'suspect-classic.exe' }
+if ($Emuladores.Contains('vodka')) { $HeapExe.vodka = 'vodka.exe' }
 $HeapMinimo = 1024
+# Suspect pide 2048 siempre (campo heap); los demás, 1024 como mínimo y $MbHeap al ponerla (1024 en placas de 8 GB).
+function Heap-Min($id = $script:sel) { $m = (Emu $id).heap; if ($m) { [int]$m } else { $HeapMinimo } }
+function Heap-Mb($id = $script:sel) { [Math]::Max([int]$MbHeap, (Heap-Min $id)) }
+function Heap-Min-Exe($exe) { $id = @($HeapExe.Keys | Where-Object { $HeapExe[$_] -eq $exe }) | Select-Object -First 1; if ($id) { Heap-Min $id } else { $HeapMinimo } }
+# Los .exe leídos que la tienen por debajo de su mínimo.
+function Heap-Bajas { @($script:heapExes.Keys | Where-Object { $script:heapExes[$_] -and $script:heapExes[$_] -lt (Heap-Min-Exe $_) }) }
 function Ruta-Exe-Heap($id) {
   $e = Emu $id
   if ($HeapExe[$id] -eq 'larp.exe') { $rel = if ($e.compila) { Larp-Rel $e } else { Join-Path $e.dir 'bin' }; if ($rel) { return (Join-Path $rel 'larp.exe') } }
@@ -3643,12 +3487,13 @@ function Heap-Aplicar($exes, $r) {
   $partes = @(); $falta = $false; $leidas = 0
   foreach ($x in $exes) {
     $v = $r[$x]; $nom = Nombres-Heap $x
-    if ($v) { $leidas++; $partes += "$nom $v"; if ($v -lt $HeapMinimo) { $falta = $true } } else { $partes += ((T "{0} sin leer") -f $nom) }
+    if ($v) { $leidas++; $partes += "$nom $v"; if ($v -lt (Heap-Min-Exe $x)) { $falta = $true } } else { $partes += ((T "{0} sin leer") -f $nom) }
   }
   if (-not $leidas) { $lblHeap.Text = (T 'Memoria de shaders de NVIDIA: no pude leerla.'); $lblHeap.ForeColor = $Tenue }
-  elseif ($falta) { $lblHeap.Text = ((T "●  Memoria de shaders: {0} MiB (en 512 puede cerrar el juego con 0x887A0005)") -f ($partes -join ' · ')); $lblHeap.ForeColor = $Rosa }
+  elseif ($falta) { $lblHeap.Text = ((T "●  Memoria de shaders: {0} MiB (con poca puede cerrar el juego con 0x887A0005)") -f ($partes -join ' · ')); $lblHeap.ForeColor = $Rosa }
   else { $lblHeap.Text = ((T "●  Memoria de shaders: {0} MiB (bien)") -f ($partes -join ' · ')); $lblHeap.ForeColor = $Verde }
-  Poner $btnHeap ((T "Poner {0} MiB") -f $MbHeap) $Violeta
+  $mbB = (@($MbHeap) + @(Heap-Bajas | ForEach-Object { Heap-Min-Exe $_ }) | Measure-Object -Maximum).Maximum
+  Poner $btnHeap ((T "Poner {0} MiB") -f $mbB) $Violeta
   $btnHeap.Visible = $falta -and $script:vista -eq 'ajustes'
   Refrescar-Pasos
 }
@@ -3660,12 +3505,12 @@ function Poner-Heap {
   $hechos = @{}; $lineas = @('$ErrorActionPreference = ''Continue''')
   foreach ($id in $inst) {
     $x = $HeapExe[$id]; $v = $script:heapExes[$x]
-    if ($hechos[$x] -or ($v -and $v -ge $HeapMinimo)) { continue }
+    if ($hechos[$x] -or ($v -and $v -ge (Heap-Min $id))) { continue }
     $ruta = Ruta-Exe-Heap $id; if (-not (Test-Path $ruta)) { continue }
     $hechos[$x] = $true
     $q = "'" + ($ruta -replace "'", "''") + "'"
     $lineas += "Set-Location '" + ((Split-Path $ruta) -replace "'", "''") + "'"
-    $lineas += $(if ($id -eq 'vodka') { "& $q nvprofile" } else { "& $q nv-profile --mb $MbHeap" })
+    $lineas += $(if ($id -eq 'vodka') { "& $q nvprofile" } else { "& $q nv-profile --mb $(Heap-Mb $id)$(if ($id -eq 'suspect') { ' --heap-only' })" })
   }
   if (-not $hechos.Count) { Leer-Heap; Avisar (T 'La memoria de shaders ya está bien en todos tus emuladores.'); return }
   $ps = Join-Path $Datos 'tmp\poner-memoria.ps1'; New-Item -ItemType Directory -Force (Split-Path $ps) | Out-Null
@@ -3674,7 +3519,7 @@ function Poner-Heap {
   try { $p = Start-Process powershell -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $ps + '"')) -Verb RunAs -WindowStyle Hidden -PassThru -ErrorAction Stop; $p.WaitForExit() }
   catch { Avisar (T 'No se cambió (se canceló el permiso de administrador).') $Naranja; return }
   Leer-Heap
-  $bajas = @($script:heapExes.Keys | Where-Object { $script:heapExes[$_] -lt $HeapMinimo })
+  $bajas = @(Heap-Bajas)
   if (-not $bajas.Count) { Avisar (T 'Listo: memoria de shaders puesta en todos tus emuladores. Si el juego estaba abierto, cerralo y abrilo de nuevo.') } else { Avisar (T 'No pude cambiarla en todos: mirá Ajustes.') $Rosa }
 }
 
@@ -3735,7 +3580,7 @@ function Ventana-Progreso($accion, $version = '') {
   Leer-Heap; Refrescar
   if ($script:prg.ok) {
     if ($accion -in 'instalar', 'actualizar' -and $e.precarga) { Marcar-Precarga $e.id $true }
-    $msg = switch ($accion) { 'reparar' { ((T "{0} reparado.") -f $($e.nombre)) } 'actualizar' { ((T "{0} actualizado a {1}.") -f $($e.nombre), $(Emu-Version $script:sel)) } 'online' { Preconfig-Online $script:sel; ((T "Modo online instalado en {0}: tocá `"Unirse al server`" en Online y, en el juego, {1} → Testing → Online → Join Server → Enter.") -f $($e.nombre), $TeclaOnline[$script:sel]) } default { ((T "{0} {1} instalado. Andá a Inicio y tocá Jugar.") -f $($e.nombre), $(Emu-Version $script:sel)) } }
+    $msg = switch ($accion) { 'reparar' { ((T "{0} reparado.") -f $($e.nombre)) } 'actualizar' { ((T "{0} actualizado a {1}.") -f $($e.nombre), $(Emu-Version $script:sel)) } default { ((T "{0} {1} instalado. Andá a Inicio y tocá Jugar.") -f $($e.nombre), $(Emu-Version $script:sel)) } }
     Avisar $msg $Verde
   } elseif ($script:prg.error) {
     Avisar (T 'No se pudo completar.') $Rosa
@@ -3746,7 +3591,7 @@ function Estado-Paso($id) {
   switch ($id) {
     'emulador' { Emu-Instalado $script:sel }
     'juego'    { Tiene-Juego }
-    'heap'     { (-not (Heap-Aplica)) -or $script:heapMb -eq -2 -or $script:heapMb -ge $HeapMinimo }
+    'heap'     { (-not (Heap-Aplica)) -or $script:heapMb -eq -2 -or $script:heapMb -ge (Heap-Min) }
   }
 }
 function Accion-Paso($id) {
@@ -3783,10 +3628,10 @@ function Refrescar-Pasos {
       'juego'    { if ($listo) { $p.lblD.Text = $cfg.juego; Poner $p.btn (T 'Cambiar') $Texto $false 'fantasma' } else { $p.lblD.Text = $p.detalle; Poner $p.btn (T 'Elegir') $Violeta $false 'lleno' } }
       'heap'     {
         if ($Marca -eq 'nvidia' -and -not (Heap-Aplica)) { $p.lblD.Text = ((T "{0} no la usa: no hace falta.") -f $((Sel).nombre)); Poner $p.btn (T 'Listo') $Verde $true 'fantasma' }
-        elseif ($Marca -eq 'nvidia' -and -not (Emu-Instalado $script:sel)) { $p.lblD.Text = (T 'Se revisa después de instalar el emulador (paso 1).'); Poner $p.btn ((T "Poner {0}") -f $MbHeap) $Violeta $true 'lleno' }
+        elseif ($Marca -eq 'nvidia' -and -not (Emu-Instalado $script:sel)) { $p.lblD.Text = (T 'Se revisa después de instalar el emulador (paso 1).'); Poner $p.btn ((T "Poner {0}") -f (Heap-Mb)) $Violeta $true 'lleno' }
         elseif ($script:heapMb -eq -2) { $p.lblD.Text = (T 'Tu placa no es NVIDIA: no hace falta.'); Poner $p.btn (T 'Listo') $Verde $true 'fantasma' }
         elseif ($listo) { $p.lblD.Text = ((T "{0} MiB: bien.") -f $($script:heapMb)); Poner $p.btn (T 'Listo') $Verde $false 'fantasma' }
-        else { $p.lblD.Text = $(if ($script:heapMb -gt 0) { ((T "{0} tiene {1} MiB: hace falta {2}.") -f $((Sel).nombre), $($script:heapMb), $MbHeap) } else { $p.detalle }); Poner $p.btn ((T "Poner {0}") -f $MbHeap) $Violeta $false 'lleno' }
+        else { $p.lblD.Text = $(if ($script:heapMb -gt 0) { ((T "{0} tiene {1} MiB: hace falta {2}.") -f $((Sel).nombre), $($script:heapMb), (Heap-Mb)) } else { $p.detalle }); Poner $p.btn ((T "Poner {0}") -f (Heap-Mb)) $Violeta $false 'lleno' }
       }
     }
     if (-not $listo) { $falta++ }
@@ -3908,8 +3753,8 @@ function Accion-Principal {
   if (-not (Tiene-Juego)) { Elegir-Juego; return }
   # antes de jugar se revisa la del emulador elegido (cada uno tiene la suya)
   if ((Heap-Aplica) -and $null -eq $script:heapExes) { Leer-Heap }
-  if ((Heap-Aplica) -and $script:heapMb -gt 0 -and $script:heapMb -lt $HeapMinimo) {
-    $r = [System.Windows.Forms.MessageBox]::Show(((T "La memoria de shaders de NVIDIA está en {0} MiB y puede cerrar el juego con 0x887A0005.`n`n¿La pongo en {1} MiB antes de jugar? (pide permiso de administrador)") -f $($script:heapMb), $MbHeap), 'Las Vegas', 'YesNo')
+  if ((Heap-Aplica) -and $script:heapMb -gt 0 -and $script:heapMb -lt (Heap-Min)) {
+    $r = [System.Windows.Forms.MessageBox]::Show(((T "La memoria de shaders de NVIDIA está en {0} MiB y puede cerrar el juego con 0x887A0005.`n`n¿La pongo en {1} MiB antes de jugar? (pide permiso de administrador)") -f $($script:heapMb), (Heap-Mb)), 'Las Vegas', 'YesNo')
     if ($r -eq 'Yes') { Poner-Heap }
   }
   Abrir-Emulador
@@ -3921,7 +3766,7 @@ function Accion-Principal {
 #   VODKA: "vodka.exe prepare-shaders <juego> --pipelines", como su launcher (sin abrir el juego), con la misma caché
 #   y la misma carpeta shader-replace con que se juega; el progreso (sus líneas PROGRESS n/total) se ve en el launcher.
 # VODKA va siempre con tope de memoria (tope-memoria.ps1): armando pipelines llena la RAM (su error #244) y sin tope cuelga la PC.
-function Abrir-Emulador([switch]$Precarga, [switch]$Online) {
+function Abrir-Emulador([switch]$Precarga) {
   $em = Sel
   # Ya abierto: si es el juego (tiene ventana), se avisa. Si quedó corriendo sin ventana (una precarga cortada o una
   # partida que no terminó de cerrarse), antes frenaba con "ya está abierto" sin salida: ahora se ofrece cerrarlo.
@@ -3934,12 +3779,11 @@ function Abrir-Emulador([switch]$Precarga, [switch]$Online) {
     for ($k = 0; $k -lt 100 -and (Get-Process -Name $em.proceso -ErrorAction SilentlyContinue); $k++) { Start-Sleep -Milliseconds 100; [System.Windows.Forms.Application]::DoEvents() }
     if (Get-Process -Name $em.proceso -ErrorAction SilentlyContinue) { Mensaje ((T "No pude cerrar {0}. Cerralo desde el Administrador de tareas y probá de nuevo.") -f $($em.nombre)); return }
   }
-  # El mod online: prendido solo al entrar desde Online (o siempre, si se eligió en la ventana Online).
-  if ($EmusOnline -contains $em.id -and (Online-Instalado $em.id)) { if ($Online -or $cfg.onlineSiempre) { Online-Prender $em.id } else { Online-Apagar $em.id } }
+  Online-Apagar $em.id
   $cm = Comando-Emu $em.id $cfg.juego (Exe-Del-Juego)
   if ($Precarga) {
     switch ($em.precarga) {
-      'preload' { $cm.ajustes['LARP_PRELOAD'] = '1'; $cm.ajustes.Remove('LARP_LAZY_PIPELINES') }
+      'preload' { $pre = if ($em.prefijo) { $em.prefijo } else { 'LARP_' }; $cm.ajustes["${pre}PRELOAD"] = '1'; $cm.ajustes.Remove("${pre}LAZY_PIPELINES") }
       'prepare-ps1' { $cm.script = Join-Path $em.dir 'scripts\PREPARE_AMD.ps1'; $cm.parametros = @('-CacheDirectory', (Join-Path $em.dir 'cache'), '-DataDirectory', $em.datos, '-LogDirectory', $em.logs) }
       'prepare-shaders' {
         $a = [ordered]@{}; foreach ($k in 'LARP_GAME_DIR', 'LARP_CACHE_DIR', 'LARP_DATA_DIR', 'LARP_SHADER_REPLACE') { if ($cm.ajustes.Contains($k)) { $a[$k] = $cm.ajustes[$k] } }
@@ -3962,7 +3806,7 @@ function Abrir-Emulador([switch]$Precarga, [switch]$Online) {
   $lineas += "Write-Host 'Las Vegas · $($em.nombre) $(Emu-Version $em.id) · registro: $($log -replace "'", "''")' -ForegroundColor Magenta"
   if ($cm.tipo -eq 'exe') {
     if ($conTope) { $lineas += ". $(& $q (Join-Path $App 'tope-memoria.ps1'))"; $lineas += "Poner-Tope | $guardar" }
-    $lineas += 'Get-ChildItem env:LARP_* | ForEach-Object { Remove-Item "env:$($_.Name)" }'
+    $lineas += 'Get-ChildItem env:LARP_*, env:SUSPECT_* | ForEach-Object { Remove-Item "env:$($_.Name)" }'
     foreach ($n in $cm.ajustes.Keys) { $lineas += "Set-Item 'Env:$n' $(& $q $cm.ajustes[$n])" }
     # Se abre directo (sin cmd /c): cmd cortaba las rutas con símbolos como & ( ) ! % y el emulador salía con código 1.
     # Cada argumento va como texto literal, sin las comillas que traía para la línea de cmd.
@@ -4339,7 +4183,7 @@ function Num-Version($t) { try { [version](($t -replace '^v', '') -replace '[^\d
 $script:pedidos = @{}
 function Buscar-En-Segundo-Plano {
   foreach ($id in $Emuladores.Keys) {
-    if (-not (Emu-Instalado $id)) { continue }
+    if (-not (Emu-Instalado $id) -or (Emu $id).retirado) { continue }
     # LarpCity se compila: su versión se sigue por tags (no publica releases). Los otros, por releases.
     $url = if ($id -eq 'larpcity') { "$ApiLarp/branches/$RamaLarp" } elseif ((Emu $id).compila) { "https://api.github.com/repos/$((Emu $id).repo)/tags?per_page=50" } else { Url-Releases $id }
     $script:pedidos["emu-$id"] = Pedido-Web $url
@@ -4374,7 +4218,7 @@ $timerWeb.Add_Tick({
         foreach ($x in @($r | ForEach-Object { $_ })) {
           if ($x.prerelease -or $x.draft) { continue }
           $rel = @{ tag = [string]$x.tag_name; fecha = [datetime]$x.published_at; notas = [string]$x.body; web = [string]$x.html_url; archivos = @($x.assets) }
-          if (Emu-Paquete $id $rel 'FULL') { $script:emuNueva[$id] = $rel; break }
+          if (Emu-Paquete $id $rel 'FULL') { $rel.tag = Emu-Etiqueta $id $rel; $script:emuNueva[$id] = $rel; break }
         }
       }
     }
@@ -4394,6 +4238,7 @@ function Hay-Emu-Nueva($id = $script:sel) {
 }
 function Hay-Sil-Nueva { $script:silNueva -and ((Num-Version $script:silNueva.tag) -gt (Num-Version $VersionLasVegas)) }
 function Boton-Actualizacion {
+  if ((Sel).retirado) { Mensaje ((T "{0} ya no se publica (su página fue dada de baja), así que no hay actualizaciones ni se puede reparar. La versión que tenés instalada sigue andando.") -f $((Sel).nombre)); return }
   if (-not (Emu-Instalado $script:sel)) { Instalar-Elegido; return }
   if ($cfg.versiones[$script:sel]) { Mensaje ((T "{0} está fijo en la versión {1} (elegida en ⋯ → Versión). Para volver a actualizar, elegí ahí `"Siempre la última`".") -f $((Sel).nombre), $($cfg.versiones[$script:sel])); return }
   $f.Cursor = 'WaitCursor'; Avisar (T 'Buscando versión nueva…'); [System.Windows.Forms.Application]::DoEvents()
@@ -4522,7 +4367,7 @@ function Refrescar {
   $lblEmuLat.Text = if (-not $inst) { ((T "●  {0} sin instalar") -f $($em.nombre)) } elseif ($nuevaE) { ((T "●  {0} disponible") -f $($script:emuNueva[$em.id].tag)) } else { "●  $($em.nombre) $ver" }
   $lblEmuLat.ForeColor = if (-not $inst) { $Rosa } elseif ($nuevaE) { $Naranja } else { $Verde }
   # Inicio: botón principal y estado del emulador.
-  if (-not $inst) { Poner $hBtn (T 'Instalar') $Violeta; $hLbl.Text = $(if ((Sel).compila) { (T 'Sin instalar · tocá Instalar (se compila del código)') } else { (T 'Sin instalar · tocá Instalar (unos 125 MB)') }); $hLbl.ForeColor = $Lila }
+  if (-not $inst) { Poner $hBtn (T 'Instalar') $Violeta; $hLbl.Text = $(if ((Sel).compila) { (T 'Sin instalar · tocá Instalar (se compila del código)') } else { ((T 'Sin instalar · tocá Instalar (unos {0} MB)') -f $em.peso) }); $hLbl.ForeColor = $Lila }
   elseif (-not $ok) { Poner $hBtn (T 'Elegir juego') $Violeta; $hLbl.Text = (T 'Falta elegir la carpeta de tu copia del juego'); $hLbl.ForeColor = $Naranja }
   else { Poner $hBtn (T '▶  Jugar') $Violeta; $hLbl.Text = $(if ($nuevaE) { $(if ($script:emuNueva[$em.id].tag -eq (T 'Actualización')) { (T 'Hay una actualización · tocá ⟳ para actualizar') } else { ((T "Nueva versión: {0} · tocá ⟳ para actualizar") -f $($script:emuNueva[$em.id].tag)) }) } else { ((T "Listo para jugar · {0} {1}") -f $($em.nombre), $ver) }); $hLbl.ForeColor = $(if ($nuevaE) { $Naranja } else { $Verde }) }
 
